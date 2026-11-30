@@ -22,10 +22,11 @@ def git(*args):
     return capture("git", "-c", "core.hooksPath=/dev/null", *args)
 
 
-def current_head(pr, repo, branch, expected=None):
+def current_head(pr, repo, branch, expected=None, *, review_nightly=False):
     head, base = pr["head"], pr["base"]
     sha = head["sha"]
-    if (pr["state"] == "open" and head["ref"] == branch and not branch.startswith(GUARDED_BRANCHES)
+    if (pr["state"] == "open" and head["ref"] == branch
+            and (review_nightly or not branch.startswith(GUARDED_BRANCHES))
             and (head["repo"] or {}).get("full_name") == repo and base["repo"]["full_name"] == repo
             and re.fullmatch(SHA, sha) and (expected is None or sha == expected)):
         return sha
@@ -63,17 +64,21 @@ def main(mode):
         branch = os.environ["BRANCH"]
         expected = None if mode == "snapshot" else os.environ["EXPECTED_HEAD"]
         pr = json.loads(capture("gh", "api", f"repos/{repo}/pulls/{number}"))
-        head = current_head(pr, repo, branch, expected)
+        review_nightly = (mode == "review" and re.fullmatch(r"opencode/nightly-[0-9]+", branch) is not None
+                          and pr["user"]["login"] == "opencode-agent[bot]")
+        head = current_head(pr, repo, branch, expected, review_nightly=review_nightly)
         if head and subprocess.run(["git", "cat-file", "-e", f"{head}^{{commit}}"],
                                    stderr=subprocess.DEVNULL).returncode:
             git("fetch", "--quiet", "--no-tags", "origin", head)
-        if not head or not same_pins(trusted, head) or unmerged_nightly(trusted, head):
+        if not head or not same_pins(trusted, head) or (not review_nightly and unmerged_nightly(trusted, head)):
             message = "PR moved or contains an unmerged automation change; privileged setup declined."
             if mode == "require":
                 raise ValueError(message)
             print(message)
             return
         outputs["head"] = head
+        if mode == "review":
+            outputs["setup"] = "false" if review_nightly else "true"
     if mode != "require":
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             for key, value in (outputs | {"allowed": "true"}).items():
