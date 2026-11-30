@@ -124,6 +124,54 @@ defmodule Playwright.Driver do
     option(opts, :executable) != nil or complete?(install_dir(opts), opts)
   end
 
+  @doc """
+  The `playwright-core` package of the driver (`require.resolve('playwright-core')`'s folder), for
+  its apps (`lib/vite/htmlReport`, `lib/vite/traceViewer`): with `:executable`, the one the CLI's
+  package resolves (its symlinks followed, then Node's lookup in `node_modules` up from it), else
+  the cached `package`.
+  """
+  @spec core_package_dir([option()]) :: String.t()
+  def core_package_dir(opts \\ []) do
+    case option(opts, :executable) do
+      nil -> Path.join(install_dir(opts), "package")
+      exe -> exe |> Path.expand() |> real_path() |> Path.dirname() |> package_root() |> resolve_core()
+    end
+  end
+
+  defp real_path(path) do
+    case :file.read_link_all(String.to_charlist(path)) do
+      {:ok, target} -> real_path(Path.expand(to_string(target), Path.dirname(path)))
+      {:error, _not_a_link} -> path
+    end
+  end
+
+  # The folder of the nearest `package.json` at or above `dir`.
+  defp package_root(dir) do
+    cond do
+      File.regular?(Path.join(dir, "package.json")) -> dir
+      Path.dirname(dir) == dir -> raise "Playwright.Driver: no package.json above #{dir}"
+      true -> package_root(Path.dirname(dir))
+    end
+  end
+
+  # `require.resolve('playwright-core')` from the package `root`: itself, else the nearest
+  # `node_modules/playwright-core` at or above it.
+  defp resolve_core(root) do
+    if JSON.decode!(File.read!(Path.join(root, "package.json")))["name"] == "playwright-core",
+      do: root,
+      else: find_core(root, root)
+  end
+
+  defp find_core(dir, root) do
+    candidate = Path.join([dir, "node_modules", "playwright-core"])
+
+    cond do
+      File.regular?(Path.join(candidate, "package.json")) -> candidate
+      Path.dirname(dir) == dir -> raise "Playwright.Driver: no playwright-core resolves from #{root}"
+      true -> find_core(Path.dirname(dir), root)
+    end
+  end
+
   @doc "Where the pinned driver is (or will be) installed: `<cache_dir>/<version>/<platform>`."
   @spec install_dir([option()]) :: String.t()
   def install_dir(opts \\ []), do: Path.join([cache_dir(opts), @driver_version, opts[:platform] || platform!()])

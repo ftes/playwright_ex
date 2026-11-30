@@ -47,6 +47,13 @@ defmodule Playwright.Test.JSONFormatterTest do
     run([])
     assert File.exists?(in_tmp.("config.json"))
 
+    # An empty one is unset (upstream's truthiness), not the working directory.
+    Application.put_env(:playwright, :test, Keyword.put(config, :json_output_file, ""))
+    File.rm!(in_tmp.("config.json"))
+    run([])
+    assert File.exists?(in_tmp.("out/named.json"))
+    File.rm!(in_tmp.("out/named.json"))
+
     Application.put_env(:playwright, :test, config)
     run([])
     assert File.exists?(in_tmp.("out/named.json"))
@@ -125,25 +132,13 @@ defmodule Playwright.Test.JSONFormatterTest do
     assert Enum.map(projects, & &1["name"]) == ["", "b", "a"]
   end
 
-  test "a binary that isn't UTF-8 raises, with its test, field and value" do
+  # Elixir only: report text is a JS string, its bytes that aren't UTF-8 replaced (U+FFFD), so the
+  # report is written.
+  test "a binary that isn't UTF-8 is written with replacements" do
     failure = failure(fn -> flunk("got " <> <<255>>) end)
-    {:ok, this} = JSONFormatter.init(json_formatter_table: Module.concat(__MODULE__, Table))
-
-    {:noreply, this} =
-      JSONFormatter.handle_cast({:test_finished, test_struct("test pays", state: {:failed, [failure]})}, this)
-
-    message =
-      ~s(Playwright.Test.JSONFormatter: the JSON report can't be written, it has a binary that isn't UTF-8 ) <>
-        ~s{in test "pays" (#{Path.relative_to(__ENV__.file, Path.join(File.cwd!(), "test"))}:10) at } <>
-        ~s{suites[0].specs[0].tests[0].results[0].error.message, got: }
-
-    error =
-      assert_raise RuntimeError, fn ->
-        JSONFormatter.handle_cast({:suite_finished, %{run: 0, async: 0, load: nil}}, this)
-      end
-
-    assert String.starts_with?(error.message, message)
-    assert String.ends_with?(error.message, ~S(got: "ExUnit.AssertionError: got \xFF"))
+    report = JSON.decode!(run([{:test_finished, test_struct("test pays", state: {:failed, [failure]})}]))
+    assert %{"suites" => [%{"specs" => [%{"tests" => [%{"results" => [result]}]}]}]} = report
+    assert result["error"]["message"] == "ExUnit.AssertionError: got \uFFFD"
   end
 
   test "a test without `Playwright.Test`'s start starts at its end less its duration, not the report's" do

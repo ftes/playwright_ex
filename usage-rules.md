@@ -125,6 +125,8 @@ guides are at hexdocs.pm/playwright_ex.
   `# Server log` in `error-context.md` (and attach them as `server-log`): processes adopted with
   `Playwright.Test.ServerTrace.adopt/1` (Fluffy does it), at the configured `Logger` level. An
   error there (a raised LiveView, a failed query) is often the cause of the failure.
+- For a report to read in the browser, add `Playwright.Test.HTMLFormatter` and open it with
+  `mix playwright.show_report`; under an agent or on CI it never opens itself.
 - To map tests to their trace, screenshots and videos, read the `attachments` of
   `Playwright.Test.JSONFormatter`'s report (or `Playwright.Test.info(test_pid)` in `on_exit`);
   don't rebuild the paths from test names.

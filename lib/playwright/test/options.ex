@@ -64,6 +64,7 @@ defmodule Playwright.Test.Options do
     :test_id_attribute,
     :report_slow_tests,
     :json_output_file,
+    :html_report,
     :assert_steps
   ]
   # Upstream's config keys the matchers read (`expect`, `updateSnapshots`, `ignoreSnapshots`):
@@ -122,6 +123,18 @@ defmodule Playwright.Test.Options do
   }
 
   @config_label "config :playwright, :test"
+  @html_report_keys [
+    :output_folder,
+    :open,
+    :host,
+    :port,
+    :title,
+    :attachments_base_url,
+    :no_snippets,
+    :no_copy_prompt,
+    :do_not_inline_assets,
+    :merge_files
+  ]
   @doc """
   The pool options (`BrowserPool.browser/1`): the config, then `worker`, the calling scope's
   (`worker/3`), then `opts` (`launch_options` and `driver` one level deep).
@@ -737,6 +750,7 @@ defmodule Playwright.Test.Options do
       test_id_attribute: "data-testid",
       report_slow_tests: [max: 5, threshold: 300_000],
       json_output_file: nil,
+      html_report: [],
       assert_steps: true
     }
   end
@@ -796,6 +810,9 @@ defmodule Playwright.Test.Options do
 
   defp validate!(:output_dir, dir) when is_binary(dir), do: dir
   defp validate!(:json_output_file, file) when is_binary(file) or file == nil, do: file
+
+  # `Playwright.Test.HTMLFormatter`'s options, upstream's html reporter's.
+  defp validate!(:html_report, options), do: to_keyword!(:html_report, options, @html_report_keys)
   defp validate!(:preserve_output, value) when value in [:always, :never, :failures_only], do: value
   defp validate!(:preserve_output, "failures-only"), do: :failures_only
   defp validate!(:preserve_output, value) when value in ["always", "never"], do: String.to_existing_atom(value)

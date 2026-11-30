@@ -9,7 +9,7 @@ export PW_UPSTREAM="$RUNNER_TEMP/upstream"
 context="$RUNNER_TEMP/port-prepared"
 paths=(
   packages/playwright-core/src packages/playwright/src packages/playwright/types
-  packages/protocol packages/isomorphic packages/utils packages/injected/src utils
+  packages/protocol packages/isomorphic packages/utils packages/injected/src packages/html-reporter/src utils
   docs/src tests/page tests/library tests/config tests/registry.md
 )
 

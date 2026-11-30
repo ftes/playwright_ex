@@ -298,7 +298,8 @@ defmodule Playwright.Test.GitHubFormatter do
   # `Playwright.Test.JSONFormatter`'s.
   def format_error({module, failures}) do
     text = ExUnit.Formatter.format_test_all_failure(module, failures, 1, @width, &formatter/2)
-    %{message: text |> String.replace_prefix("  1) ", "") |> String.trim_trailing()}
+    # Text, as a JS string: bytes that aren't UTF-8 replaced (U+FFFD), for the reports.
+    %{message: text |> String.replace_prefix("  1) ", "") |> String.trim_trailing() |> String.replace_invalid()}
   end
 
   # formatRetry: the run's `result.retry`.
@@ -317,7 +318,7 @@ defmodule Playwright.Test.GitHubFormatter do
 
     for {_kind, _reason, stack} = failure <- failures do
       text = ExUnit.Formatter.format_test_failure(test, [failure], 1, @width, &formatter/2)
-      message = text |> String.replace_prefix(header, "") |> String.trim_trailing()
+      message = text |> String.replace_prefix(header, "") |> String.trim_trailing() |> String.replace_invalid()
       %{message: message, location: location(this.deps, stack)}
     end
   end

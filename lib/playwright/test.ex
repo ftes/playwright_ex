@@ -280,7 +280,7 @@ defmodule Playwright.Test do
   | `browser_name`, `headless`, `channel`, `launch_options`, `connect_options` | yes | yes | yes | raises when the module compiles a `test` under it, as Playwright Test's `test.use` in a describe |
   | `default_browser_type` (a device's) | picks the browser | picks the browser | picks the browser | raises, as the browser keys |
   | `test_id_attribute` | yes | no | no | no (a deviation: upstream's is an option of every level, global to a worker, which runs one test at a time; here it is global to the VM, which the tests running at once share) |
-  | `output_dir`, `preserve_output`, `workers`, `snapshot_dir`, `snapshot_path_template`, `json_output_file`, `driver`, `on_start` | yes | no | no | no |
+  | `output_dir`, `preserve_output`, `workers`, `snapshot_dir`, `snapshot_path_template`, `json_output_file`, `html_report`, `driver`, `on_start` | yes | no | no | no |
 
   ## Contexts of `setup_all`
 
@@ -531,6 +531,7 @@ defmodule Playwright.Test do
         test_id_attribute: "data-testid",
         report_slow_tests: [max: 5, threshold: 300_000], # Playwright.Test.GitHubFormatter's, ms; false: none
         json_output_file: nil,        # Playwright.Test.JSONFormatter's report, else stdout
+        html_report: [],              # Playwright.Test.HTMLFormatter's options: [output_folder: _, open: _, ...]
         assert_steps: true,           # assert/refute as steps, at compile time (see Assertions)
         expect: [],                   # the matchers': [timeout: 5000, to_have_screenshot: [...], ...], see Playwright.Expect
         update_snapshots: :default,   # :all | :changed | :missing | :none | :default, see Snapshots
@@ -553,7 +554,7 @@ defmodule Playwright.Test do
   `expect`'s `to_have_screenshot` `type` and the context options (as
   `Browser.new_context/2` checks them), and of `workers` (a positive integer: upstream's also
   takes `"50%"` or a numeric string, which aren't supported), `on_start`, `json_output_file` (a
-  string) and Elixir's `assert_steps` (a boolean). `browser_name` and `preserve_output` take an atom (`:webkit`,
+  string), `html_report` (its keys) and Elixir's `assert_steps` (a boolean). `browser_name` and `preserve_output` take an atom (`:webkit`,
   `:failures_only`) or upstream's string (`"webkit"`, `"failures-only"`): an unknown atom raises
   as any bad value, an unknown string with upstream's error. Other values pass as given, as
   upstream's: an unknown artifact mode records nothing. An unknown key in `expect`, or a bad
@@ -563,10 +564,10 @@ defmodule Playwright.Test do
 
   alias Playwright.Runtime.Zones
   alias Playwright.Test.ErrorContext
-  alias Playwright.Test.JSONFormatter
   alias Playwright.Test.Options
   alias Playwright.Test.Pool
   alias Playwright.Test.Recorder
+  alias Playwright.Test.Report
   alias Playwright.Test.Results
   alias Playwright.Test.Stdio
   alias Playwright.Test.TestInfo
@@ -1395,7 +1396,7 @@ defmodule Playwright.Test do
     info = %{info | attachments: info_attachments(attachments)}
     Results.keep_info(test_pid, info)
     # For the JSON formatter's `test_finished`, which ExUnit sends after the `on_exit` callbacks.
-    JSONFormatter.put_result(test, info.status, attachments, TestInfo.take_steps(test_pid), elem(result, 1), stdout)
+    Report.put_result(test, info.status, attachments, TestInfo.take_steps(test_pid), elem(result, 1), stdout)
 
     # The list reporter's `npx playwright show-trace <path>`, after the failures as its summary
     # has it: ExUnit prints this test's failure only after its `on_exit` callbacks.

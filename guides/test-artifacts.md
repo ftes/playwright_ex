@@ -99,6 +99,20 @@ report goes to standard output, mixed with `ExUnit.CLIFormatter`'s output unless
 runs on its own (`mix test --formatter Playwright.Test.JSONFormatter`). Its fields, and what
 ExUnit can't fill in: `Playwright.Test.JSONFormatter`.
 
+`Playwright.Test.HTMLFormatter` is the `html` reporter: the same results as a page of the run,
+rendered by the report app the driver ships, with each test's errors, steps, annotations, stdout,
+attachments and its trace in the trace viewer. Open it with `mix playwright.show_report` (the
+trace viewer needs it served over HTTP; for another `output_folder`, pass it:
+`mix playwright.show_report reports/html`), or publish `playwright-report/` as a CI artifact:
+
+```elixir
+# test/test_helper.exs
+ExUnit.start(formatters: [ExUnit.CLIFormatter, Playwright.Test.HTMLFormatter])
+
+# config/test.exs: by default it serves and opens the report after a failed run in a terminal
+config :playwright, :test, html_report: [open: "never"]
+```
+
 ## Retries
 
 Playwright Test's answer to what tracing costs ([above](#traces-screenshots-and-videos)) is to

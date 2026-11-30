@@ -66,6 +66,9 @@
 #     starting an `Agent` that outlives it, which an `on_exit` callback run after the test's end
 #     checks is led by the former group leader again and can write: `(agent=>true)`. With the
 #     JSON formatter, as `json`.
+#   * `html` - `Playwright.Test.HTMLFormatter` writing `playwright-report/` next to the output dir
+#     (`open: "never"`): the `json` mode's modules, and a test with an annotation, one of
+#     `Playwright.Test.fail/2` and one writing to stdout.
 
 # credo:disable-for-this-file Credo.Check.Warning.WrongTestFilename
 
@@ -88,7 +91,8 @@ Application.put_env(:playwright, :test,
   json_output_file:
     if(mode in ["json", "on_exit", "annotations", "annotations_edges", "fail_table", "stdout"],
       do: Path.join(Path.dirname(output_dir), "report.json")
-    )
+    ),
+  html_report: [output_folder: Path.join(Path.dirname(output_dir), "playwright-report"), open: "never"]
 )
 
 # The test build's .app lists the test-only deps: start the library's own tree.
@@ -123,7 +127,8 @@ ExUnit.start(
       if(mode in ["json", "on_exit", "annotations", "annotations_edges", "fail_table", "stdout"],
         do: [Playwright.Test.JSONFormatter],
         else: []
-      )
+      ) ++
+      if(mode == "html", do: [Playwright.Test.HTMLFormatter], else: [])
 )
 
 # What the modules saw: `{label, scope, playwright}` (the scope: the pid that holds the workers).
@@ -779,7 +784,26 @@ case mode do
       test("failure and retries passing", %{page: page}, do: Page.set_content!(page, "<h1>Passes</h1>"))
     end
 
-  "json" ->
+  mode when mode in ["json", "html"] ->
+    if mode == "html" do
+      defmodule HtmlExtrasTest do
+        use Playwright.Case, async: true
+
+        @tag Test.annotate(type: "issue", description: "https://example.com/1")
+        test "annotated and prints", %{page: page} do
+          IO.puts("hello from stdout")
+          Page.set_content!(page, "<h1>Annotated</h1>")
+        end
+
+        @tag Test.fail()
+        test "fails as expected", do: flunk("expected")
+
+        # Without a trace: its call's `pw:api` step is in the report all the same.
+        @tag Test.use(trace: :off)
+        test("untraced", %{page: page}, do: Page.set_content!(page, "<h1>Untraced</h1>"))
+      end
+    end
+
     defmodule JsonTest do
       use Playwright.Case, async: true, trace: :on, screenshot: :on
 

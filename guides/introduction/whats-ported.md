@@ -51,9 +51,9 @@ Each area's row lists its main features, each feature's row its main gaps.
 | [Running tests](#running-tests) | n/a | `mix test` |
 | **[Other platforms](#other-platforms)** | | Electron ✗ · Android ✗ |
 | [Electron and Android](#electron-and-android) | ✗ | experimental in JS |
-| **[Ecosystem](#ecosystem)** | | browser MCP server ✓ · trace viewer ✓ · codegen ✓ · HTML report ✗ · `blob` and `merge-reports` ✗ · UI and watch mode ✗ · VS Code extension ✗ · test agents ✗ · component testing ✗ |
+| **[Ecosystem](#ecosystem)** | | browser MCP server ✓ · trace viewer ✓ · codegen ✓ · HTML report ✓ · `blob` and `merge-reports` ✗ · UI and watch mode ✗ · VS Code extension ✗ · test agents ✗ · component testing ✗ |
 | [Recording tests](#recording-tests) | ◐ | codegen writes Elixir; no recorder events in the client |
-| [Reports](#reports) | ✗ | no `html`, `blob`, `merge-reports`, `perfetto` or `coverage` |
+| [Reports](#reports) | ◐ | no `blob`, `merge-reports`, `perfetto` or `coverage` |
 | [UI mode and editors](#ui-mode-and-editors) | ◐ | the trace viewer; no UI mode, watch mode or VS Code extension |
 | [Agents and MCP](#agents-and-mcp) | ◐ | the driver's MCP server, `cli` and skills; no test agents |
 | [Add-on packages](#add-on-packages) | ✗ | no component testing or `@axe-core/playwright` |
@@ -353,7 +353,7 @@ driver doesn't ship: `mix playwright.cli show-report` is an unknown command.
 
 | Feature | | Elixir / note |
 |---|---|---|
-| `html`, `show-report` | ✗ | not ported yet; the report's web app is in the driver (`lib/vite/htmlReport`), the reporter that writes its data is not |
+| `html`, `show-report` | ✓ | `Playwright.Test.HTMLFormatter` writes the report for the driver's report app, `mix playwright.show_report` serves it ([A report of the run](../test-artifacts.md#a-report-of-the-run)); the results have no worker, the errors and snippets no caret or highlighting |
 | `blob`, `merge-reports` | ✗ | not ported yet: the partitions of `mix test --partitions` are runs of their own, each with its own `json` report at best (a `json_output_file` per `MIX_TEST_PARTITION`, or the last one overwrites the others) |
 | `perfetto` | ✗ | not ported yet |
 | `coverage` | ✗ | not ported yet: `Playwright.Coverage` collects, your code reports |

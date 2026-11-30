@@ -24,7 +24,6 @@ defmodule Playwright.Test.TestInfo do
   alias Playwright.Runtime.Callers
   alias Playwright.Runtime.Zones
   alias Playwright.Test.ErrorContext
-  alias Playwright.Test.JSONFormatter
   alias Playwright.Test.Recorder
   alias Playwright.Test.Results
   alias Playwright.Test.TestTracing
@@ -294,7 +293,7 @@ defmodule Playwright.Test.TestInfo do
     errors = finish(test_pid)
     # Elixir only: the test's steps, as its reporter's `onStepBegin` and `onStepEnd` gave them,
     # for the JSON formatter (`take_steps/1`), before their rows go.
-    if JSONFormatter.listening?(), do: :ets.insert(Results.table(), {{:steps, test_pid}, steps(test_pid)})
+    if Playwright.Test.Report.listening?(), do: :ets.insert(Results.table(), {{:steps, test_pid}, steps(test_pid)})
     # Not the errors: a late `_fail_with_error/2` takes its own back. Nor the interrupt
     # (`take_interrupt/1`): a late `_unhandled_error/2` takes its own back too.
     not_error = {:not, {:andalso, {:is_tuple, :"$1"}, {:==, {:element, 1, :"$1"}, :error}}}
@@ -326,6 +325,9 @@ defmodule Playwright.Test.TestInfo do
         startWallTime: row.startWallTime,
         duration: if(row.endWallTime, do: row.endWallTime - row.startWallTime, else: -1),
         error: row.error,
+        location: row[:location],
+        attachments: row.attachments,
+        annotations: row.annotations,
         steps: nest_steps(by_parent, row.stepId)
       }
     end
@@ -333,8 +335,8 @@ defmodule Playwright.Test.TestInfo do
 
   @doc """
   Takes the steps of the ended test `test_pid` (`ended/1` keeps them while the JSON formatter
-  runs): maps of `title`, `subtitle`, `category`, `startWallTime`, `duration` (ms), `error` and
-  `steps`. `nil` without them.
+  runs): maps of `title`, `subtitle`, `category`, `startWallTime`, `duration` (ms), `error`,
+  `location`, `attachments`, `annotations` and `steps`. `nil` without them.
   """
   def take_steps(test_pid) do
     case Results.started?() && :ets.take(Results.table(), {:steps, test_pid}) do
@@ -436,6 +438,8 @@ defmodule Playwright.Test.TestInfo do
       category: step.category,
       group: step.group,
       startWallTime: System.os_time(:millisecond),
+      # Elixir only: `step.location`, for the HTML report (`take_steps/1`).
+      location: step_location(step.stack),
       endWallTime: nil,
       error: nil,
       infectParentStepsWithError: false,
@@ -473,6 +477,10 @@ defmodule Playwright.Test.TestInfo do
   defp slice_call_site(frames, _call_site), do: frames
 
   defp step_key(step), do: {:test_info, step.testInfo.test_pid, {:step, step.stepId}}
+
+  # `step.location`: the first frame of its stack.
+  defp step_location([%{file: _, line: _} = frame | _]), do: Map.take(frame, [:file, :line, :column])
+  defp step_location(_stack), do: nil
 
   defp step_row(step) do
     case :ets.lookup(Results.table(), step_key(step)) do

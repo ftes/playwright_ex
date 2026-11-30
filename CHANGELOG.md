@@ -69,6 +69,11 @@ Node 26.13.1.
   Console tab) and its JSON result's `stdout`, as upstream's worker captures `process.stdout`:
   each test gets a group leader that forwards to ExUnit's, so the output is still printed and
   `capture_io` works. stderr and Logger's output aren't captured.
+- `Playwright.Test.HTMLFormatter`, Playwright Test's `html` reporter as an ExUnit formatter: the
+  run's report for the report app the driver ships, with each test's errors, steps, annotations,
+  stdout and attachments, and the trace viewer for its traces, written to `playwright-report/`
+  (`config :playwright, :test, html_report: [...]`, `PLAYWRIGHT_HTML_*`). `mix
+  playwright.show_report` serves and opens it.
 - `Playwright.Test.fail/0,1,2` and `Playwright.Test.annotate/1`, upstream's `test.fail()` and
   `annotation` details, as tags (`@tag Test.fail()`, `@describetag`, `@moduletag`): an expected
   failure passes when its body fails and fails when it passes ("Expected to fail, but passed."),

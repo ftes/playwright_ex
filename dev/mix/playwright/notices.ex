@@ -51,6 +51,7 @@ defmodule Mix.Playwright.Notices do
   # `@derived`'s runner files they are what a bump diffs (`runner_sources/0`); `check/1` fails on
   # a runner citation in none of them.
   @watched %{
+    "packages/html-reporter/src/types.d.ts" => "the HTML report's JSON types (`HTMLReport`), which its app reads",
     "packages/playwright/src/common/config.ts" => "defaults (`defaultTimeout`, `snapshotPathTemplate`)",
     "packages/playwright/src/common/process.ts" => "the worker process the browser pool stands in for",
     "packages/playwright/src/common/testType.ts" => "the test API (`test.step`, `test.step.skip`, `test.slow`)",

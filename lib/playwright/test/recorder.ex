@@ -180,9 +180,10 @@ defmodule Playwright.Test.Recorder do
       zone && zone.category == "expect" && is_expect_call ->
         %{callId: zone.stepId}
 
-      # deviation: no step without the test's trace, where nothing would see it (no reporters):
-      # the formatter and the step cost about a fifth of a fast call.
-      not traced?(test_info) ->
+      # deviation: no step where nothing would see it, without the test's trace and a formatter
+      # that reports them (`Playwright.Test.Report.api_steps_listening?/0`): the
+      # formatter and the step cost about a fifth of a fast call.
+      not steps_seen?(test_info) ->
         nil
 
       true ->
@@ -217,6 +218,8 @@ defmodule Playwright.Test.Recorder do
       %{callId: step.stepId, userData: fn error -> complete(step, error) end}
     end
   end
+
+  defp steps_seen?(test_info), do: traced?(test_info) or Playwright.Test.Report.api_steps_listening?()
 
   defp traced?(test_info), do: match?(%{trace: [{:mode, mode} | _]} when mode != :off, registration(test_info.test_pid))
 

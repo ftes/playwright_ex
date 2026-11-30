@@ -24,8 +24,9 @@ defmodule Playwright.Test.JSONFormatter do
       directory);
     * else standard output, as upstream's without an output file.
 
-  Relative paths are relative to the working directory. The report's strings must be valid UTF-8:
-  a binary that isn't (in a failure's message, a step's title) raises at the suite's end. Next to
+  Relative paths are relative to the working directory; an empty one is unset, as upstream's. The
+  report's strings are text, as JavaScript's are: the bytes of a binary that aren't UTF-8 (in a
+  failure's message, a step's title) are replaced (U+FFFD). Next to
   `ExUnit.CLIFormatter`, a report on standard output is mixed with its output: there, run the
   formatter on its own, or set an output file.
 
@@ -72,7 +73,7 @@ defmodule Playwright.Test.JSONFormatter do
   # Port of upstream's `JSONReporter` (`@upstream`), with `JSONReport`'s
   # types (`packages/playwright/types/testReporter.d.ts`) and what it uses of `reporters/base.ts`
   # (`resolveOutputFile`). `this` is the GenServer's state. A test's Playwright fields come from
-  # `Playwright.Test`'s end of the test, in its `on_exit` (`put_result/4`), which ExUnit runs
+  # `Playwright.Test`'s end of the test, in its `on_exit` (`Playwright.Test.Report.put_result/6`), which ExUnit runs
   # before it reports the test: a row of this formatter's table, which it takes on
   # `test_finished`.
 
@@ -80,46 +81,14 @@ defmodule Playwright.Test.JSONFormatter do
 
   alias Playwright.Test.GitHubFormatter
   alias Playwright.Test.Options
+  alias Playwright.Test.Report
   alias Playwright.Test.TestInfo
-
-  @doc false
-  # Whether a JSON formatter runs (its table exists), for `Playwright.Test` to keep a test's
-  # steps and result.
-  def listening?, do: :ets.whereis(__MODULE__) != :undefined
-
-  @doc false
-  # The end of the registered test `test` (`Playwright.Test.__finish__/2`): its `status`
-  # (`Playwright.Test.info/1`'s), `attachments` (`Playwright.Test.TestInfo.attachments/1`) and
-  # `steps` (`TestInfo.take_steps/1`), for its `test_finished`, and its `failures`
-  # (`Playwright.Test.Results.result/2`'s), the errors of a test of `Playwright.Test.fail/2` that
-  # ExUnit passed.
-  def put_result(test, status, attachments, steps, failures \\ [], stdout \\ []) do
-    if listening?() do
-      result = %{
-        status: status,
-        failures: failures,
-        stdout: stdout,
-        retry: test.retry,
-        start_time: test.start_time,
-        timeout: test.test_timeout,
-        attachments: attachments,
-        steps: steps
-      }
-
-      :ets.insert(__MODULE__, {test.report_key, result})
-    end
-
-    :ok
-  rescue
-    # The formatter stopped meanwhile.
-    ArgumentError -> :ok
-  end
 
   # constructor
   @impl true
   def init(opts) do
     # Test only, undocumented: another table, for a formatter a test starts while the run's has
-    # the default one (which `listening?/0` and `put_result/4` use).
+    # the default one (which `Playwright.Test.Report.put_result/6` uses).
     table = :ets.new(Keyword.get(opts, :json_formatter_table, __MODULE__), [:named_table, :public, :set])
     config = Options.config()
 
@@ -154,11 +123,7 @@ defmodule Playwright.Test.JSONFormatter do
   def handle_cast({:test_finished, %ExUnit.Test{state: {:excluded, _}}}, this), do: {:noreply, this}
 
   def handle_cast({:test_finished, %ExUnit.Test{} = test}, this) do
-    result =
-      case :ets.take(this.table, {test.module, test.name, test.parameters}) do
-        [{_key, result}] -> result
-        [] -> nil
-      end
+    result = Report.take_result(this.table, test)
 
     # Elixir only: the end of a test without `Playwright.Test`'s start, for its `startTime`: after
     # its `on_exit` callbacks, which ExUnit runs before it reports the test.
@@ -208,7 +173,7 @@ defmodule Playwright.Test.JSONFormatter do
               name: name,
               testDir: TestInfo.test_dir(),
               # testIgnore, testMatch  -- not ported: Mix's `test_paths` and `test_pattern`
-              timeout: timeout(this.timeout)
+              timeout: Report.timeout(this.timeout)
             }
           end
       },
@@ -339,25 +304,18 @@ defmodule Playwright.Test.JSONFormatter do
       line: test.tags.line,
       # `test.ok()`
       ok: outcome != :unexpected,
-      id: test_id(file, titles, project_name),
+      id: Report.test_id(file, titles, project_name),
       project_order: {TestInfo.parameters_index(test.module, test.parameters) || -1, project_name},
       test: _serialize_test(this, test, result, end_time, project_name, outcome)
     }
   end
 
-  # suiteUtils.ts `bindFileSuiteToProject`'s `test.id`.
-  defp test_id(file, titles, project_id) do
-    file_id = binary_part(TestInfo.calculate_sha1(file), 0, 20)
-    test_id_expression = "[project=#{project_id}]#{file}\x1e#{Enum.join(titles, "\x1e")}"
-    file_id <> "-" <> binary_part(TestInfo.calculate_sha1(test_id_expression), 0, 20)
-  end
-
   defp _serialize_test(this, test, result, end_time, project_name, outcome) do
     %{
-      timeout: timeout(if(result, do: result.timeout, else: Options.ex_unit_timeout(test.tags))),
+      timeout: Report.timeout(if(result, do: result.timeout, else: Options.ex_unit_timeout(test.tags))),
       # The last result's (`dispatcher.ts`): its tags'.
-      annotations: annotations(test),
-      expectedStatus: expected_status(test),
+      annotations: Report.annotations(test),
+      expectedStatus: Report.expected_status(test),
       projectId: project_name,
       projectName: project_name,
       # A test not run after a failed `setup_all` has no result, as upstream's did-not-run test.
@@ -370,13 +328,13 @@ defmodule Playwright.Test.JSONFormatter do
   defp _serialize_test_result(this, test, result, end_time) do
     duration = div(test.time, 1000)
     # The body's result of a test of `Playwright.Test.fail/2`, whose result ExUnit inverted.
-    test = body_result(test, result)
+    test = Report.body_result(test, result)
     errors = if match?({:failed, _}, test.state), do: GitHubFormatter.format_result_failure(this, test), else: []
     error = first_error(test, errors)
 
     json_result = %{
       # workerIndex, parallelIndex  -- not ported: ExUnit runs modules, not workers
-      status: status(test, result),
+      status: Report.status(test, result),
       duration: duration,
       error: error,
       errors: Enum.map(errors, &_serialize_error/1),
@@ -387,7 +345,7 @@ defmodule Playwright.Test.JSONFormatter do
       steps: serialize_test_steps(result[:steps]),
       # Without `Playwright.Test`'s start, its end (after `on_exit`) less its duration.
       startTime: iso_string(result[:start_time] || end_time - duration),
-      annotations: annotations(test),
+      annotations: Report.annotations(test),
       attachments:
         for a <- result[:attachments] || [] do
           %{name: a.name, contentType: a.contentType, path: a[:path], body: a[:body] && Base.encode64(a.body)}
@@ -396,60 +354,6 @@ defmodule Playwright.Test.JSONFormatter do
 
     # deviation: `prepareErrorStack(stack).location` is the first formatted error's, in your code.
     if error[:stack], do: Map.put(json_result, :errorLocation, error.location), else: json_result
-  end
-
-  # `test.annotations` of a test's tags (`Playwright.Test.annotate/1`, `fail/2`), without `location`.
-  defp annotations(test), do: Enum.map(Options.annotations(test.tags), &Map.take(&1, [:type, :description]))
-
-  # `test.expectedStatus`: `skipped` (ExUnit's skip), else `failed` with a `fail` annotation.
-  defp expected_status(test) do
-    if match?({:skipped, _}, test.state),
-      do: "skipped",
-      else: test.tags |> Options.annotations() |> Options.expected_status() |> Atom.to_string()
-  end
-
-  # Elixir only: ExUnit's state of the body's result, for a test of `Playwright.Test.fail/2`, whose
-  # ExUnit result is the inverse: passed (no errors, as upstream's) or failed with its failures,
-  # each with ExUnit's other failures (a later `on_exit` callback's), less the inversion's own
-  # "Expected to fail, but passed.". Past the timeout ExUnit's result isn't inverted.
-  defp body_result(test, %{status: status, failures: failures}) when status in [:passed, :failed] do
-    if expected_status(test) == "failed" do
-      others = for failure <- exunit_failures(test), !expected_to_fail?(failure), do: failure
-
-      case {status, others} do
-        {:passed, []} -> %{test | state: nil}
-        {:passed, others} -> %{test | state: {:failed, others}}
-        {:failed, others} -> %{test | state: {:failed, Enum.uniq(for({_, _, _} = f <- failures, do: f) ++ others)}}
-      end
-    else
-      test
-    end
-  end
-
-  defp body_result(test, _result), do: test
-
-  defp exunit_failures(%ExUnit.Test{state: {:failed, failures}}), do: failures
-  defp exunit_failures(_test), do: []
-
-  defp expected_to_fail?({:error, %ExUnit.AssertionError{message: "Expected to fail, but passed."}, _stack}), do: true
-  defp expected_to_fail?(_failure), do: false
-
-  # `result.status`: ExUnit's, a failure past the test's timeout `timedOut` (`Playwright.Test`'s
-  # `timed_out`, or ExUnit's timeout).
-  defp status(%ExUnit.Test{state: state}, result) do
-    case state do
-      nil ->
-        "passed"
-
-      {:failed, failures} ->
-        timed_out? =
-          match?(%{status: :timed_out}, result) or Enum.any?(failures, &match?({_, %ExUnit.TimeoutError{}, _}, &1))
-
-        if timed_out?, do: "timedOut", else: "failed"
-
-      _skipped ->
-        "skipped"
-    end
   end
 
   # `result.error`: the first failure as a `TestError` (`testInfoError`), at its location.
@@ -479,10 +383,6 @@ defmodule Playwright.Test.JSONFormatter do
       steps: serialize_test_steps(step.steps)
     }
 
-  # An ExUnit timeout in ms, `0` for none (`:infinity`), as upstream's.
-  defp timeout(timeout) when is_integer(timeout), do: timeout
-  defp timeout(_infinity), do: 0
-
   # `Date.prototype.toISOString`.
   defp iso_string(ms), do: ms |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601()
 
@@ -500,9 +400,7 @@ defmodule Playwright.Test.JSONFormatter do
 
   # `nil` is `undefined`, left out, and `:null` is `null`. Indented by `:json.format/1` (OTP 27).
   defp stringify(report) do
-    report = json_value(report)
-    check_utf8!(report)
-    json = JSON.encode!(report)
+    json = JSON.encode!(json_value(report))
 
     if Code.ensure_loaded?(:json) and function_exported?(:json, :format, 1),
       do: IO.iodata_to_binary(:json.format(:json.decode(json))),
@@ -515,51 +413,10 @@ defmodule Playwright.Test.JSONFormatter do
     do: for({key, value} <- map, value != nil, into: %{}, do: {key, json_value(value)})
 
   defp json_value(list) when is_list(list), do: Enum.map(list, &json_value/1)
+  # Elixir only: text, as a JS string is (a failure's, a step's title, an attachment's name), its
+  # bytes that aren't UTF-8 replaced (U+FFFD): JSON has no string for them.
+  defp json_value(binary) when is_binary(binary), do: String.replace_invalid(binary)
   defp json_value(value), do: value
-
-  # Elixir only: a binary that isn't UTF-8 (a failure's text, a step's title, an attachment's
-  # name) has no JSON string, unlike JavaScript's strings, which are always text.
-  defp check_utf8!(report) do
-    case invalid_binary(report, []) do
-      nil ->
-        :ok
-
-      {value, path} ->
-        raise "Playwright.Test.JSONFormatter: the JSON report can't be written, it has a binary " <>
-                "that isn't UTF-8#{test_of(report, path)} at #{format_path(path)}, got: #{inspect(value, binaries: :as_strings)}"
-    end
-  end
-
-  # The first invalid binary of `value` and its path, else `nil`.
-  defp invalid_binary(binary, path) when is_binary(binary),
-    do: if(String.valid?(binary), do: nil, else: {binary, Enum.reverse(path)})
-
-  defp invalid_binary(%{} = map, path) when not is_struct(map),
-    do: map |> Enum.sort() |> Enum.find_value(fn {key, value} -> invalid_binary(value, [key | path]) end)
-
-  defp invalid_binary(list, path) when is_list(list),
-    do: list |> Enum.with_index() |> Enum.find_value(fn {value, index} -> invalid_binary(value, [index | path]) end)
-
-  defp invalid_binary(_value, _path), do: nil
-
-  # ` in test "title" (file:line)`, of the spec the path is in.
-  defp test_of(report, path) do
-    {spec, _} =
-      Enum.reduce(path, {nil, report}, fn key, {spec, value} ->
-        value = if is_list(value), do: Enum.at(value, key), else: value[key]
-        {if(key == :specs or not match?(%{title: _, line: _, tests: _}, value), do: spec, else: value), value}
-      end)
-
-    if spec, do: " in test #{inspect(spec.title)} (#{spec.file}:#{spec.line})", else: ""
-  end
-
-  defp format_path(path) do
-    Enum.map_join(path, fn
-      index when is_integer(index) -> "[#{index}]"
-      key -> ".#{key}"
-    end)
-    |> String.trim_leading(".")
-  end
 
   # `stdioEntry`. deviation: a chunk is a binary, its `text` when it is UTF-8, else its `buffer`.
   defp stdio_entry(chunk), do: if(String.valid?(chunk), do: %{text: chunk}, else: %{buffer: Base.encode64(chunk)})
@@ -574,7 +431,8 @@ defmodule Playwright.Test.JSONFormatter do
       file = resolve_from_env("PLAYWRIGHT_JSON_OUTPUT_FILE") ->
         file
 
-      output_file ->
+      # An empty one is unset (upstream's `if (!outputFile && options.outputFile)`).
+      output_file not in [nil, ""] ->
         Path.expand(output_file)
 
       true ->

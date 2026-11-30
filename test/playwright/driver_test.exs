@@ -84,6 +84,37 @@ defmodule Playwright.DriverTest do
     assert {"/opt/pw/playwright", []} = Driver.ensure_installed(opts)
     assert File.ls!(cache) == []
   end
+
+  # `require.resolve('playwright-core')` of an npm-managed CLI, whose package holds the report
+  # apps (`lib/vite/htmlReport`): `node_modules/.bin/playwright` links to `playwright/cli.js`,
+  # whose `playwright-core` is a sibling (hoisted) or its own (nested).
+  test "with executable: the playwright-core the CLI's package resolves", %{tmp_dir: tmp_dir} do
+    package = fn dir, name ->
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "package.json"), JSON.encode!(%{name: name}))
+      dir
+    end
+
+    for nested? <- [false, true] do
+      root = Path.join(tmp_dir, "nested-#{nested?}")
+      modules = Path.join(root, "node_modules")
+      playwright = package.(Path.join(modules, "playwright"), "playwright")
+      File.write!(Path.join(playwright, "cli.js"), "")
+      File.mkdir_p!(Path.join(modules, ".bin"))
+      File.ln_s!("../playwright/cli.js", Path.join([modules, ".bin", "playwright"]))
+
+      core =
+        if nested?,
+          do: package.(Path.join([playwright, "node_modules", "playwright-core"]), "playwright-core"),
+          else: package.(Path.join(modules, "playwright-core"), "playwright-core")
+
+      assert Driver.core_package_dir(executable: Path.join([modules, ".bin", "playwright"])) == core
+      # The CLI of playwright-core itself.
+      assert Driver.core_package_dir(executable: Path.join(core, "cli.js")) == core
+    end
+
+    assert Driver.core_package_dir(cache_dir: "/c") == Path.join(Driver.install_dir(cache_dir: "/c"), "package")
+  end
 end
 
 defmodule Playwright.DriverConfigTest do
