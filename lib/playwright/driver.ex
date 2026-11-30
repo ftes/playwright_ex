@@ -262,19 +262,24 @@ defmodule Playwright.Driver do
   """
   @spec install_browsers([String.t()], [option()]) :: :ok
   def install_browsers(args \\ [], opts \\ []) do
-    {program, prefix} = ensure_installed(opts)
-
-    case System.cmd(program, prefix ++ ["install" | args],
-           env: driver_env(),
-           into: IO.stream(),
-           stderr_to_stdout: true
-         ) do
-      {_, 0} ->
+    case run_cli(["install" | args], opts) do
+      0 ->
         :ok
 
-      {_, status} ->
+      status ->
         raise "Playwright.Driver.install_browsers/2: playwright install failed, expected exit status 0, got: #{status}"
     end
+  end
+
+  @doc false
+  # Runs the driver's `playwright` CLI with `args` (installing the driver first if needed), its
+  # output to stdout, and returns its exit status. `mix playwright.cli` and `install_browsers/2`.
+  @spec run_cli([String.t()], [option()]) :: non_neg_integer()
+  def run_cli(args, opts \\ []) do
+    {program, prefix} = ensure_installed(opts)
+
+    {_, status} = System.cmd(program, prefix ++ args, env: driver_env(), into: IO.stream(), stderr_to_stdout: true)
+    status
   end
 
   # PW_LANG_NAME: not "node", and not in the driver's embedder list, so APIRequestContext's

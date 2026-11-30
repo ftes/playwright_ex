@@ -16,15 +16,10 @@ defmodule Mix.Tasks.Playwright.Cli do
     # Mix prunes the code paths of OTP apps that no compiled app lists, so before the project is
     # compiled `:public_key` (needed by `:ssl`) can be missing. `Driver.download!` starts them.
     Enum.each([:inets, :ssl], &Mix.ensure_application!/1)
-    {program, prefix} = Playwright.Driver.ensure_installed()
 
-    case System.cmd(program, prefix ++ argv,
-           env: Playwright.Driver.driver_env(),
-           into: IO.stream(),
-           stderr_to_stdout: true
-         ) do
-      {_, 0} -> :ok
-      {_, status} -> exit({:shutdown, status})
+    case Playwright.Driver.run_cli(argv) do
+      0 -> :ok
+      status -> exit({:shutdown, status})
     end
   end
 end
