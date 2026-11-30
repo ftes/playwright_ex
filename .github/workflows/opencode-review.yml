@@ -11,7 +11,7 @@ env:
 
 jobs:
   review:
-    # Setup runs the PR branch's code. Only same-repo branches get OIDC access.
+    # Ordinary review setup runs the PR branch's code. Only same-repo branches get OIDC access.
     if: >-
       (github.event.action != 'edited' || github.event.changes.base.ref.from != null) &&
       !github.event.pull_request.draft &&
@@ -57,17 +57,18 @@ jobs:
         uses: ftes/ci/opencode-auth@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
         with:
           client-id: ${{ vars.OPENCODE_CLIENT_ID }}
+      # Nightly review stays on the trusted checkout and gets the candidate via git diff.
       - name: Switch to the reviewed commit
-        if: steps.guard.outputs.allowed == 'true'
+        if: steps.guard.outputs.setup == 'true'
         env:
           HEAD: ${{ steps.guard.outputs.head }}
         run: git switch --detach "$HEAD"
       - name: Set up toolchain and deps
-        if: steps.guard.outputs.allowed == 'true'
+        if: steps.guard.outputs.setup == 'true'
         continue-on-error: true
         uses: ftes/ci/setup@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
       - name: Download upstream Playwright sources
-        if: steps.guard.outputs.allowed == 'true'
+        if: steps.guard.outputs.setup == 'true'
         continue-on-error: true
         env:
           PW_CACHE_DIR: ${{ github.workspace }}/tmp/playwright-upstream
@@ -80,6 +81,6 @@ jobs:
           model-token: ${{ steps.auth.outputs.token }}
           guidance: |
             CI covers lint, compilation warnings, docs, Dialyzer, parity and browser tests.
-            Read pinned upstream sources in `tmp/playwright-upstream/<version>/upstream`.
-            Check upstream fidelity for ported code. An edge case shared with upstream is not a defect
-            of this PR; a new, unnecessary deviation is.
+            ${{ steps.guard.outputs.setup == 'false' &&
+              'This nightly PR is reviewed from the trusted checkout. Use the PR diff for candidate code; local files show only trusted code and upstream sources were not downloaded.' ||
+              'Read pinned upstream sources in tmp/playwright-upstream/<version>/upstream. Check upstream fidelity for ported code. An edge case shared with upstream is not a defect of this PR; a new, unnecessary deviation is.' }}
