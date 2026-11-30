@@ -614,10 +614,13 @@ defmodule Playwright.Test.ArtifactsTest do
   end
 
   test "held trace hints print after the suite in their order, or when the pool stops before" do
-    assert capture_io(fn -> Pool.terminate(:shutdown, %{held: ["second", "first"]}) end) == "\nfirst\nsecond\n"
-    assert capture_io(fn -> Pool.terminate(:shutdown, %{held: []}) end) == ""
+    # What the pool's `terminate/2` prints: not called here, which would also remove the running
+    # pool's logger handler (`Playwright.Test.ServerTrace`).
+    assert capture_io(fn -> Pool.print_held(["second", "first"]) end) == "\nfirst\nsecond\n"
+    assert capture_io(fn -> Pool.print_held([]) end) == ""
     # Without ExUnit's after_suite callback, nothing is held.
-    assert capture_io(fn -> Pool.terminate(:shutdown, %{held: nil}) end) == ""
+    assert capture_io(fn -> Pool.print_held(nil) end) == ""
+    assert {:ok, _config} = :logger.get_handler_config(:playwright_test_server_trace)
   end
 
   # Upstream's `_takePageSnapshot` as a context closes: `testInfo.errors` has the soft ones.

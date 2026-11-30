@@ -53,6 +53,11 @@ Node 26.13.1.
 - `mix playwright.codegen` records what you do in the browser, with Playwright's Inspector, as a
   `Playwright.Case` test module or a script. Codegen's options (`--device`,
   `--viewport-size`, `--load-storage`, ...) pass through to the driver's.
+- `Playwright.Test.ServerTrace`: with the app in the test VM, the log lines of the processes
+  adopted for a traced test go to its trace, a `server-log` attachment and `error-context.md`
+  (through a `:logger` handler, `:playwright_test_server_trace`, installed while the test pool
+  runs). Telemetry handlers report spans as
+  steps under the browser action in flight. Elixir only.
 - `Playwright.Test.JSONFormatter`, Playwright Test's `json` reporter as an ExUnit formatter: the
   run's report in upstream's `JSONReport` shape, with each test's status, errors, steps and
   attachments, written to `config :playwright, :test, json_output_file:` or

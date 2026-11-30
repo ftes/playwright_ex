@@ -511,6 +511,58 @@ Shared mode (`{:shared, self()}`) would need `async: false`. The `on_exit` close
 the test's contexts close after your `on_exit` callbacks, by when the owner is gone and the app's
 LiveViews log ownership errors.
 
+### The server in the trace
+
+With the app in the test VM, a test's trace can show what the server did for it. Its log lines go
+to the Console tab, and its requests, LiveView callbacks and queries become steps under the
+browser action that caused them. A failed test's `error-context.md` gets the log lines too. Each request
+and LiveView process has to be told whose it is: `Playwright.Test.ServerTrace.adopt/1`, given the
+sandbox owner from the metadata the browser sends. [Fluffy](https://hexdocs.pm/fluffy) does it,
+and reports the spans, for a Phoenix app with its sandbox set up. By hand, add a plug after the
+sandbox plug, compiled only where the sandbox is, as `:playwright` isn't a dependency in prod:
+
+```elixir
+# lib/my_app_web/endpoint.ex, after `plug Phoenix.Ecto.SQL.Sandbox`
+if Application.compile_env(:my_app, :sql_sandbox) do
+  plug :adopt_test
+
+  def adopt_test(conn, _opts) do
+    case conn |> get_req_header("user-agent") |> List.first() |> Phoenix.Ecto.SQL.Sandbox.decode_metadata() do
+      %{owner: owner} -> Playwright.Test.ServerTrace.adopt(owner)
+      # A keep-alive connection serves several tests in turn.
+      _none -> Playwright.Test.ServerTrace.forget()
+    end
+
+    conn
+  end
+end
+```
+
+A LiveView adopts its test in an `on_mount` hook, added with `on_mount MyAppWeb.AdoptTest` under
+the same guard as the sandbox's own hook:
+
+```elixir
+if Application.compile_env(:my_app, :sql_sandbox) do
+  defmodule MyAppWeb.AdoptTest do
+    import Phoenix.LiveView
+
+    def on_mount(:default, _params, _session, socket) do
+      user_agent = if connected?(socket), do: get_connect_info(socket, :user_agent)
+
+      with %{owner: owner} <- Phoenix.Ecto.SQL.Sandbox.decode_metadata(user_agent),
+           do: Playwright.Test.ServerTrace.adopt(owner)
+
+      {:cont, socket}
+    end
+  end
+end
+```
+
+It needs `trace:` set (`:retain_on_failure` keeps the server log of every failure). With
+`:on_first_retry`, only the rerun under `mix test --failed` has it. The log lines are those the
+`Logger` level lets through (Phoenix's `config/test.exs` sets `:warning`); spans come from
+telemetry handlers: see `Playwright.Test.ServerTrace`.
+
 ## Accessibility testing
 
 `@axe-core/playwright` isn't ported: install axe-core with your package manager, evaluate its

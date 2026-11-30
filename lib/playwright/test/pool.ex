@@ -137,9 +137,12 @@ defmodule Playwright.Test.Pool do
     :exit, _ -> IO.puts(text)
   end
 
-  # The held lines, in the order they came, after a blank line.
-  defp print_held([]), do: :ok
-  defp print_held(held), do: IO.puts(["\n" | Enum.intersperse(Enum.reverse(held), "\n")])
+  @doc false
+  # Prints the held lines (the state's `held`, `nil` without the `ExUnit.after_suite/1` callback),
+  # in the order they came, after a blank line: what `terminate/2` prints.
+  def print_held(nil), do: :ok
+  def print_held([]), do: :ok
+  def print_held(held), do: IO.puts(["\n" | Enum.intersperse(Enum.reverse(held), "\n")])
 
   # ExUnit's modules, the runner here, and this layer's (`Playwright.Test`, `Playwright.Case`),
   # Playwright Test's fixtures and artifacts.
@@ -161,6 +164,8 @@ defmodule Playwright.Test.Pool do
     # The runner's frames stay out of the client's stacks, as upstream's process sets
     # `setBoxedStackPrefixes([packageRoot])` (`packages/playwright/src/common/process.ts`).
     ClientStackTrace.set_boxed_stack_prefixes(runner_modules())
+    # Elixir only: the server's log lines in the traces (`Playwright.Test.ServerTrace`).
+    Playwright.Test.ServerTrace.LoggerHandler.add()
 
     held =
       if Code.ensure_loaded?(ExUnit) and is_list(Application.get_env(:ex_unit, :after_suite)) do
@@ -312,7 +317,10 @@ defmodule Playwright.Test.Pool do
 
   # Stopped or crashed before the suite's end: the held lines print now, not never.
   @impl true
-  def terminate(_reason, state), do: print_held(state.held || [])
+  def terminate(_reason, state) do
+    Playwright.Test.ServerTrace.LoggerHandler.remove()
+    print_held(state.held)
+  end
 
   # Ends the holds of `scope`: its waiters get `:released`, its workers go back idle (reset when it
   # failed).

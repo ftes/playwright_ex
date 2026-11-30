@@ -824,6 +824,8 @@ defmodule Playwright.Guides.TestingWithExUnit.SharedPageTest do
   end
 end
 
+# Not run: the endpoint plug and LiveView hook of "The server in the trace" (no Phoenix here).
+
 defmodule Playwright.Guides.TestingWithExUnit.AccessibilityTest do
   # A stub of axe-core's `axe.run`, which flags images without `alt` ("image-alt"): the guide
   # takes axe-core from the app's package manager, which this repo hasn't.

@@ -43,8 +43,8 @@ defmodule Playwright.Test.ErrorContext do
 
   @doc """
   `didFinishTest`'s end: writes `error-context.md` of the test `test` (its registration:
-  `output_dir`, `title_path`, `location`) for the `failures`, with `page_snapshot` unless a
-  failed matcher carries its own.
+  `output_dir`, `title_path`, `location`, and `server_log`, `Playwright.Test.ServerTrace`'s) for
+  the `failures`, with `page_snapshot` unless a failed matcher carries its own.
   """
   def write(test, failures, page_snapshot \\ nil) do
     errors = Enum.map(failures, &error/1)
@@ -55,7 +55,8 @@ defmodule Playwright.Test.ErrorContext do
            title_path: test.title_path,
            location: test.location,
            errors: errors,
-           page_snapshot: page_snapshot
+           page_snapshot: page_snapshot,
+           server_log: test[:server_log]
          }) do
       file_path = Path.join(test.output_dir, "error-context.md")
       File.mkdir_p!(test.output_dir)
@@ -70,12 +71,14 @@ defmodule Playwright.Test.ErrorContext do
   end
 
   @doc "`buildErrorContext`: the markdown, or `nil`. `location` is `{file, line}` (ExUnit has no column)."
-  def build_error_context(%{
-        title_path: title_path,
-        location: {file, line},
-        errors: errors,
-        page_snapshot: page_snapshot
-      }) do
+  def build_error_context(
+        %{
+          title_path: title_path,
+          location: {file, line},
+          errors: errors,
+          page_snapshot: page_snapshot
+        } = context
+      ) do
     meaningful_errors = Enum.filter(errors, &(&1.message not in [nil, ""]))
     page_snapshot = if page_snapshot != "", do: page_snapshot
 
@@ -91,7 +94,7 @@ defmodule Playwright.Test.ErrorContext do
 
       code_frame = meaningful_errors |> List.last() |> build_code_frame()
       lines = if code_frame, do: lines ++ ["", "# Test source", "", "```elixir", code_frame, "```"], else: lines
-      Enum.join(lines, "\n")
+      Enum.join(lines ++ server_log(context[:server_log]), "\n")
     end
   end
 
@@ -104,6 +107,10 @@ defmodule Playwright.Test.ErrorContext do
           if error.error_context, do: ["", "```yaml", error.error_context, "```"], else: []
       end)
   end
+
+  # deviation: Elixir only, the server's log (`Playwright.Test.ServerTrace`), last.
+  defp server_log(nil), do: []
+  defp server_log(log), do: ["", "# Server log", "", "```", log, "```"]
 
   defp page_snapshot(nil), do: []
   defp page_snapshot(snapshot), do: ["", "# Page snapshot", "", "```yaml", snapshot, "```"]
