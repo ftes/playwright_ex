@@ -247,11 +247,17 @@ the port and finish this checklist before marking it ready.
 to that PR, the workflow also pushes fixes for its CI failures. The mix tasks below live in
 `dev/`, which only the dev and test envs compile, so they stay out of the Hex package.
 
-1. `mix playwright.checksums <driver> <node>` (Node bumped only if Python's `NODE_VERSION`
+1. Start in upstream with `git diff --name-status vA vB` (no path filter). Use the full list
+   to spot new, moved or deleted sources as well as changes to existing ports. Then run
+   `mix playwright.checksums <driver> <node>` in this repo (Node bumped only if Python's `NODE_VERSION`
    was): writes the repo-root `DRIVER_VERSION` and `NODE_VERSION` and the checksums.
 2. `mix playwright.gen.protocol` and `mix playwright.gen.api`, commit the generated diff.
-3. `git diff vA vB -- packages/playwright-core/src/client packages/playwright/src/matchers tests/page tests/library`
-   in upstream; port the hunks.
+3. Read the upstream hunks (`git diff vA vB -- <paths>`) for the sources in
+   [Where things go](#where-things-go), including hand-ported helpers such as
+   `packages/isomorphic/stringUtils.ts` and `packages/protocol/src/serializers.ts`.
+   The [pilot's `paths` list](.github/scripts/upstream-pilot.sh) selects its detailed diff;
+   check the remaining filenames from step 1 for changes that affect the port too.
+   Port the applicable hunks, including changed spec bodies and skip conditions.
    - Read the runner's diff as well, from this repo:
      `git -C <upstream> diff vA vB -- $(mix playwright.runner_sources)` (the files
      `Playwright.Test` derives from or follows, `@derived` and `@watched` in
@@ -276,10 +282,12 @@ to that PR, the workflow also pushes fixes for its CI failures. The mix tasks be
      `usage-rules.md` ("Locators and assertions"): `locators.md` "Quick Guide" and "Locating
      elements", and `best-practices-js.md` "Prefer user-facing attributes to XPath or CSS
      selectors".
-6. Re-check skips that may be gone: run the spec files with `env:` or `flaky:` skips
-   (`grep -rlE '"(env|flaky):' test/upstream`) with `PW_UNSKIP=env,flaky mix test <files>` on the
-   browser they name (ExUnit runs no skipped test, `--include skip` neither), drop each skip that
-   passes, and re-check "Upstream issues to re-check" below.
+6. When upstream removes or narrows a skip, make the same change to its mirrored skip in
+   this bump. Re-check local skips separately: find their files with
+   `rg -l '"(env|ci|flaky):' test/upstream` and run `PW_UNSKIP=env,ci,flaky mix test <files>`
+   on the affected browser and platform (in CI for `ci:`). Drop a local skip when its
+   documented reason no longer applies. For a flake, repeat under the conditions that
+   reproduced it; one passing run is inconclusive. Re-check the upstream issues below.
 7. The release then takes the version (upstream's major.minor, our patch; docs/architecture.md
    "Port and versions"): an upstream minor gives X.Y.0, a driver patch bump our patch + 1, as
    does a release of only our fixes. Its CHANGELOG entry names the exact driver.
