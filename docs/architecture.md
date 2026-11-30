@@ -121,6 +121,21 @@ a running supervisor's root object, and the `error` type), `@intros` in `ApiRule
   `expect(x, message)` is `message/2` (`message`), in any order with them.
   `to_have_screenshot(target, path:)` and `to_match_aria_snapshot(target, path:)` stay, with an
   explicit path in place of a `name`, also outside a test.
+- `toMatchSnapshot` is the one jest-side matcher in the facade (`Expect.to_match_snapshot/2`), as
+  it is Playwright's own (`SnapshotAssertions` in api.json, `toMatchSnapshot.ts`), not jest's. Its
+  receiver is a plain value, which the facade takes as it takes a function for `to_pass`: the
+  receivers `"string"` and `"Buffer"` (`String.t() | {:binary, binary()}`, Value mapping), so
+  `not_/1`, `soft/1` and `message/2` work as for any matcher, and `allBuiltinMatchers` holds it
+  next to `customAsyncMatchers`. A plain binary is a string, as everywhere a JS API takes either:
+  a screenshot is compared as an image only as `{:binary, bytes}`. `name` is an option, with
+  `path`, as `to_have_screenshot`'s. Its comparators (`Playwright.Utils.Comparators`) run image
+  decoding and comparison (pngjs, jpeg-js, WebP, pixelmatch, `ssim-cie94`) and the text diff
+  (`diff.createPatch`) in the driver package's own code on its Node.js, a process per comparison
+  that needs one: `toHaveScreenshot` compares in
+  the driver over `Page._expectScreenshot`, which takes a page, and the protocol has no call for
+  two buffers. Rejected: porting the decoders and pixelmatch (thousands of lines for JPEG and
+  WebP, kept in sync by hand). The `:executable` driver option gives no Node.js to run it, so
+  image and differing text comparisons raise there.
 - Consumer requests (phoenix_test_playwright, fluffy) were checked against the official
   clients; only additive ones were kept (tuple matchers, the error `log` field,
   `to_have_screenshot` with a path, `Driver.version/0`, `mix playwright.cli`). Per-call client
@@ -521,7 +536,8 @@ launch options, 30 s test timeout, action timeout 0). `Playwright.TestServer` po
 test server on Bandit (`compress: false`, both loopbacks on one port, HTTP/1.1 https as Node's).
 WebSocket framing uses cowlib's `cow_ws` on the raw socket: Bandit's WebSock answers every close
 with 1000 and hides the peer's close frame. `TestProxy` is a small `:gen_tcp` HTTP and SOCKS5
-proxy. Snapshot comparison and video decoding use the driver's own comparator and ffmpeg.
+proxy. Snapshot comparison (`Playwright.Utils.Comparators`) and video decoding use the driver's
+own comparator and ffmpeg.
 `launchServer` specs run on the driver's `launch-server` CLI or upstream's unmodified
 `remote-server-impl.js`, as Python's and Java's suites do. The suite runs on `Playwright.Test`:
 each upstream and example module holds `BrowserPool.browser/1`, upstream's worker, all on one

@@ -357,14 +357,18 @@ defmodule Playwright.Guides.TestingWithExUnit.SnapshotsTest do
     Page.goto!(page, "/sign-up")
     Expect.to_have_screenshot!(page, name: "home.png")
     Expect.to_match_aria_snapshot!(Page.locator(page, "body"))
+    csv = "email\nada@example.com\n"
+    Expect.to_match_snapshot!(csv, name: "export.csv")
 
     platform = Atom.to_string(elem(:os.type(), 1))
     dir = Path.join(tmp_dir, "guides/testing_with_exunit_test.exs-snapshots")
     assert Test.snapshot_path("home.png", kind: :screenshot) == Path.join(dir, "home-#{platform}.png")
     assert File.exists?(Path.join(dir, "home-#{platform}.png"))
     assert File.exists?(Path.join(dir, "signs-up-1.aria.yml"))
-    # Both written snapshots would fail the test at its end: taken here.
-    assert [{:error, %RuntimeError{}, _}, {:error, %RuntimeError{}, _}] = TestInfo.take_errors(self())
+    assert File.read!(Path.join(dir, "export-#{platform}.csv")) == csv
+    # The written snapshots would fail the test at its end: taken here.
+    assert [{:error, %RuntimeError{}, _}, {:error, %RuntimeError{}, _}, {:error, %RuntimeError{}, _}] =
+             TestInfo.take_errors(self())
   end
 end
 

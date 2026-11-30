@@ -215,7 +215,7 @@ defmodule Playwright.MixProject do
     String.starts_with?(Path.relative_to(path, __DIR__), ["dev/", "test/"]) or
       Enum.any?(
         [
-          ~r"/lib/playwright/(client|matchers|protocol|runtime|transport|isomorphic)/[^/]+\.ex$",
+          ~r"/lib/playwright/(client|matchers|protocol|runtime|transport|isomorphic|utils)/[^/]+\.ex$",
           ~r"/lib/playwright/out_of_process\.ex$"
         ],
         &(path =~ &1)

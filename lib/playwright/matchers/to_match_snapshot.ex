@@ -5,8 +5,10 @@
 defmodule Playwright.Matchers.ToMatchSnapshot do
   @upstream "packages/playwright/src/matchers/toMatchSnapshot.ts"
   @moduledoc """
-  Port of `#{@upstream}`: `toHaveScreenshot`. `this` is the matcher state
-  (`Playwright.Matchers.Expect`), options are maps with the JS keys.
+  Port of `#{@upstream}`: `toMatchSnapshot` and `toHaveScreenshot`. `this` is the matcher state
+  (`Playwright.Matchers.Expect`), options are maps with the JS keys. `toMatchSnapshot`'s value
+  is a string, or `{:binary, bytes}` for a Buffer (architecture: Value mapping); its comparators
+  are `Playwright.Utils.Comparators`.
 
   `testInfo` is the running `Playwright.Test` test (`Playwright.Matchers.Expect`), which
   resolves the `name` option and holds the `-actual`, `-diff`, `-previous` and `-expected` output
@@ -21,6 +23,7 @@ defmodule Playwright.Matchers.ToMatchSnapshot do
   alias Playwright.Client.Screencast
   alias Playwright.Matchers.Expect
   alias Playwright.Matchers.MatcherHint
+  alias Playwright.Utils.Comparators
 
   defmodule SnapshotHelper do
     @moduledoc "JS `class SnapshotHelper`: a plain map-like struct (no mutable state)."
@@ -29,6 +32,7 @@ defmodule Playwright.Matchers.ToMatchSnapshot do
     alias Playwright.Matchers.Expect
     alias Playwright.Matchers.MatcherHint
     alias Playwright.Test.TestInfo
+    alias Playwright.Utils.Comparators
 
     # NonConfigProperties: the ToHaveScreenshotOptions that are not ToHaveScreenshotConfigOptions.
     @non_config_properties [:clip, :fullPage, :mask, :maskColor, :omitBackground, :signal]
@@ -42,6 +46,7 @@ defmodule Playwright.Matchers.ToMatchSnapshot do
       :actualPath,
       :diffPath,
       :mimeType,
+      :comparator,
       :kind,
       :updateSnapshots,
       :options,
@@ -97,7 +102,8 @@ defmodule Playwright.Matchers.ToMatchSnapshot do
 
       mime_type = MimeType.get_mime_type_for_path(Path.basename(expected_path)) || "application/octet-stream"
 
-      # this.comparator = getComparator(this.mimeType);  -- not ported: comparison stays on the server
+      # `toHaveScreenshot` compares on the server (`Page._expectScreenshot`), `toMatchSnapshot` here.
+      comparator = Comparators.get_comparator(mime_type)
 
       %__MODULE__{
         name: name,
@@ -112,6 +118,7 @@ defmodule Playwright.Matchers.ToMatchSnapshot do
         locator: locator,
         updateSnapshots: Expect.expect_config()[:updateSnapshots] || "default",
         mimeType: mime_type,
+        comparator: comparator,
         state: state,
         kind: if(String.starts_with?(mime_type, "image/"), do: "Screenshot", else: "Snapshot")
       }
@@ -253,7 +260,119 @@ defmodule Playwright.Matchers.ToMatchSnapshot do
     defp indent(lines, tab), do: Playwright.Matchers.ToMatchSnapshot.indent(lines, tab)
   end
 
-  # toMatchSnapshot  -- not ported: jest generic assertions (architecture: Generated facade)
+  # `nameOrOptions` is the options map, with `name` (or, deviation, `path`); there is no
+  # `optOptions` (architecture: Generated facade).
+  def to_match_snapshot(this, received, name_or_options \\ %{}) do
+    name_or_options = name_or_options || %{}
+    test_info = Expect.expect_config().testInfo
+
+    # deviation: upstream throws "toMatchSnapshot() must be called during the test" without
+    # `testInfo`; the path option works outside a test (`SnapshotHelper.new/7`).
+
+    if is_struct(received, Playwright.Runtime.Promise),
+      do: raise("An unresolved Promise was passed to toMatchSnapshot(), make sure to resolve it by adding await to it.")
+
+    if Expect.expect_config()[:ignoreSnapshots] do
+      %{pass: !this.isNot, message: fn -> "" end, name: "toMatchSnapshot", expected: name_or_options}
+    else
+      config_options = Expect.expect_config()[:toMatchSnapshot] || %{}
+
+      helper =
+        SnapshotHelper.new(
+          this,
+          test_info,
+          "toMatchSnapshot",
+          nil,
+          "." <> determine_file_extension(received),
+          config_options,
+          name_or_options
+        )
+
+      _match_snapshot(this, helper, received)
+    end
+  end
+
+  # The rest of `toMatchSnapshot`, after the helper.
+  defp _match_snapshot(%{isNot: true}, helper, received) do
+    if !File.exists?(helper.expectedPath) do
+      SnapshotHelper.handle_missing_negated(helper)
+    else
+      is_different = !!helper.comparator.(received, File.read!(helper.expectedPath), helper.options)
+
+      if is_different,
+        do: SnapshotHelper.handle_different_negated(helper),
+        else: SnapshotHelper.handle_matching_negated(helper)
+    end
+  end
+
+  defp _match_snapshot(this, helper, received) do
+    cond do
+      !File.exists?(helper.expectedPath) ->
+        SnapshotHelper.handle_missing(helper, received)
+
+      helper.updateSnapshots == "all" ->
+        expected = File.read!(helper.expectedPath)
+
+        if !Comparators.compare_buffers_or_strings(received, expected) do
+          SnapshotHelper.handle_matching(helper)
+        else
+          write_file_sync(helper.expectedPath, received)
+          IO.puts(helper.expectedPath <> " is not the same, writing actual.")
+
+          SnapshotHelper.create_matcher_result(
+            helper,
+            helper.expectedPath <> " running with --update-snapshots, writing actual.",
+            true
+          )
+        end
+
+      helper.updateSnapshots == "changed" ->
+        expected = File.read!(helper.expectedPath)
+        result = helper.comparator.(received, expected, helper.options)
+
+        if !result do
+          SnapshotHelper.handle_matching(helper)
+        else
+          write_file_sync(helper.expectedPath, received)
+          IO.puts(helper.expectedPath <> " does not match, writing actual.")
+
+          SnapshotHelper.create_matcher_result(
+            helper,
+            helper.expectedPath <> " running with --update-snapshots, writing actual.",
+            true
+          )
+        end
+
+      true ->
+        expected = File.read!(helper.expectedPath)
+        result = helper.comparator.(received, expected, helper.options)
+
+        if !result do
+          SnapshotHelper.handle_matching(helper)
+        else
+          header =
+            MatcherHint.format_matcher_message(this.utils, %{
+              promise: this.promise,
+              isNot: this.isNot,
+              matcherName: "toMatchSnapshot",
+              receiver: if(is_binary(received), do: "string", else: "Buffer"),
+              expectation: "expected"
+            })
+
+          SnapshotHelper.handle_different(
+            helper,
+            received,
+            expected,
+            nil,
+            result[:diff],
+            header,
+            result.errorMessage,
+            nil
+          )
+        end
+    end
+  end
+
   def to_have_screenshot_step_title(name_or_options \\ %{}, _opt_options \\ %{}) do
     name =
       case name_or_options do
@@ -412,7 +531,8 @@ defmodule Playwright.Matchers.ToMatchSnapshot do
         cond do
           !result[:errorMessage] ->
             # Screenshot is matching, but is not necessarily the same as the expected.
-            if (helper.updateSnapshots == "all" and actual) && compare_buffers_or_strings(actual, expected) do
+            if (helper.updateSnapshots == "all" and actual) &&
+                 Comparators.compare_buffers_or_strings({:binary, actual}, expected) do
               IO.puts(helper.expectedPath <> " is re-generated, writing actual.")
               write_files.(actual)
             else
@@ -453,7 +573,8 @@ defmodule Playwright.Matchers.ToMatchSnapshot do
   @doc false
   def write_file_sync(a_path, content) do
     File.mkdir_p!(Path.dirname(a_path))
-    File.write!(a_path, content)
+    # Elixir only: a Buffer is `{:binary, bytes}` (architecture: Value mapping).
+    File.write!(a_path, with({:binary, bytes} <- content, do: bytes))
   end
 
   @doc false
@@ -461,7 +582,19 @@ defmodule Playwright.Matchers.ToMatchSnapshot do
     Regex.replace(~r/^(?=.+$)/m, lines, tab)
   end
 
-  # determineFileExtension, compareMagicBytes  -- not ported: toMatchSnapshot
+  defp determine_file_extension(file) do
+    cond do
+      is_binary(file) -> "txt"
+      compare_magic_bytes(file, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) -> "png"
+      compare_magic_bytes(file, [0xFF, 0xD8, 0xFF]) -> "jpg"
+      # A WebP bitstream is a RIFF container tagged 'WEBP': "RIFF????WEBP".
+      match?({:binary, <<"RIFF", _::binary-size(4), "WEBP", _::binary>>}, file) -> "webp"
+      true -> "dat"
+    end
+  end
+
+  defp compare_magic_bytes({:binary, file}, magic_bytes),
+    do: binary_part(file, 0, min(length(magic_bytes), byte_size(file))) == :binary.list_to_bin(magic_bytes)
 
   defp load_screenshot_styles(style_path) when style_path in [nil, ""], do: nil
 
@@ -478,10 +611,5 @@ defmodule Playwright.Matchers.ToMatchSnapshot do
     ext = Path.extname(file_path)
     base = String.slice(file_path, 0, String.length(file_path) - String.length(ext))
     base <> suffix <> ext
-  end
-
-  # @utils/comparators compareBuffersOrStrings, for Buffers: non-nil when they differ.
-  defp compare_buffers_or_strings(actual_buffer, expected_buffer) do
-    if actual_buffer != expected_buffer, do: %{errorMessage: "Buffers differ"}
   end
 end

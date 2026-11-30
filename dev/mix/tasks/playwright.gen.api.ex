@@ -273,16 +273,19 @@ defmodule Mix.Tasks.Playwright.Gen.Api do
   defp facade("Playwright"), do: Playwright
   defp facade(class_name), do: Module.concat(Playwright, class_name)
 
-  # A matcher receiver's type: a function for `toPass` and `expect.poll` (`"Function"`).
+  # A matcher receiver's type: a function for `toPass` and `expect.poll` (`"Function"`), a value
+  # for `toMatchSnapshot` (`"string"`, `"Buffer"`: `{:binary, bytes}`, as in a union).
   defp receiver_type("Function"), do: "(-> term())"
+  defp receiver_type("string"), do: "String.t()"
+  defp receiver_type("Buffer"), do: "{:binary, binary()}"
   defp receiver_type(class_name), do: "#{inspect(facade(class_name))}.t()"
 
-  # The matcher's function in `customAsyncMatchers`, with the JS arity (this, receiver, arguments).
+  # The matcher's function in `allBuiltinMatchers`, with the JS arity (this, receiver, arguments).
   defp matcher_function(%{"matcher" => %{"name" => name}} = member) do
-    fun = Playwright.Matchers.Expect.custom_async_matchers()[name]
+    fun = Playwright.Matchers.Expect.all_builtin_matchers()[name]
 
     if !is_function(fun, 2 + length(member["args"])),
-      do: Mix.raise("gen.api: matcher #{name} is missing from Playwright.Matchers.Expect.custom_async_matchers/0")
+      do: Mix.raise("gen.api: matcher #{name} is missing from Playwright.Matchers.Expect.all_builtin_matchers/0")
 
     fun
   end
@@ -1378,6 +1381,7 @@ defmodule Mix.Tasks.Playwright.Gen.Api do
   end
 
   defp matcher_receiver(["Function"]), do: "callback"
+  defp matcher_receiver(["string", "Buffer"]), do: "value"
   defp matcher_receiver(receivers), do: receivers |> Enum.map_join("_or_", &snake/1)
 
   # The receiver is named after the class (`locator`); an argument of the same name

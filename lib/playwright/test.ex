@@ -361,17 +361,20 @@ defmodule Playwright.Test do
 
   ## Snapshots
 
-  In a test, `Playwright.Expect.to_have_screenshot/2` and
-  `Playwright.Expect.to_match_aria_snapshot/3` take upstream's `name:` and resolve it as
+  In a test, `Playwright.Expect.to_have_screenshot/2`, `Playwright.Expect.to_match_snapshot/2`
+  and `Playwright.Expect.to_match_aria_snapshot/3` take upstream's `name:` and resolve it as
   `testInfo` does, by upstream's default templates:
 
-    * screenshots: `{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}{-snapshotSuffix}{ext}`,
+    * screenshots and `to_match_snapshot`'s values:
+      `{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}{-snapshotSuffix}{ext}`,
       `test/checkout_test.exs-snapshots/home-darwin.png` for `name: "home.png"` in
       `test/checkout_test.exs`.
     * aria snapshots: `{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}{ext}`.
 
   Without a name, a snapshot is named after the test and its count in the test:
-  `pays-1-<platform>.png` for a screenshot, `pays-1.aria.yml` for an aria snapshot.
+  `pays-1-<platform>.png` for a screenshot, `pays-1.aria.yml` for an aria snapshot, and
+  `pays-1-<platform>.txt` for a `to_match_snapshot` string (a `{:binary, bytes}` value gets
+  `.png`, `.jpg`, `.webp` or `.dat` by its content).
   A name is sanitized for the file system, a list of path segments is not. `snapshot_dir` is
   `test/` by default; `snapshot_path_template` (or the matcher's `path_template` in the config's
   `expect`, `expect: [to_have_screenshot: [path_template: ...]]`) takes upstream's tokens: `{testDir}`, `{snapshotDir}`,
@@ -379,7 +382,8 @@ defmodule Playwright.Test do
   `{arg}`, `{ext}`, `{platform}` and `{snapshotSuffix}` (the platform, as upstream's);
   `{projectName}` is the `name` of the module's project (`parameters/1`), empty without one. `snapshot_path/2`
   returns a name's path. A failed comparison writes its `-actual`, `-expected`, `-previous` and
-  `-diff` images to the test's output dir.
+  `-diff` files to the test's output dir, and attaches them to the test (`-expected` as the
+  snapshot itself), as upstream's.
 
   A snapshot the matcher writes (a missing one, under the default `update_snapshots`) fails the
   test at the end of its body, as upstream's soft error: the rest of the body runs, and ExUnit
