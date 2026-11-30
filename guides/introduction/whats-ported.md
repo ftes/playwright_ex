@@ -9,8 +9,8 @@ own. On the test side,
 snapshots, traces, screenshots, videos and steps to ExUnit ([Testing with
 ExUnit](../testing-with-exunit.md)). What's missing is mostly what ExUnit can't host (skipping a
 running test, retries in a run, serial mode), a few runner features not ported yet (`test.fail`,
-annotations) and the tooling around Playwright Test (the HTML report, UI mode, codegen for
-Elixir, test agents), gathered under [Ecosystem](#ecosystem).
+annotations) and the tooling around Playwright Test (the HTML report, UI mode, test agents),
+gathered under [Ecosystem](#ecosystem).
 
 ✓ ported, ◐ partly, ✗ not ported, n/a: ExUnit or Mix has its own, named in the row. The client
 is a port of the JS client, file by file, and the `playwright.parity` Mix task checks in CI that
@@ -52,8 +52,8 @@ Each area's row lists its main features, each feature's row its main gaps.
 | [Running tests](#running-tests) | n/a | `mix test` |
 | **[Other platforms](#other-platforms)** | | Electron ✗ · Android ✗ |
 | [Electron and Android](#electron-and-android) | ✗ | experimental in JS |
-| **[Ecosystem](#ecosystem)** | | browser MCP server ✓ · trace viewer ✓ · codegen ◐ · HTML report ✗ · `blob` and `merge-reports` ✗ · UI and watch mode ✗ · VS Code extension ✗ · test agents ✗ · component testing ✗ |
-| [Recording tests](#recording-tests) | ◐ | codegen writes no Elixir |
+| **[Ecosystem](#ecosystem)** | | browser MCP server ✓ · trace viewer ✓ · codegen ✓ · HTML report ✗ · `blob` and `merge-reports` ✗ · UI and watch mode ✗ · VS Code extension ✗ · test agents ✗ · component testing ✗ |
+| [Recording tests](#recording-tests) | ◐ | codegen writes Elixir; no recorder events in the client |
 | [Reports](#reports) | ✗ | no `html`, `blob`, `merge-reports`, `perfetto` or `coverage` |
 | [UI mode and editors](#ui-mode-and-editors) | ◐ | the trace viewer; no UI mode, watch mode or VS Code extension |
 | [Agents and MCP](#agents-and-mcp) | ◐ | the driver's MCP server, `cli` and skills; no test agents |
@@ -346,7 +346,7 @@ driver doesn't ship: `mix playwright.cli show-report` is an unknown command.
 
 | Feature | | Elixir / note |
 |---|---|---|
-| codegen | ◐ | `mix playwright.cli codegen --target=python` runs the driver's; pass one of the driver's targets, JavaScript, Python, Java, C# or `jsonl` (the recorded actions as JSON lines): none of them is Elixir |
+| codegen | ✓ | `mix playwright.codegen` writes Elixir, a test module or a script ([Recording tests](../debugging-and-ci.md#recording-tests-with-codegen)); the Inspector shows the driver's languages; an aria snapshot assertion's snapshot is written on the test's first run |
 | the client's recorder events (`_startRecording`, `recorderEvent`), which the MCP server's tools record with | ✗ | not ported yet: recording from Elixir code, where codegen records from the CLI |
 
 ### Reports

@@ -56,6 +56,10 @@ Node 26.13.1.
   Images and text diffs are compared by the driver's own code on its Node.js, so not with the
   `:executable` driver option. A failed `to_match_snapshot` or `to_have_screenshot` attaches its
   `-expected`, `-actual` and `-diff` files to the test, as upstream's.
+- `mix playwright.codegen`, codegen for Elixir: records what you do in the browser, with
+  Playwright's Inspector, as a `Playwright.Case` test module (`--target test`) or a script
+  (`--target script`), written to `-o FILE` as you record. Codegen's options (`--device`,
+  `--viewport-size`, `--load-storage`, ...) pass through to the driver's.
 - `Playwright.Test.JSONFormatter`, Playwright Test's `json` reporter as an ExUnit formatter: the
   run's report in upstream's `JSONReport` shape, with each test's status, errors, steps and
   attachments, written to `config :playwright, :test, json_output_file:` or

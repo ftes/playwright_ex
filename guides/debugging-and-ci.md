@@ -98,6 +98,43 @@ The driver's own logs go to stderr with `DEBUG=pw:api` in its environment:
 {Playwright.Supervisor, env: [{"DEBUG", "pw:api"}]}
 ```
 
+## Recording tests with codegen
+
+`mix playwright.codegen` opens a browser and the Playwright Inspector, as `npx playwright codegen`
+does, and writes what you do in the browser as Elixir. Close the browser to finish:
+
+```sh
+mix playwright.codegen -o test/my_app/sign_up_test.exs http://localhost:4000/sign-up
+```
+
+The file is written as you record: a `Playwright.Case` module named after it, with role, label
+and text locators where the page has them, and the assertions you pick in the Inspector's
+toolbar:
+
+```elixir
+defmodule SignUpTest do
+  use Playwright.Case, async: true
+
+  test "test", %{page: page} do
+    Page.goto!(page, "http://localhost:4000/sign-up")
+    Page.get_by_label(page, "Email") |> Locator.fill!("ada@example.com")
+    Page.get_by_role(page, :button, name: "Sign up") |> Locator.click!()
+    Expect.to_have_text!(Page.get_by_role(page, :status), "Welcome, ada@example.com")
+  end
+end
+```
+
+`--target script` writes a script for `mix run` instead, which starts the driver and launches
+the browser. Codegen's other options pass through: `--device "iPhone 13"`, `--viewport-size`,
+`--color-scheme`, `--lang`, `--load-storage` and `--save-storage` (record logged in), `--browser
+firefox`; the context options among them become the module's `use` options. Without `-o`, the
+code is printed at the end. The Inspector itself shows the driver's languages (JSONL, which the
+task reads, or JavaScript in its menu), not Elixir. JSONL leaves out the snapshot of an aria
+snapshot assertion, so a test gets `Expect.to_match_aria_snapshot!(locator)`, which writes the
+snapshot file on its first run and fails that run once (see Snapshots in `Playwright.Test`), and
+a script gets the assertion as a comment. Rename the test and move the base URL to
+`config :playwright, :test, base_url:` before keeping it.
+
 ## GitHub Actions
 
 Install the browsers with their system packages (`--with-deps` runs `apt-get`). Set `MIX_ENV`

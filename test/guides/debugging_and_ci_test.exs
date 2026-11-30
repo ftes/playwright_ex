@@ -1,7 +1,8 @@
 defmodule Playwright.Guides.DebuggingAndCiTest do
   # The snippets of `guides/debugging-and-ci.md`. Not run: `show-trace` and the headed launch
-  # (they open windows), the GitHub Actions and Docker files. The remote browser runs the
-  # driver's `run-server` locally instead of in the Docker image.
+  # (they open windows), `mix playwright.codegen` and its output (interactive;
+  # `Playwright.CodegenTest` records headlessly), the GitHub Actions and Docker files. The remote
+  # browser runs the driver's `run-server` locally instead of in the Docker image.
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
