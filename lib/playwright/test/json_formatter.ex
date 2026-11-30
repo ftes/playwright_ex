@@ -60,11 +60,13 @@ defmodule Playwright.Test.JSONFormatter do
   `Playwright.Test.GitHubFormatter`. A test's and its result's `annotations` are those of
   `Playwright.Test.annotate/1` and `Playwright.Test.fail/2` (without their `location`); a test of
   `fail/2` has `expectedStatus` `failed`, its result is its body's and its outcome goes by both,
-  as upstream's. Not ported: `stdout` and `stderr` are empty, `tags` too (ExUnit's tags aren't
-  Playwright's); the results have no `workerIndex`,
-  `parallelIndex` or `shardIndex` (ExUnit runs modules, not workers); the `config` has only
-  `rootDir`, `version`, `workers`, `maxFailures`, `preserveOutput`, `reportSlowTests`,
-  `metadata` and the projects the tests ran in (without `testIgnore` and `testMatch`).
+  as upstream's. A result's `stdout` is the test's with `capture_stdout: true` (see "Output" in
+  `Playwright.Test`), else empty. Not
+  ported: `stderr` is empty, `tags` too (ExUnit's tags aren't Playwright's); the results have no
+  `workerIndex`, `parallelIndex` or `shardIndex` (ExUnit runs modules, not workers); the
+  `config` has only `rootDir`, `version`, `workers`, `maxFailures`, `preserveOutput`,
+  `reportSlowTests`, `metadata` and the projects the tests ran in (without `testIgnore` and
+  `testMatch`).
 
   Ported from upstream's `#{@upstream}`.
   """
@@ -287,8 +289,8 @@ defmodule Playwright.Test.JSONFormatter do
       duration: result.duration,
       error: result.error,
       errors: result.errors,
-      # stdout, stderr  -- not ported: the test's stdout and stderr
-      stdout: [],
+      stdout: Enum.map(result.stdout, &stdio_entry/1),
+      # deviation: stderr is never captured (`Playwright.Test.Stdio`).
       stderr: [],
       retry: result.retry,
       steps: if(steps != [], do: Enum.map(steps, &_serialize_test_step/1)),
@@ -341,7 +343,9 @@ defmodule Playwright.Test.JSONFormatter do
       else: json
   end
 
-  # stdioEntry  -- not ported: the test's stdout and stderr
+  # `stdioEntry`. deviation: a chunk is a binary, its `text` when it is UTF-8, else its `buffer`.
+  defp stdio_entry(chunk), do: if(String.valid?(chunk), do: %{text: chunk}, else: %{buffer: Base.encode64(chunk)})
+
   # removePrivateFields  -- ported as the fields of `config` that `_serialize_report/2` takes
   # serializePatterns  -- not ported: testIgnore, testMatch
 

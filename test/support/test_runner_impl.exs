@@ -56,12 +56,16 @@
 #     one whose condition is false, each printing `info/1`'s `(info=>name=>%{...})`. With the JSON
 #     formatter, as `json`.
 #   * `html` - `Playwright.Test.HTMLFormatter` writing `playwright-report/` next to the output dir
-#     (`open: "never"`): the `json` mode's modules, and a test with an annotation and one of
-#     `Playwright.Test.fail/2`.
+#     (`open: "never"`), with `capture_stdout: true`: the `json` mode's modules, and a test with an
+#     annotation that prints and one of `Playwright.Test.fail/2`.
 #   * `partition` - `Playwright.Test.PartitionFormatter` writing `partition-report/` next to the
 #     output dir, the modules by `MIX_TEST_PARTITION`: in `1` a passing test that attaches (a body, a 3 MB file), one of
 #     `Playwright.Test.fail/2` and a failing one in a describe (its trace and screenshot kept), in
 #     `2` a passing and a skipped test and a module whose `setup_all` fails.
+#   * `stdout` - with `capture_stdout: true`, a traced test writing to stdout (itself, from a
+#     `Task`, inside `capture_io`) and starting an `Agent` that outlives it, which an `on_exit`
+#     callback run after the test's end checks is led by the former group leader again and can
+#     write: `(agent=>true)`. With the JSON formatter, as `json`.
 
 # credo:disable-for-this-file Credo.Check.Warning.WrongTestFilename
 
@@ -81,8 +85,9 @@ Application.put_env(:playwright, :test,
   # trims a warm worker when it comes before the failed ones'.
   workers: if(mode == "modules", do: 10, else: 8),
   assert_steps: mode != "assert_steps",
+  capture_stdout: mode in ["stdout", "html"],
   json_output_file:
-    if(mode in ["json", "on_exit", "annotations", "fail_table"],
+    if(mode in ["json", "on_exit", "annotations", "fail_table", "stdout"],
       do: Path.join(Path.dirname(output_dir), "report.json")
     ),
   html_report: [output_folder: Path.join(Path.dirname(output_dir), "playwright-report"), open: "never"],
@@ -118,7 +123,7 @@ ExUnit.start(
   only_test_ids: only_test_ids,
   formatters:
     [ExUnit.CLIFormatter] ++
-      if(mode in ["json", "on_exit", "annotations", "fail_table"],
+      if(mode in ["json", "on_exit", "annotations", "fail_table", "stdout"],
         do: [Playwright.Test.JSONFormatter],
         else: []
       ) ++
@@ -668,7 +673,8 @@ case mode do
         use Playwright.Case, async: true
 
         @tag Test.annotate(type: "issue", description: "https://example.com/1")
-        test "annotated", %{page: page} do
+        test "annotated and prints", %{page: page} do
+          IO.puts("hello from stdout")
           Page.set_content!(page, "<h1>Annotated</h1>")
         end
 
@@ -879,6 +885,45 @@ case mode do
 
       @tag Test.fail(false, "not on this browser")
       test "passes with a false condition", do: :ok
+    end
+
+  "stdout" ->
+    defmodule StdoutTest do
+      use ExUnit.Case, async: true
+
+      import ExUnit.CaptureIO
+
+      # Before `use Playwright.Test`: its `on_exit` callback runs after the test's end.
+      setup %{test: name} do
+        former = Process.group_leader()
+
+        on_exit(fn ->
+          agent = :persistent_term.get({__MODULE__, name})
+          # Given back after the test's end: its group leader exits once none is left.
+          {:group_leader, leader} = Process.info(agent, :group_leader)
+
+          if leader != former do
+            ref = Process.monitor(leader)
+            receive(do: ({:DOWN, ^ref, :process, _, _} -> :ok))
+          end
+
+          led? = Agent.get(agent, fn _ -> Process.group_leader() end) == former
+          Agent.get(agent, fn _ -> IO.puts("(late=>written)") end)
+          IO.puts("(agent=>#{led?})")
+        end)
+      end
+
+      use Playwright.Test, trace: :on
+
+      test "writes" do
+        IO.puts("hello")
+        IO.write(:stdio, "no newline")
+        Task.await(Task.async(fn -> IO.puts("from a task") end))
+        assert capture_io(fn -> IO.puts("captured") end) == "captured\n"
+        {:ok, agent} = Agent.start(fn -> nil end)
+        :persistent_term.put({__MODULE__, :"test writes"}, agent)
+        IO.puts("ünïcode")
+      end
     end
 
   "late_reads" ->

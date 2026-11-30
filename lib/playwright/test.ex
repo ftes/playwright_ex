@@ -404,8 +404,9 @@ defmodule Playwright.Test do
   `test.trace` entry (upstream's `TestTracing`) has the steps, nested by the step they run in,
   and the test's errors, so `trace: :on` gives a `trace.zip` also for a test without contexts.
   `attach/2` adds a `test.attach` step with the attachment (the trace's `attachments: false`
-  leaves the attachments out). Not ported: the test's stdout and stderr in the trace, hooks and
-  fixtures as steps, the step's `TestStepInfo` (the body takes no argument, so no
+  leaves the attachments out). With `capture_stdout: true`, the test's stdout is in the trace
+  too (see "Output"). Not ported:
+  hooks and fixtures as steps, the step's `TestStepInfo` (the body takes no argument, so no
   `step.attach`) and its `timeout` (the test's timeout bounds a step).
 
   A step also works in the module's `setup_all` (and processes with it in `$callers`), as
@@ -415,6 +416,22 @@ defmodule Playwright.Test do
   upstream records a `beforeAll` step in the first test (its trace's "Before Hooks") and a
   handler's in the current test: ExUnit runs `setup_all` before any test, and hooks aren't
   steps here.
+
+  ## Output
+
+  With `config :playwright, :test, capture_stdout: true`, the test's stdout (`IO.puts/1`,
+  `IO.inspect/1`, ...), of its process and the processes it starts, goes to its trace (the trace
+  viewer's Console tab) and its result's `stdout` in the JSON, HTML and merged partition reports,
+  as in Playwright Test. It is still printed where ExUnit prints it, and
+  `ExUnit.CaptureIO.capture_io/1` works as before. A trace has what the test printed while it
+  was recorded: from its start with `trace: :on`, else from its first context.
+
+  The capture is off by default for now, a deviation (upstream always captures), until it has
+  proven stable; without it the reports' `stdout` is empty. 500 trivial tests took 0.9–1.1 s with
+  it and without. Not captured, as deviations: stderr (the tests running at once share the VM's
+  one `:standard_error` device), Logger's output (it doesn't go through the test's group leader),
+  and what `setup_all` and `on_exit` callbacks print (they run in processes of their own, where
+  upstream's `beforeAll` and `afterEach` output belongs to the test).
 
   ## Assertions
 
@@ -507,6 +524,7 @@ defmodule Playwright.Test do
         html_report: [],              # Playwright.Test.HTMLFormatter's options: [output_folder: _, open: _, ...]
         partition_report_dir: "partition-report", # Playwright.Test.PartitionFormatter's folder
         assert_steps: true,           # assert/refute as steps, at compile time (see Assertions)
+        capture_stdout: false,        # the test's stdout in its trace and reports (see Output)
         expect: [],                   # the matchers': [timeout: 5000, to_have_screenshot: [...], ...], see Playwright.Expect
         update_snapshots: :default,   # :all | :changed | :missing | :none | :default, see Snapshots
         ignore_snapshots: false       # skip the snapshot matchers
@@ -543,6 +561,7 @@ defmodule Playwright.Test do
   alias Playwright.Test.Recorder
   alias Playwright.Test.Report
   alias Playwright.Test.Results
+  alias Playwright.Test.Stdio
   alias Playwright.Test.TestInfo
   alias Playwright.Test.TestTracing
 
@@ -1140,6 +1159,9 @@ defmodule Playwright.Test do
       )
 
       test = __register__(context)
+      # The test's stdout, for its trace and result (`Playwright.Test.Stdio`).
+      # deviation: opt-in (upstream always captures) until it has proven stable.
+      if test.capture_stdout and test.test_pid == self(), do: Stdio.start(self())
       timeout = test.test_timeout
       # Each `on_exit` callback gets the test's timeout: half of it for the artifacts.
       budget = if is_integer(timeout), do: div(timeout, 2), else: :infinity
@@ -1197,6 +1219,7 @@ defmodule Playwright.Test do
       |> Map.put(:project, Options.project(parameters))
       # Elixir only: the module's `assert_steps` (`__assertion_error__/2`).
       |> Map.put(:assert_steps, compiled(context[:module], :assert_steps, config.assert_steps))
+      |> Map.put(:capture_stdout, config.capture_stdout)
       # `test.annotations` and `expectedStatus` (`annotate/1`, `fail/2`).
       |> Map.put(:annotations, annotations)
       |> Map.put(:expected_status, Options.expected_status(annotations))
@@ -1257,6 +1280,9 @@ defmodule Playwright.Test do
     deadline = if is_integer(budget), do: System.monotonic_time(:millisecond) + budget, else: :infinity
     Results.finishing(test_pid)
     result = Results.result(test_pid, budget)
+    # The end of its stdout's capture (its chunks are in its trace already), while it is
+    # registered (`Playwright.Test.Stdio`).
+    stdout = Stdio.take(test_pid)
     {test, recorder} = Results.take(test_pid)
     if !test, do: raise("Playwright.Test: the test's registration is gone (the pool restarted since)")
     # For `info/1` in the `on_exit` callbacks that run after this one.
@@ -1287,7 +1313,8 @@ defmodule Playwright.Test do
       status: info.status,
       attachments: attachments,
       steps: TestInfo.take_steps(test_pid),
-      failures: elem(result, 1)
+      failures: elem(result, 1),
+      stdout: stdout
     })
 
     # The list reporter's `npx playwright show-trace <path>`, after the failures as its summary

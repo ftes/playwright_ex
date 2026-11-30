@@ -64,7 +64,7 @@ defmodule Playwright.Test.HTMLFormatterTest do
     Expect.to_be_visible!(Page.get_by_role(page, :link, name: "Skipped2"))
     Expect.to_be_visible!(Page.get_by_text(page, "setup_all on purpose"))
 
-    for title <- ["checkout › fails", "annotated", "fails as expected"],
+    for title <- ["checkout › fails", "annotated and prints", "fails as expected"],
         do: Expect.to_be_visible!(Page.get_by_role(page, :link, name: title))
 
     # A failure: its error, its steps, its attachments.
@@ -83,10 +83,13 @@ defmodule Playwright.Test.HTMLFormatterTest do
     Page.goto!(page, trace_url)
     Expect.to_be_visible!(Page.get_by_text(page, "Set content", exact: false) |> Locator.first(), timeout: 15_000)
 
-    # An annotation.
+    # An annotation and the test's stdout (`capture_stdout: true`).
     Page.goto!(page, url)
-    Locator.click!(Page.get_by_role(page, :link, name: "annotated"))
+    Locator.click!(Page.get_by_role(page, :link, name: "annotated and prints"))
     Expect.to_be_visible!(Page.get_by_text(page, "https://example.com/1"))
+    # The stdout attachment, expanded.
+    Locator.click!(Page.get_by_text(page, "stdout", exact: true))
+    Expect.to_be_visible!(Page.get_by_text(page, "hello from stdout"))
   end
 
   test "the report server stops when its caller exits", %{tmp_dir: tmp_dir} do

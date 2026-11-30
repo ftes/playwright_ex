@@ -29,6 +29,15 @@ defmodule Playwright.Test.ReportTest do
     end
   end
 
+  # A stdout chunk that isn't UTF-8 (`Playwright.Test.Stdio` keeps the bytes): read as upstream's
+  # `chunk.toString('utf-8')`, its invalid bytes U+FFFD, so the report's `strip_ansi_escapes/1` (a
+  # `/u` regex) can read it.
+  test "a stdout chunk that isn't UTF-8 is read with replacements" do
+    attachment = Playwright.Test.HTMLFormatter.stdio_attachment(<<255, "a", 0xE2, 0x82>>, "stdout")
+    assert attachment.body == "\uFFFDa\uFFFD"
+    assert Playwright.Isomorphic.StringUtils.strip_ansi_escapes(attachment.body) == attachment.body
+  end
+
   # Elixir only: a report folder is never a filesystem root, the home directory, the working
   # directory or a folder that holds it (upstream clears an `outputFolder: '.'`).
   @tag :tmp_dir

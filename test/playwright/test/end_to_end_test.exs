@@ -360,6 +360,37 @@ defmodule Playwright.Test.EndToEndTest do
     assert %{"tests" => [%{"status" => "expected", "expectedStatus" => "passed", "annotations" => [_feature]}]} = plain
   end
 
+  test "the test's stdout: in its trace and its JSON result, still printed; capture_io and late writers work",
+       %{tmp_dir: tmp_dir} do
+    child = start("stdout", tmp_dir)
+    assert ChildProcess.exit_code(child, 60_000) == 0
+    output = ChildProcess.output(child)
+    assert output =~ ~r"1 test, 0 failures|Result: 1 passed"
+    # Still printed where ExUnit prints, but what `capture_io` captured.
+    assert output =~ "hello\nno newlinefrom a task\nünïcode\n"
+    refute output =~ "captured"
+    # The agent the test started is led by the former group leader again, and writes.
+    assert output =~ "(late=>written)"
+    assert output =~ "(agent=>true)"
+
+    chunks = ["hello\n", "no newline", "from a task\n", "ünïcode\n"]
+    report = JSON.decode!(File.read!(Path.join(tmp_dir, "report.json")))
+    [%{"specs" => [%{"tests" => [%{"results" => [result]}]}]}] = report["suites"]
+    assert result["stdout"] == Enum.map(chunks, &%{"text" => &1})
+    assert result["stderr"] == []
+
+    [%{"name" => "trace", "path" => trace}] = result["attachments"]
+
+    events =
+      for line <- String.split(trace_text(trace), "\n"),
+          event = JSON.decode!(line),
+          event["type"] == "stdout",
+          do: event
+
+    assert Enum.map(events, & &1["text"]) == chunks
+    assert Enum.all?(events, &is_number(&1["timestamp"]))
+  end
+
   test "retry modes: a test under --failed is a retry, its trace, video and screenshot by its mode",
        %{tmp_dir: tmp_dir} do
     output_dir = Path.join(tmp_dir, "test-results")

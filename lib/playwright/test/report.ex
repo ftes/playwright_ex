@@ -95,7 +95,7 @@ defmodule Playwright.Test.Report do
   `test_finished`: `fields`' `status` (`Playwright.Test.info/1`'s), `attachments`
   (`Playwright.Test.TestInfo.attachments/1`), `steps` (`TestInfo.take_steps/1`), `failures`
   (`Playwright.Test.Results.result/2`'s, the errors of a test of `Playwright.Test.fail/2` that
-  ExUnit passed). A result's `stdout` is empty: the test's stdout isn't captured.
+  ExUnit passed) and `stdout` (`Playwright.Test.Stdio`, empty without `capture_stdout: true`).
   """
   def put_result(test, fields) do
     result =
