@@ -118,6 +118,16 @@ defmodule Playwright.Guides.TestingWithExUnit.SignUpTest do
     Expect.to_have_text!(Page.get_by_role(page, :status), "Welcome, ada@example.com")
   end
 
+  # "Expected failures and annotations": the app has no confirmation step, so it passes.
+  @tag Test.fail("https://github.com/org/repo/issues/2")
+  @tag Test.annotate(type: "feature", description: "sign-up")
+  test "asks to confirm the email", %{page: page} do
+    Page.goto!(page, "/sign-up")
+    Page.get_by_label(page, "Email") |> Locator.fill!("ada@example.com")
+    Page.get_by_role(page, :button, name: "Sign up") |> Locator.click!()
+    Expect.to_have_text!(Page.get_by_role(page, :status), "Check your inbox")
+  end
+
   @tag Test.use(locale: "de-DE")
   test "a test's options through the case template", %{page: page} do
     assert Page.evaluate!(page, "navigator.language") == "de-DE"

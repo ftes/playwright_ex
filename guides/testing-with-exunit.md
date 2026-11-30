@@ -6,7 +6,8 @@ traces, screenshots and videos of failures. This guide tests an app that runs so
 reached through a base URL, whatever it is written in. `Playwright.Test`'s moduledoc is the
 reference; the guides show how to use it:
 
-- this one: setup, recording a test, assertions, steps, handlers and the app under test;
+- this one: setup, recording a test, assertions, steps, expected failures, handlers and the app
+  under test;
 - [Options, devices and projects](test-options.md);
 - [Artifacts, retries and workers](test-artifacts.md);
 - [Porting Playwright Test specs](porting-playwright-test.md), and what isn't supported.
@@ -260,6 +261,26 @@ Assert steps are on by default: `use Playwright.Test, assert_steps: false` keeps
 module, and `config :playwright, :test, assert_steps: false` (in `config/test.exs`, as it is
 read at compile time, not in `runtime.exs`) for all, which a module's `assert_steps: true`
 overrides.
+
+## Expected failures and annotations
+
+`@tag Test.fail()` is Playwright Test's `test.fail()`: the test passes while its body fails, and
+fails with "Expected to fail, but passed." once the bug is fixed. `Test.annotate/1` adds an
+annotation, shown in the trace and the reports:
+
+```elixir
+@tag Test.fail("https://github.com/org/repo/issues/2")
+@tag Test.annotate(type: "feature", description: "sign-up")
+test "asks to confirm the email", %{page: page} do
+  Page.goto!(page, "/sign-up")
+  Page.get_by_label(page, "Email") |> Locator.fill!("ada@example.com")
+  Page.get_by_role(page, :button, name: "Sign up") |> Locator.click!()
+  Expect.to_have_text!(Page.get_by_role(page, :status), "Check your inbox")
+end
+```
+
+Both work as `@describetag` and `@moduletag`. They are tags, so a test can't call them while it
+runs.
 
 ## Route handlers and listeners
 

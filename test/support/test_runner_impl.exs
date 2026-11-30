@@ -48,6 +48,13 @@
 #     a test whose page error fails it there, and one whose check ignores it; each prints its
 #     status from an `on_exit` callback that runs after the check: `(status=>name=>status)`. With
 #     the JSON formatter, as `json`.
+#   * `fail_table` - the truth table of `Playwright.Test.fail/2` and a plain test: a body that
+#     passes, fails or soft-fails, with an `on_exit/1,2` callback that fails or not, and a test of
+#     `fail/2` past its timeout in a Playwright call. Each test prints `info/1`'s
+#     `(row=>name=>%{status: _, expected_status: _})` from an `on_exit` callback. And annotations
+#     of a module, a describe and tests: a test failing as expected, one passing unexpectedly and
+#     one whose condition is false, each printing `info/1`'s `(info=>name=>%{...})`. With the JSON
+#     formatter, as `json`.
 
 # credo:disable-for-this-file Credo.Check.Warning.WrongTestFilename
 
@@ -67,7 +74,10 @@ Application.put_env(:playwright, :test,
   # trims a warm worker when it comes before the failed ones'.
   workers: if(mode == "modules", do: 10, else: 8),
   assert_steps: mode != "assert_steps",
-  json_output_file: if(mode in ["json", "on_exit"], do: Path.join(Path.dirname(output_dir), "report.json"))
+  json_output_file:
+    if(mode in ["json", "on_exit", "annotations", "fail_table"],
+      do: Path.join(Path.dirname(output_dir), "report.json")
+    )
 )
 
 # The test build's .app lists the test-only deps: start the library's own tree.
@@ -97,7 +107,12 @@ ExUnit.start(
   max_failures: max_failures,
   trace: mode == "trace",
   only_test_ids: only_test_ids,
-  formatters: [ExUnit.CLIFormatter] ++ if(mode in ["json", "on_exit"], do: [Playwright.Test.JSONFormatter], else: [])
+  formatters:
+    [ExUnit.CLIFormatter] ++
+      if(mode in ["json", "on_exit", "annotations", "fail_table"],
+        do: [Playwright.Test.JSONFormatter],
+        else: []
+      )
 )
 
 # What the modules saw: `{label, scope, playwright}` (the scope: the pid that holds the workers).
@@ -713,6 +728,82 @@ case mode do
 
       @tag :ignore_js_errors
       test("passes in on_exit", %{page: page, errors: errors}, do: page_error(page, errors))
+    end
+
+  "fail_table" ->
+    defmodule FailTableTest do
+      use Playwright.Case, async: true
+
+      setup %{test: name, test_pid: test_pid} do
+        on_exit(fn ->
+          info = Map.take(Playwright.Test.info(test_pid), [:status, :expected_status])
+          IO.puts("(row=>#{name}=>#{inspect(info)})")
+        end)
+      end
+
+      defp body(page, :passes), do: Page.set_content!(page, "<h1>One</h1>")
+
+      defp body(page, :fails) do
+        body(page, :passes)
+        flunk("on purpose")
+      end
+
+      defp body(page, :soft_fails) do
+        body(page, :passes)
+        page |> Page.locator("h1") |> Expect.soft() |> Expect.to_have_text!("Uno", timeout: 100)
+      end
+
+      for marked <- [true, false], body <- [:passes, :fails, :soft_fails], on_exit <- [false, true] do
+        @tag Test.fail(marked)
+        @tag body: body, on_exit: on_exit
+        test "#{if marked, do: "fail", else: "plain"}: body #{body}#{if on_exit, do: ", on_exit fails"}", ctx do
+          if ctx.on_exit, do: on_exit(fn -> raise "teardown" end)
+          body(ctx.page, ctx.body)
+        end
+      end
+
+      # The recorder's timeout closes the contexts and fails the hung call, or ExUnit's kill wins.
+      @tag Test.fail()
+      @tag timeout: 3_000
+      test "fail: times out in the body", %{page: page} do
+        Page.set_content!(page, "<h1>Hangs</h1>")
+        Locator.wait_for!(Page.locator(page, "#never"))
+      end
+    end
+
+    defmodule AnnotationsTest do
+      use ExUnit.Case, async: true
+      use Playwright.Test
+
+      alias Playwright.Test
+
+      @moduletag Test.annotate(type: "feature", description: "checkout")
+
+      setup %{test: name, test_pid: test_pid} do
+        on_exit(fn ->
+          info = Map.take(Test.info(test_pid), [:status, :expected_status, :annotations, :attachments])
+          IO.puts("(info=>#{name}=>#{inspect(info)})")
+        end)
+      end
+
+      describe "known bugs" do
+        @describetag Test.annotate(%{type: "suite"})
+
+        @tag Test.fail()
+        @tag Test.annotate([[type: "issue", description: "https://example.com/1"]])
+        test "fails as expected" do
+          Test.step("pay", fn -> :ok end)
+          flunk("on purpose")
+        end
+
+        @tag Test.fail("fixed meanwhile")
+        test "passes unexpectedly" do
+          Test.step("pay", fn -> :ok end)
+        end
+      end
+
+      @tag Test.fail(false, "not on this browser")
+      test "passes with a false condition", do: :ok
     end
 
   "late_reads" ->

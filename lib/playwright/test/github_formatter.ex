@@ -312,8 +312,8 @@ defmodule Playwright.Test.GitHubFormatter do
   # formatResultFailure: ExUnit's failure text (`ExUnit.Formatter.format_test_failure/5`, without
   # its header, which upstream's replaces) for formatError's message, already indented, and its
   # location. Also `Playwright.Test.JSONFormatter`'s (`this.deps`).
-  # 'Expected to fail, but passed.', 'Test was interrupted.'  -- never: no `test.fail`, no
-  # interruption.
+  # 'Expected to fail, but passed.'  -- the failure ExUnit reports (`Playwright.Test.__passed__/0`)
+  # 'Test was interrupted.'  -- never: no interruption
   def format_result_failure(this, %ExUnit.Test{state: {:failed, failures}} = test) do
     # The header alone: the text of no failures.
     header = ExUnit.Formatter.format_test_failure(test, [], 1, @width, &formatter/2)
