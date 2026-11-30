@@ -69,7 +69,7 @@ jobs:
       # the same MIX_ENV=test tree).
       - name: Set up toolchain and deps
         id: setup
-        uses: ftes/ci/setup@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
+        uses: ftes/ci/setup@c9e8b875904ddb3dc42614d04bc17fca83bbc87d # v1.0.21
       # A PR never writes the shared cache; `mix dialyzer --plt` builds what a restore lacks. Keyed
       # per runner image and OTP build: a PLT from another is rejected as "Old PLT file".
       - name: Restore Dialyzer PLT cache
@@ -167,13 +167,13 @@ jobs:
       # The lane's toolchain; the build job (newest) or below (oldest) saves its deps and _build.
       - name: Set up toolchain and deps
         id: setup
-        uses: ftes/ci/setup@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
+        uses: ftes/ci/setup@c9e8b875904ddb3dc42614d04bc17fca83bbc87d # v1.0.21
         with:
           lane: ${{ matrix.lane }}
       # This repo's DRIVER_VERSION: the driver it tests. One job per browser saves the apt cache
       # (the partitions and lanes would race for the key); the action saves on main only.
       - name: Install driver and browser
-        uses: ftes/ci/playwright-browser@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
+        uses: ftes/ci/playwright-browser@c9e8b875904ddb3dc42614d04bc17fca83bbc87d # v1.0.21
         with:
           browser: ${{ matrix.browser }}
           driver-dir: .
