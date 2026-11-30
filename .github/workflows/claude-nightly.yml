@@ -47,13 +47,13 @@ jobs:
           )
           echo "area=${areas[$((10#$(date -u +%j) % ${#areas[@]}))]}" >> "$GITHUB_OUTPUT"
       - id: select
-        uses: ftes/ci/opencode-nightly@73bfe4fe9b577347287d4465fb6cea6abcae614f
+        uses: ftes/ci/opencode-nightly@c40c846cb67c4fe3ed84efdb91ecb27853b73b92
         with:
           phase: select
           focus: ${{ steps.focus.outputs.area }}
       - id: infer
         if: steps.select.outputs.eligible == 'true'
-        uses: ftes/ci/opencode-nightly@73bfe4fe9b577347287d4465fb6cea6abcae614f
+        uses: ftes/ci/opencode-nightly@c40c846cb67c4fe3ed84efdb91ecb27853b73b92
         with:
           phase: infer
           context-paths: AGENTS.md CONTRIBUTING.md PORTING.md mix.exs docs lib test
@@ -91,7 +91,7 @@ jobs:
           artifact-ids: ${{ needs.infer.outputs.artifact }}
           path: ${{ runner.temp }}/proposal
       - id: normalize
-        uses: ftes/ci/opencode-nightly@73bfe4fe9b577347287d4465fb6cea6abcae614f
+        uses: ftes/ci/opencode-nightly@c40c846cb67c4fe3ed84efdb91ecb27853b73b92
         with:
           phase: normalize
           exclude: ${{ env.NIGHTLY_EXCLUSIONS }}
@@ -121,7 +121,7 @@ jobs:
           exit 1
       - name: Check the sealed candidate
         if: steps.seal.outputs.artifact-id != ''
-        uses: ftes/ci/opencode-nightly@73bfe4fe9b577347287d4465fb6cea6abcae614f
+        uses: ftes/ci/opencode-nightly@c40c846cb67c4fe3ed84efdb91ecb27853b73b92
         with:
           phase: verify
           exclude: ${{ env.NIGHTLY_EXCLUSIONS }}
@@ -142,7 +142,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.verify.outputs.artifact }}
           path: ${{ runner.temp }}/normalized
-      - uses: ftes/ci/opencode-nightly@73bfe4fe9b577347287d4465fb6cea6abcae614f
+      - uses: ftes/ci/opencode-nightly@c40c846cb67c4fe3ed84efdb91ecb27853b73b92
         with:
           phase: publish
           exclude: ${{ env.NIGHTLY_EXCLUSIONS }}
