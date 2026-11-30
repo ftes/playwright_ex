@@ -129,7 +129,7 @@ jobs:
 
   publish:
     needs: verify
-    if: needs.verify.outputs.artifact != ''
+    if: needs.verify.result == 'success' && needs.verify.outputs.artifact != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
