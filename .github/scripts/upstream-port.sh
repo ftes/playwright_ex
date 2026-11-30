@@ -6,7 +6,7 @@ upstream=https://github.com/microsoft/playwright.git
 stable='^[0-9]+\.[0-9]+\.[0-9]+$'
 commit='^[0-9a-f]{40}$'
 export PW_UPSTREAM="$RUNNER_TEMP/upstream"
-context="$RUNNER_TEMP/pilot-prepared"
+context="$RUNNER_TEMP/port-prepared"
 paths=(
   packages/playwright-core/src packages/playwright/src packages/playwright/types
   packages/protocol packages/isomorphic packages/utils packages/injected/src utils
@@ -46,7 +46,7 @@ generate_pins_and_protocol() {
   mise exec -- mix playwright.cli install --with-deps chromium
   mise exec -- mix playwright.gen.protocol "$PW_UPSTREAM"
   cp "$PW_UPSTREAM/tests/registry.md" test/upstream_registry.md
-  python3 -I -B "$(dirname "$0")/upstream-pilot.py" guides
+  python3 -I -B "$(dirname "$0")/upstream-port.py" guides
 }
 
 prepare_api() {
@@ -115,6 +115,7 @@ case "$1" in
     mise exec -- mix compile --warnings-as-errors
     mise exec -- mix credo
     mise exec -- mix playwright.parity
+    mise exec -- mix playwright.gen.api --check "$PW_UPSTREAM"
     mise exec -- mix test --warnings-as-errors
     ;;
   *) exit 2 ;;
