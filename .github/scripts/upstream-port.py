@@ -1,6 +1,5 @@
 """Move an upstream port between isolated Actions jobs."""
 
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,11 +9,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-from urllib.request import urlopen
 
 
-CI = "41939eef91514e8ac6b33a1d6e7923edc42f4628"  # v1.0.14
-CONTROL_HASH = "32095ffd96a6d98994f262b2fc978299b0bd5b043ad45b9c9f2fe41683e9993f"
 PINS = {"DRIVER_VERSION", "NODE_VERSION", "priv/driver_checksums.exs"}
 GUIDE_PINS = {
     "README.md": ("drives Playwright {version}", "pins driver {version}", "v{version}-noble"),
@@ -174,52 +170,25 @@ def infer(prepared, proposal, to):
         seal(proposal, "proposal", scaffold, env=env, cwd=source)
 
 
-def publication():
-    # Reuse the existing App exchange, exact-ref lease and PR identity checks.
-    url = f"https://raw.githubusercontent.com/ftes/ci/{CI}/opencode-scheduled/scheduled.py"
-    with urlopen(url, timeout=30) as response:
-        source = response.read()
-    require(hashlib.sha256(source).hexdigest() == CONTROL_HASH, "Unexpected shared publisher")
-    control = {"__name__": "shared_publisher"}
-    exec(compile(source, url, "exec"), control)
-    return control
-
-
 def publish(checked, parent, to, source_sha):
     apply(checked, "checked", worktree=False)
     require(rev_tree() == os.environ["SEALED_TREE"], "Checked patch does not match the sealed tree")
     require(git("show", ":DRIVER_VERSION").decode() == to + "\n", "Candidate driver pin changed")
-    shared = publication()
-    base = os.environ["BASE"]
-    branch = f"upstream-pilot/{to}"
-    remote, prs, api = (shared[name] for name in ("remote_head", "branch_prs", "api"))
-    require(shared["REPO"] == "ftes/playwright_ex" and remote(base) == parent, "The target base moved")
-    legacy = f"upstream/{to}"
-    if prs(legacy) or remote(legacy):
-        print(f"Already handled: {legacy}")
-        return
-    if prs(branch):
-        print(f"Already handled: {branch}")
-        return
-    require(not remote(branch),
-            f"{branch} exists without a PR. Inspect its parent and tree against the checked artifact "
-            f"before manually opening a draft against {base}. This run left the branch untouched.")
+    sys.path.insert(0, os.environ["TRUSTED_PUBLICATION_PATH"])
+    import trusted_publication
+
     title = f"Update to Playwright {to}"
     body = (f"OpenCode upstream port for [{to}](https://github.com/microsoft/playwright/releases/tag/v{to}) "
             f"at `{source_sha}`. Review upstream fidelity and the remaining PORTING.md checklist before marking ready.\n\n"
             f"Checked candidate: https://github.com/ftes/playwright_ex/actions/runs/{os.environ['GITHUB_RUN_ID']}")
-    sha = shared["commit"](title, f"Upstream: {source_sha}", parent)
-    with shared["app_token"]() as token:
-        require(remote(base) == parent and not remote(branch) and not prs(branch, token),
-                "The publication refs changed")
-        shared["push"](branch, token, "")
-        require(remote(base) == parent and remote(branch) == sha, "The publication refs changed after the push")
-        pr = api("pulls", method="POST", token=token,
-                 payload={"head": branch, "base": base, "title": title, "body": body, "draft": True})
-        require(shared["published_pr_matches"](pr, branch, sha, parent) and pr["draft"] and pr["state"] == "open",
-                "Unexpected PR returned; leave it for a maintainer")
-        report("pr", pr["html_url"])
-        print(pr["html_url"])
+    url = trusted_publication.publish_draft(
+        repository="ftes/playwright_ex", base=os.environ["BASE"], parent=parent,
+        branch=f"upstream/{to}", aliases=(f"upstream-pilot/{to}",),
+        title=title, body=body, commit_body=f"Upstream: {source_sha}",
+    )
+    if url:
+        report("pr", url)
+        print(url)
 
 
 def rev_tree():
@@ -269,6 +238,6 @@ if __name__ == "__main__":
     try:
         main(sys.argv[1])
     except subprocess.CalledProcessError as error:
-        sys.exit(f"Pilot command failed ({error.returncode}): {error.cmd[0]}")
+        sys.exit(f"Upstream port command failed ({error.returncode}): {error.cmd[0]}")
     except ValueError as error:
         sys.exit(str(error))
