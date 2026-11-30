@@ -3,16 +3,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule Playwright.Test.TestTracing do
-  @moduledoc false
-  # Upstream's `TestTracing` (`packages/playwright/src/worker/testTracing.ts`): the test's own
-  # events, its steps and errors, as the `test.trace` entry of its `trace.zip`.
-  #
-  # `this` is a map in the state of the test's recorder (`Playwright.Test.Recorder`), which
-  # holds the rest of the class: the trace mode (`_options`) and the context chunks
-  # (`_temporaryTraceFiles`). The `append_*` functions build an event in the calling process (a
-  # step's, its time) and add it through the recorder, the test's `_tracing`, `nil` without one
-  # (a test with the trace `off` starts its recorder on its first context: upstream drops the
-  # events with the mode `off`).
+  @upstream "packages/playwright/src/worker/testTracing.ts"
+  @moduledoc """
+  Port of `#{@upstream}`: the test's own events, its steps and errors, as the `test.trace`
+  entry of its `trace.zip`.
+
+  `this` is a map in the state of the test's recorder (`Playwright.Test.Recorder`), which
+  holds the rest of the class: the trace mode (`_options`) and the context chunks
+  (`_temporaryTraceFiles`). The `append_*` functions build an event in the calling process (a
+  step's, its time) and add it through the recorder, the test's `_tracing`, `nil` without one
+  (a test with the trace `off` starts its recorder on its first context: upstream drops the
+  events with the mode `off`).
+  """
 
   alias Playwright.Test.Recorder
   alias Playwright.Test.TestInfo
@@ -20,8 +22,7 @@ defmodule Playwright.Test.TestTracing do
   @test_trace_entry_name "test.trace"
   @version 10
 
-  # traceOrdinal, generateNextTraceRecordingName, traceTitle, traceOptions  -- ported as the
-  # name and title of `Recorder`'s chunks (`start_tracing/2`)
+  # traceOrdinal  -- ported as the name of `Recorder`'s chunks (`start_tracing/3`)
   # _liveTraceFile  -- not ported: live tracing (UI mode)
 
   @doc "The constructor: `this` with the `context-options` event of the test runner."
@@ -43,17 +44,7 @@ defmodule Playwright.Test.TestTracing do
     %{trace_events: [context_created_event], did_finish_test_function_and_after_each_hooks: false, failed: nil}
   end
 
-  @doc """
-  `startIfNeeded`, at the test's registration: its trace options, with mode `:off` (upstream's
-  `this._options = undefined`) unless `_shouldCaptureTrace` for its `retry`. A test without
-  the recorder has no trace.
-  """
-  def start_if_needed([{:mode, mode} | options] = trace, retry) do
-    if should_capture_trace(mode, retry), do: trace, else: [{:mode, :off} | options]
-  end
-
-  # `_shouldCaptureTrace`.
-  defp should_capture_trace(mode, retry) do
+  defp _should_capture_trace(mode, retry) do
     cond do
       mode == :on -> true
       mode == :retain_on_failure -> true
@@ -66,6 +57,15 @@ defmodule Playwright.Test.TestTracing do
   end
 
   @doc """
+  `startIfNeeded`, at the test's registration: its trace options, with mode `:off` (upstream's
+  `this._options = undefined`) unless `_shouldCaptureTrace` for its `retry`. A test without
+  the recorder has no trace.
+  """
+  def start_if_needed([{:mode, mode} | options] = trace, retry) do
+    if _should_capture_trace(mode, retry), do: trace, else: [{:mode, :off} | options]
+  end
+
+  @doc """
   `didFinishTestFunctionAndAfterEachHooks`, in the recorder's `finish`: after the test's other
   `on_exit` callbacks (upstream's `afterEach` hooks), before it closes the contexts left. With
   the test's result, which `_shouldAbandonTrace` reads (upstream's `testInfo.status`).
@@ -73,10 +73,16 @@ defmodule Playwright.Test.TestTracing do
   def did_finish_test_function_and_after_each_hooks(this, failed?),
     do: %{this | did_finish_test_function_and_after_each_hooks: true, failed: failed?}
 
-  defp generate_next_trace_recording_path(tmp) do
+  # artifactsDir, tracesDir  -- ported as the test's `tmp` (`maybe_generate_next_trace_recording_path/4`)
+  # traceTitle, generateNextTraceRecordingName  -- ported as the title and name of `Recorder`'s
+  # chunks (`start_tracing/3`)
+
+  defp _generate_next_trace_recording_path(tmp) do
     File.mkdir_p!(tmp)
     Path.join(tmp, "#{System.unique_integer([:positive])}.zip")
   end
+
+  # traceOptions  -- ported as the test's `trace` options in `Recorder`'s `start_tracing/3`
 
   @doc """
   `maybeGenerateNextTraceRecordingPath`, with the trace `mode` and the test's `retry`: the path
@@ -86,16 +92,15 @@ defmodule Playwright.Test.TestTracing do
     # Forget about traces that should be saved on failure, when no failure happened
     # during the test and beforeEach/afterEach hooks.
     # This avoids downloading traces over the wire when not really needed.
-    if this.did_finish_test_function_and_after_each_hooks and should_abandon_trace(mode, this.failed, retry),
+    if this.did_finish_test_function_and_after_each_hooks and _should_abandon_trace(mode, this.failed, retry),
       do: nil,
-      else: generate_next_trace_recording_path(tmp)
+      else: _generate_next_trace_recording_path(tmp)
   end
 
-  # `_shouldAbandonTrace` (mode `:off` is upstream's `!this._options`, which `stopIfNeeded`
-  # returns on before).
-  defp should_abandon_trace(:retain_on_failure_and_retries, failed?, retry), do: !failed? and retry == 0
+  # Mode `:off` is upstream's `!this._options`, which `stopIfNeeded` returns on before.
+  defp _should_abandon_trace(:retain_on_failure_and_retries, failed?, retry), do: !failed? and retry == 0
 
-  defp should_abandon_trace(mode, failed?, _retry),
+  defp _should_abandon_trace(mode, failed?, _retry),
     do: !failed? and mode in [:retain_on_failure, :retain_on_first_failure]
 
   @doc """
@@ -114,7 +119,7 @@ defmodule Playwright.Test.TestTracing do
       mode == :off ->
         nil
 
-      should_abandon_trace(mode, failed?, test.retry) ->
+      _should_abandon_trace(mode, failed?, test.retry) ->
         for file <- chunks, do: File.rm(file)
         nil
 
@@ -148,7 +153,7 @@ defmodule Playwright.Test.TestTracing do
           end)
 
         trace_content = Enum.map_join(trace_events, "\n", &JSON.encode!(drop_undefined(&1)))
-        file = generate_next_trace_recording_path(test.tmp)
+        file = _generate_next_trace_recording_path(test.tmp)
 
         {:ok, _} =
           :zip.create(

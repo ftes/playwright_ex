@@ -97,17 +97,47 @@ defmodule Mix.Playwright.NoticesTest do
 
     assert Notices.check_runner_sources(upstream, files, listed) == [
              "lib/playwright/test.ex: cites packages/playwright/types/test.d.ts, " <>
-               "list it in Mix.Playwright.Notices @watched with a reason",
-             "packages/playwright/src/gone.ts: a runner source in Mix.Playwright.Notices, but not found upstream, drop it"
+               "port it with `@upstream` or list it in Mix.Playwright.Notices @watched with a reason",
+             "packages/playwright/src/gone.ts: a runner source (a module's @upstream, or @derived or @watched in " <>
+               "Mix.Playwright.Notices), but not found upstream: update that declaration, " <>
+               "or add its directory to Playwright.Upstream's @paths"
            ]
   end
 
   test "runner_sources/0: sorted, unique, the runner's (not the matchers' or the client's)" do
     sources = Notices.runner_sources()
     assert sources == sources |> Enum.uniq() |> Enum.sort()
+    # @derived, @watched and a runner port's @upstream.
     assert "packages/playwright/src/worker/testInfo.ts" in sources
     assert "packages/playwright/src/worker/timeoutManager.ts" in sources
-    assert Enum.all?(sources, &String.starts_with?(&1, "packages/playwright/"))
+    assert "packages/playwright/src/worker/testTracing.ts" in sources
+    refute Enum.any?(sources, &String.starts_with?(&1, "packages/playwright-core/"))
     refute Enum.any?(sources, &String.starts_with?(&1, "packages/playwright/src/matchers/"))
+  end
+
+  test "runner_sources/1: a runner port's @upstream is diffed, and a citation in neither place fails",
+       %{tmp_dir: upstream} do
+    files = [
+      {"lib/playwright/test/html.ex",
+       """
+       defmodule Playwright.Test.HTMLReporter do
+         @upstream "packages/playwright/src/reporters/html.ts"
+         # Reads `packages/playwright/src/reporters/blob.ts`.
+       end
+       """},
+      {"lib/playwright/matchers/x.ex", ~s(defmodule X do\n  @upstream "packages/playwright/src/matchers/x.ts"\nend\n)},
+      {"lib/playwright/isomorphic/y.ex", ~s(defmodule Y do\n  @upstream "packages/isomorphic/codegen/y.ts"\nend\n)}
+    ]
+
+    sources = Notices.runner_sources(files)
+    assert "packages/playwright/src/reporters/html.ts" in sources
+    refute "packages/playwright/src/matchers/x.ts" in sources
+    refute "packages/isomorphic/codegen/y.ts" in sources
+
+    # The cited file only: the listed ones are not in this upstream.
+    assert upstream |> Notices.check_runner_sources(Enum.take(files, 1), sources) |> Enum.filter(&(&1 =~ "cites")) == [
+             "lib/playwright/test/html.ex: cites packages/playwright/src/reporters/blob.ts, " <>
+               "port it with `@upstream` or list it in Mix.Playwright.Notices @watched with a reason"
+           ]
   end
 end

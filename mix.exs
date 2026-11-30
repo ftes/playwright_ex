@@ -216,7 +216,8 @@ defmodule Playwright.MixProject do
       Enum.any?(
         [
           ~r"/lib/playwright/(client|matchers|protocol|runtime|transport|isomorphic|utils)/(?:[^/]+/)?[^/]+\.ex$",
-          ~r"/lib/playwright/out_of_process\.ex$"
+          ~r"/lib/playwright/out_of_process\.ex$",
+          ~r"/lib/playwright/test/(test_tracing|error_context)\.ex$"
         ],
         &(path =~ &1)
       )

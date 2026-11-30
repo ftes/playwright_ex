@@ -3,10 +3,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule Playwright.Test.ErrorContext do
-  @moduledoc false
-  # Upstream's `buildErrorContext` (`packages/playwright/src/errorContext.ts`): the
-  # `error-context.md` of a failed test, from its failures (`{kind, reason, stacktrace}` as
-  # ExUnit's, or a message: `Playwright.Test.Results.result/2`) in place of `testInfo.errors`.
+  @upstream "packages/playwright/src/errorContext.ts"
+  @moduledoc """
+  Port of `#{@upstream}`: the `error-context.md` of a failed test, from its failures
+  (`{kind, reason, stacktrace}` as ExUnit's, or a message: `Playwright.Test.Results.result/2`)
+  in place of `testInfo.errors`.
+  """
 
   alias Playwright.Isomorphic.StringUtils
 
@@ -49,7 +51,12 @@ defmodule Playwright.Test.ErrorContext do
     page_snapshot = if !Enum.any?(errors, & &1.error_context), do: page_snapshot
 
     if content =
-         build(%{title_path: test.title_path, location: test.location, errors: errors, page_snapshot: page_snapshot}) do
+         build_error_context(%{
+           title_path: test.title_path,
+           location: test.location,
+           errors: errors,
+           page_snapshot: page_snapshot
+         }) do
       file_path = Path.join(test.output_dir, "error-context.md")
       File.mkdir_p!(test.output_dir)
       File.write!(file_path, content)
@@ -63,7 +70,12 @@ defmodule Playwright.Test.ErrorContext do
   end
 
   @doc "`buildErrorContext`: the markdown, or `nil`. `location` is `{file, line}` (ExUnit has no column)."
-  def build(%{title_path: title_path, location: {file, line}, errors: errors, page_snapshot: page_snapshot}) do
+  def build_error_context(%{
+        title_path: title_path,
+        location: {file, line},
+        errors: errors,
+        page_snapshot: page_snapshot
+      }) do
     meaningful_errors = Enum.filter(errors, &(&1.message not in [nil, ""]))
     page_snapshot = if page_snapshot != "", do: page_snapshot
 
@@ -77,7 +89,7 @@ defmodule Playwright.Test.ErrorContext do
           "- Location: #{Path.relative_to_cwd(file)}:#{line}"
         ] ++ error_details(meaningful_errors) ++ page_snapshot(page_snapshot)
 
-      code_frame = meaningful_errors |> List.last() |> code_frame()
+      code_frame = meaningful_errors |> List.last() |> build_code_frame()
       lines = if code_frame, do: lines ++ ["", "# Test source", "", "```elixir", code_frame, "```"], else: lines
       Enum.join(lines, "\n")
     end
@@ -96,11 +108,11 @@ defmodule Playwright.Test.ErrorContext do
   defp page_snapshot(nil), do: []
   defp page_snapshot(snapshot), do: ["", "# Page snapshot", "", "```yaml", snapshot, "```"]
 
-  # `buildCodeFrame`: 100 lines around the error's location, the first frame in the project's
-  # `test/` (upstream's first frame outside `node_modules`).
-  defp code_frame(nil), do: nil
+  # 100 lines around the error's location, the first frame in the project's `test/` (upstream's
+  # first frame outside `node_modules`).
+  defp build_code_frame(nil), do: nil
 
-  defp code_frame(error) do
+  defp build_code_frame(error) do
     with {file, line, column} <- error_location(error.stack),
          {:ok, source} <- File.read(file) do
       source_lines = String.split(source, "\n")

@@ -3,10 +3,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule Playwright.Test.GitHubFormatter do
+  @upstream "packages/playwright/src/reporters/github.ts"
   @moduledoc """
-  Playwright Test's `github` reporter as an ExUnit formatter: GitHub Actions annotations for
-  failed tests, errors outside a test, slow test files and the run's summary. It prints only
-  workflow commands, so it runs next to `ExUnit.CLIFormatter`, on CI, as upstream's documented
+  Playwright Test's `github` reporter as an ExUnit formatter:
+  GitHub Actions annotations for failed tests, errors outside a test, slow test files and the
+  run's summary. It prints only workflow commands, so it runs next to `ExUnit.CLIFormatter`, on
+  CI, as upstream's documented
   `reporter: process.env.CI ? 'github' : 'list'`:
 
       mix test --formatter ExUnit.CLIFormatter --formatter Playwright.Test.GitHubFormatter
@@ -40,9 +42,11 @@ defmodule Playwright.Test.GitHubFormatter do
 
   Paths are relative to `GITHUB_WORKSPACE`. It reads only ExUnit's events: any ExUnit suite
   can use it, with or without `Playwright.Test`.
+
+  Ported from upstream's `#{@upstream}`.
   """
 
-  # Upstream's `GitHubReporter` (`packages/playwright/src/reporters/github.ts`), with what it uses
+  # `GitHubReporter`, with what it uses
   # of its base class `TerminalReporter` (`reporters/base.ts`), on a screen without colors or tty
   # width (100 columns). `this` is the GenServer's state. A run's tests are all of one attempt:
   # retry 0, or retry 1 under `mix test --failed`, where a passing test's earlier result (a
@@ -58,16 +62,17 @@ defmodule Playwright.Test.GitHubFormatter do
 
   # class GitHubLogger
 
-  # newLine  -- ported as the newline before each command in `log/3`
+  # newLine  -- ported as the newline before each command in `_log/3`
 
-  # _log; debug, error, notice, warning  -- ported as its `type` argument
-  defp log(message, type, options) do
+  defp _log(message, type, options) do
     configs = Enum.map_join(options, ",", fn {key, option} -> "#{key}=#{escape_property(to_string(option))}" end)
     # deviation: one write that starts on a line of its own. GitHub reads a command only at the
     # start of a line, and ExUnit.CLIFormatter, a process of its own, may have written a `.`
     # without a newline (Node's one thread has the reporters write in turn).
     IO.write(StringUtils.strip_ansi_escapes("\n::#{type} #{configs}::#{escape_data(message)}\n"))
   end
+
+  # debug, error, notice, warning  -- ported as `_log/3`'s `type` argument
 
   # Same escaping as @actions/core, see https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts.
   defp escape_data(s), do: s |> String.replace("%", "%25") |> String.replace("\r", "%0D") |> String.replace("\n", "%0A")
@@ -119,11 +124,11 @@ defmodule Playwright.Test.GitHubFormatter do
   defp on_test_end(this, test) do
     this = terminal_reporter_on_test_end(this, test)
     # if (this.willRetry(test)) return;  -- not ported: ExUnit has no retries
-    if should_print_failure_annotations(this, test) do
+    if _should_print_failure_annotations(this, test) do
       this = %{this | failed_test_count: this.failed_test_count + 1}
-      # this.githubLogger.newLine();  -- in `log/3`
+      # this.githubLogger.newLine();  -- in `_log/3`
       # for (const r of test.results): this run's result.
-      print_failure_annotation(this, test, this.failed_test_count)
+      _print_failure_annotation(this, test, this.failed_test_count)
       this
     else
       this
@@ -133,7 +138,7 @@ defmodule Playwright.Test.GitHubFormatter do
   # deviation: not 'flaky': its failed result is the first run's, which numbered and annotated it,
   # so the rerun's numbers have no gaps.
   # 'skipped' with an interrupted result  -- never: no interruption
-  defp should_print_failure_annotations(this, test), do: outcome(this, test) == :unexpected
+  defp _should_print_failure_annotations(this, test), do: outcome(this, test) == :unexpected
 
   @doc false
   # Elixir only: `test.outcome()` of the test's results, this run's and, on a retry, the first
@@ -154,34 +159,34 @@ defmodule Playwright.Test.GitHubFormatter do
   defp on_end(this, times_us) do
     # `super.onEnd(result)`: `result.duration`, the run's, as ExUnit's "Finished in" (load included).
     this = %{this | duration: (times_us.run + (times_us[:load] || 0)) / 1000}
-    print_annotations(this)
+    _print_annotations(this)
     this
   end
 
   # Upstream's does not call `super.onError`: `_fatalErrors` stays empty.
   defp on_error(error) do
     error_message = format_error(error).message
-    log(error_message, :error, [])
+    _log(error_message, :error, [])
   end
 
-  defp print_annotations(this) do
+  defp _print_annotations(this) do
     summary = generate_summary(this)
     summary_message = generate_summary_message(this, summary)
-    print_slow_test_annotations(this)
-    print_summary_annotation(summary_message)
+    _print_slow_test_annotations(this)
+    _print_summary_annotation(summary_message)
   end
 
-  defp print_slow_test_annotations(this) do
+  defp _print_slow_test_annotations(this) do
     # The `[project] › file` key joined to the cwd, as upstream's.
     Enum.each(get_slow_tests(this), fn {file, duration} ->
       file_path = workspace_relative_path(Path.join(File.cwd!(), file))
-      log("#{file_path} took #{ms_to_string(duration)}", :warning, title: "Slow Test", file: file_path)
+      _log("#{file_path} took #{ms_to_string(duration)}", :warning, title: "Slow Test", file: file_path)
     end)
   end
 
-  defp print_summary_annotation(summary), do: log(summary, :notice, title: "🎭 Playwright Run Summary")
+  defp _print_summary_annotation(summary), do: _log(summary, :notice, title: "🎭 Playwright Run Summary")
 
-  defp print_failure_annotation(this, test, index) do
+  defp _print_failure_annotation(this, test, index) do
     title = format_test_title(test)
     header = format_test_header(test, indent: "  ", index: index, mode: :error)
     errors = format_result_failure(this, test)
@@ -195,7 +200,7 @@ defmodule Playwright.Test.GitHubFormatter do
       # `options.col = error.location.column`  -- not ported: ExUnit's stacktraces have no column
       options = if error.location, do: options ++ [line: error.location.line], else: options
       message = Enum.join([header | format_retry(this)] ++ [error.message], "\n")
-      log(message, :error, options)
+      _log(message, :error, options)
     end
   end
 
