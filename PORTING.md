@@ -283,7 +283,8 @@ to that PR, the workflow also pushes fixes for its CI failures. The mix tasks be
      elements", and `best-practices-js.md` "Prefer user-facing attributes to XPath or CSS
      selectors".
 6. When upstream removes or narrows a skip, make the same change to its mirrored skip in
-   this bump. Re-check local skips separately: find their files with
+   this bump. If that makes a bodiless test runnable here, port its body from the new pin
+   even if upstream changed only the skip. Re-check local skips separately: find their files with
    `rg -l '"(env|ci|flaky):' test/upstream` and run `PW_UNSKIP=env,ci,flaky mix test <files>`
    on the affected browser and platform (in CI for `ci:`). Drop a local skip when its
    documented reason no longer applies. For a flake, repeat under the conditions that
