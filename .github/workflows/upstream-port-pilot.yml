@@ -102,7 +102,7 @@ jobs:
           artifact-ids: ${{ needs.prepare.outputs.artifact }}
           path: ${{ runner.temp }}/pilot-prepared
           merge-multiple: true
-      - uses: ftes/ci/opencode-install@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
+      - uses: ftes/ci/opencode-install@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
       - name: Install the pinned Claude Code CLI
         run: npm install --global @anthropic-ai/claude-code@2.1.332 # zizmor: ignore[adhoc-packages]
       - name: Edit the scaffold without shell access

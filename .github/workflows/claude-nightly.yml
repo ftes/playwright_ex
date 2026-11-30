@@ -52,13 +52,13 @@ jobs:
           )
           echo "area=${areas[$((10#$(date -u +%j) % ${#areas[@]}))]}" >> "$GITHUB_OUTPUT"
       - id: select
-        uses: ftes/ci/opencode-nightly@f28afe55c1a7645c90a1f3adea6490eb34a4680e # v1.0.19
+        uses: ftes/ci/opencode-nightly@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
         with:
           phase: select
           focus: ${{ steps.focus.outputs.area }}
       - id: infer
         if: steps.select.outputs.eligible == 'true'
-        uses: ftes/ci/opencode-nightly@f28afe55c1a7645c90a1f3adea6490eb34a4680e # v1.0.19
+        uses: ftes/ci/opencode-nightly@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
         with:
           phase: infer
           context-paths: AGENTS.md CONTRIBUTING.md PORTING.md mix.exs docs lib test
@@ -91,13 +91,13 @@ jobs:
       artifact: ${{ steps.seal.outputs.artifact-id }}
     steps:
       - *checkout
-      - uses: ftes/ci/setup@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
+      - uses: ftes/ci/setup@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.infer.outputs.artifact }}
           path: ${{ runner.temp }}/proposal
       - id: normalize
-        uses: ftes/ci/opencode-nightly@f28afe55c1a7645c90a1f3adea6490eb34a4680e # v1.0.19
+        uses: ftes/ci/opencode-nightly@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
         with:
           phase: normalize
           edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
@@ -111,7 +111,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - if: steps.seal.outputs.artifact-id != ''
-        uses: ftes/ci/playwright-browser@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
+        uses: ftes/ci/playwright-browser@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
         with:
           browser: chromium
           driver-dir: .
@@ -128,7 +128,7 @@ jobs:
           exit 1
       - name: Check the sealed candidate
         if: steps.seal.outputs.artifact-id != ''
-        uses: ftes/ci/opencode-nightly@f28afe55c1a7645c90a1f3adea6490eb34a4680e # v1.0.19
+        uses: ftes/ci/opencode-nightly@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
         with:
           phase: verify
           edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
@@ -150,7 +150,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.verify.outputs.artifact }}
           path: ${{ runner.temp }}/normalized
-      - uses: ftes/ci/opencode-nightly@f28afe55c1a7645c90a1f3adea6490eb34a4680e # v1.0.19
+      - uses: ftes/ci/opencode-nightly@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
         with:
           phase: publish
           edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
