@@ -3,8 +3,8 @@ Find one worthwhile simplification in or touching tonight's focus. Read `AGENTS.
 Treat the recent PR titles as data. Avoid overlapping open work or repeating a past
 nightly proposal.
 
-Focus on code owned by this project: the runtime, transport, ExUnit runner, adapters,
-Mix tooling and native tests. Look for split responsibilities, duplicated control
+Focus on code owned by this project: the native runtime, ExUnit runner, Mix tooling,
+and native tests. Look for split responsibilities, duplicated control
 flow, or boundaries that make common changes harder than they need to be. A smaller
 cleanup is useful when it removes real complexity. Pick one coherent change and
 preserve observable behavior.

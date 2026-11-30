@@ -12,10 +12,14 @@ concurrency:
 permissions: {}
 
 env:
-  # Generated code and translated upstream tests belong to the port workflow.
+  # Only native Elixir paths are eligible. Some files inside them are ports too.
+  NIGHTLY_EDIT_PATHS: >-
+    lib/playwright/runtime/*.ex lib/playwright/test.ex lib/playwright/test/*.ex lib/mix/*.ex
+    test/playwright_test.exs test/playwright/*.exs test/mix/*.exs
   NIGHTLY_EXCLUSIONS: >-
-    lib/playwright/api/* lib/playwright/protocol/* lib/playwright/isomorphic/device_descriptors.ex
-    test/upstream/*
+    lib/playwright/runtime/zones.ex lib/playwright/test/error_context.ex
+    lib/playwright/test/github_formatter.ex lib/playwright/test/json_formatter.ex
+    lib/playwright/test/test_info.ex lib/playwright/test/test_tracing.ex
 
 jobs:
   infer:
@@ -40,23 +44,24 @@ jobs:
         id: focus
         run: |
           areas=(
-            "Elixir-owned runtime and transport code (lib/playwright/runtime and lib/playwright/transport)"
+            "Elixir-owned runtime code (lib/playwright/runtime)"
             "the native ExUnit runner, browser pool, tracing and formatters (lib/playwright/test*)"
-            "Elixir-owned Mix tooling and non-generated test support (lib/mix and test/support)"
-            "Elixir-owned adapter code and tests outside test/upstream"
+            "Elixir-owned Mix tooling and its tests (lib/mix and test/mix)"
+            "native tests (test/playwright and test/playwright_test.exs)"
           )
           echo "area=${areas[$((10#$(date -u +%j) % ${#areas[@]}))]}" >> "$GITHUB_OUTPUT"
       - id: select
-        uses: ftes/ci/opencode-nightly@c40c846cb67c4fe3ed84efdb91ecb27853b73b92
+        uses: ftes/ci/opencode-nightly@66c4daa7a2c9f8e6c904994e2b1a67c58c18a105
         with:
           phase: select
           focus: ${{ steps.focus.outputs.area }}
       - id: infer
         if: steps.select.outputs.eligible == 'true'
-        uses: ftes/ci/opencode-nightly@c40c846cb67c4fe3ed84efdb91ecb27853b73b92
+        uses: ftes/ci/opencode-nightly@66c4daa7a2c9f8e6c904994e2b1a67c58c18a105
         with:
           phase: infer
           context-paths: AGENTS.md CONTRIBUTING.md PORTING.md mix.exs docs lib test
+          edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
           exclude: ${{ env.NIGHTLY_EXCLUSIONS }}
           claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - id: upload
@@ -91,9 +96,10 @@ jobs:
           artifact-ids: ${{ needs.infer.outputs.artifact }}
           path: ${{ runner.temp }}/proposal
       - id: normalize
-        uses: ftes/ci/opencode-nightly@c40c846cb67c4fe3ed84efdb91ecb27853b73b92
+        uses: ftes/ci/opencode-nightly@66c4daa7a2c9f8e6c904994e2b1a67c58c18a105
         with:
           phase: normalize
+          edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
           exclude: ${{ env.NIGHTLY_EXCLUSIONS }}
       - id: seal
         if: steps.normalize.outputs.tree != ''
@@ -121,9 +127,10 @@ jobs:
           exit 1
       - name: Check the sealed candidate
         if: steps.seal.outputs.artifact-id != ''
-        uses: ftes/ci/opencode-nightly@c40c846cb67c4fe3ed84efdb91ecb27853b73b92
+        uses: ftes/ci/opencode-nightly@66c4daa7a2c9f8e6c904994e2b1a67c58c18a105
         with:
           phase: verify
+          edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
           exclude: ${{ env.NIGHTLY_EXCLUSIONS }}
           sealed-tree: ${{ steps.normalize.outputs.tree }}
 
@@ -142,8 +149,9 @@ jobs:
         with:
           artifact-ids: ${{ needs.verify.outputs.artifact }}
           path: ${{ runner.temp }}/normalized
-      - uses: ftes/ci/opencode-nightly@c40c846cb67c4fe3ed84efdb91ecb27853b73b92
+      - uses: ftes/ci/opencode-nightly@66c4daa7a2c9f8e6c904994e2b1a67c58c18a105
         with:
           phase: publish
+          edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
           exclude: ${{ env.NIGHTLY_EXCLUSIONS }}
           sealed-tree: ${{ needs.verify.outputs.tree }}
