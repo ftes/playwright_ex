@@ -65,6 +65,7 @@ defmodule Playwright.Test.Options do
     :report_slow_tests,
     :json_output_file,
     :html_report,
+    :blob_report,
     :assert_steps
   ]
   # Upstream's config keys the matchers read (`expect`, `updateSnapshots`, `ignoreSnapshots`):
@@ -751,6 +752,7 @@ defmodule Playwright.Test.Options do
       report_slow_tests: [max: 5, threshold: 300_000],
       json_output_file: nil,
       html_report: [],
+      blob_report: [],
       assert_steps: true
     }
   end
@@ -813,6 +815,8 @@ defmodule Playwright.Test.Options do
 
   # `Playwright.Test.HTMLFormatter`'s options, upstream's html reporter's.
   defp validate!(:html_report, options), do: to_keyword!(:html_report, options, @html_report_keys)
+  # `Playwright.Test.BlobFormatter`'s options, upstream's blob reporter's.
+  defp validate!(:blob_report, options), do: to_keyword!(:blob_report, options, [:output_dir, :file_name, :output_file])
   defp validate!(:preserve_output, value) when value in [:always, :never, :failures_only], do: value
   defp validate!(:preserve_output, "failures-only"), do: :failures_only
   defp validate!(:preserve_output, value) when value in ["always", "never"], do: String.to_existing_atom(value)

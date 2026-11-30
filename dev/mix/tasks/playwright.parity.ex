@@ -166,7 +166,9 @@ defmodule Mix.Tasks.Playwright.Parity do
   # in its first group, compared as text. Register one per constant a port copies.
   @upstream_constants [
     {"trace format version", {"lib/playwright/test/test_tracing.ex", ~r/^  @version (\d+)$/m},
-     {"packages/playwright/src/worker/testTracing.ts", ~r/^const version: trace\.VERSION = (\d+);$/m}}
+     {"packages/playwright/src/worker/testTracing.ts", ~r/^const version: trace\.VERSION = (\d+);$/m}},
+    {"blob report version", {"lib/playwright/test/blob_formatter.ex", ~r/@current_blob_report_version (\d+)/},
+     {"packages/playwright/src/reporters/blob.ts", ~r/export const currentBlobReportVersion = (\d+);/}}
   ]
 
   @impl true

@@ -629,6 +629,7 @@ defmodule Playwright.Test.ConfigTest do
              report_slow_tests: [max: 5, threshold: 300_000],
              json_output_file: nil,
              html_report: [],
+             blob_report: [],
              assert_steps: true,
              expect: %{timeout: 5000},
              update_snapshots: :default,

@@ -484,11 +484,14 @@ The matchers, traces and failure reports need part of Playwright Test, so that p
 `Playwright.Test.TestInfo` (`testInfo.ts`: snapshot paths, `_failWithError`, steps, `attach`),
 `Playwright.Test.TestTracing` (`testTracing.ts`: `test.trace`), `step/3` (`test.step`),
 `Playwright.Test.ErrorContext` (`errorContext.ts`), `Playwright.Test.GitHubFormatter`
-(`reporters/github.ts`), `Playwright.Test.JSONFormatter` (`reporters/json.ts`) and
+(`reporters/github.ts`), `Playwright.Test.JSONFormatter` (`reporters/json.ts`),
 `Playwright.Test.HTMLFormatter` (`reporters/html.ts`; the formatters share the native
-`Playwright.Test.Report`), with upstream source references and `-- not ported`/`# deviation:`
-comments. Those ported statement by statement (`TestTracing`, `ErrorContext` and the formatters)
-carry `@upstream`, so parity checks their methods and order as the client's, but no runner file
+`Playwright.Test.Report`), `Playwright.Test.BlobFormatter` (`reporters/blob.ts`) with
+`Playwright.Test.TeleReporterEmitter` (`reporters/teleEmitter.ts`), and
+`Playwright.Test.MergeReports` (`reporters/merge.ts`) with `Playwright.Test.TeleReceiver`
+(`isomorphic/teleReceiver.ts`), with upstream source references and `-- not ported`/`# deviation:`
+comments. Those ported statement by statement (`TestTracing`, `ErrorContext`, the formatters,
+`MergeReports` and the two `Tele*` modules) carry `@upstream`, so parity checks their methods and order as the client's, but no runner file
 needs a module, as the runner is not ported file by file. `TestInfo` keeps the test's state in the
 pool's table and folds two upstream classes into native functions, so it is in `@derived` of
 `Mix.Playwright.Notices`; the upstream files the native rest follows are in its `@watched`. A

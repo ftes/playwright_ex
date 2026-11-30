@@ -218,7 +218,7 @@ defmodule Playwright.MixProject do
         [
           ~r"/lib/playwright/(client|matchers|protocol|runtime|transport|isomorphic|utils)/(?:[^/]+/)?[^/]+\.ex$",
           ~r"/lib/playwright/out_of_process\.ex$",
-          ~r"/lib/playwright/test/(test_tracing|error_context)\.ex$"
+          ~r"/lib/playwright/test/(test_tracing|error_context|tele_reporter_emitter|tele_receiver|merge_reports)\.ex$"
         ],
         &(path =~ &1)
       )

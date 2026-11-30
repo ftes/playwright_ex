@@ -467,6 +467,9 @@ defmodule Playwright.Test.TestTracing do
     do: for({key, value} <- map, value != nil, into: %{}, do: {key, drop_undefined(value)})
 
   defp drop_undefined(list) when is_list(list), do: Enum.map(list, &drop_undefined/1)
+  # Elixir only: text, as a JS string is (a step's title, `Playwright.Test.step/3`'s), its bytes
+  # that aren't UTF-8 replaced (U+FFFD), so the trace is JSON.
+  defp drop_undefined(binary) when is_binary(binary), do: String.replace_invalid(binary)
   defp drop_undefined(value), do: value
 
   # isomorphic/time.ts `monotonicTime()`: milliseconds, three decimals, since the VM started (the

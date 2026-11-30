@@ -143,37 +143,62 @@ defmodule Playwright.Test.JSONFormatter do
 
   defp on_error(this, error), do: %{this | errors: this.errors ++ [error]}
 
-  defp on_end(this, times_us), do: output_report(_serialize_report(this, times_us), this.resolved_output_file)
-
-  defp _serialize_report(this, times_us) do
+  defp on_end(this, times_us) do
     tests =
       this.tests
       |> Enum.reverse()
       |> Enum.map(fn {test, result, end_time} -> serialize_test_entry(this, test, result, end_time) end)
 
+    # The run's duration, as ExUnit's "Finished in" (load included).
+    duration = (times_us.run + (times_us[:load] || 0)) / 1000
+    output_report(_serialize_report(this, tests, duration), this.resolved_output_file)
+  end
+
+  @doc false
+  # Elixir only: the reporter without the formatter's ExUnit side, for
+  # `Playwright.Test.MergeReports`, which writes the report of its entries (`serialize_test_entry/4`'s
+  # shape) with `write_report/5`.
+  def new_reporter do
+    {:ok, this} = init(json_formatter_table: :"#{__MODULE__}.#{System.unique_integer([:positive])}")
+    :ets.delete(this.table)
+    this
+  end
+
+  @doc false
+  # `run`: the merged run's config (`Playwright.Test.TeleReceiver`'s: its `rootDir`, `workers`,
+  # `maxFailures`, `metadata` and `projects`, each with its `name`, `outputDir`, `testDir` and
+  # `timeout`), over this run's.
+  def write_report(this, tests, errors, start_time, duration, run) do
+    this = Map.merge(this, %{errors: errors, start_time: start_time, run: run})
+    output_report(_serialize_report(this, tests, duration), this.resolved_output_file)
+  end
+
+  defp _serialize_report(this, tests, duration) do
+    run = run_config(this)
+
     %{
       config: %{
         # ...removePrivateFields(this.config): what maps to ExUnit and `config :playwright, :test`.
-        rootDir: TestInfo.test_dir(),
+        rootDir: run.rootDir,
         version: Playwright.Driver.version(),
-        workers: this.config.workers,
-        maxFailures: if(this.max_failures in [nil, :infinity], do: 0, else: this.max_failures),
+        workers: run.workers,
+        maxFailures: run.maxFailures,
         preserveOutput: this.config.preserve_output |> to_string() |> String.replace("_", "-"),
         reportSlowTests: report_slow_tests(this.config.report_slow_tests),
-        metadata: %{},
+        metadata: run.metadata,
         projects:
-          for name <- projects(tests) do
+          for name <- projects(tests), project = run.project.(name) do
             %{
-              outputDir: Path.expand(this.config.output_dir),
+              outputDir: project.outputDir,
               repeatEach: 1,
               # ExUnit has no retries in a run.
               retries: 0,
               metadata: %{},
               id: name,
               name: name,
-              testDir: TestInfo.test_dir(),
+              testDir: project.testDir,
               # testIgnore, testMatch  -- not ported: Mix's `test_paths` and `test_pattern`
-              timeout: Report.timeout(this.timeout)
+              timeout: project.timeout
             }
           end
       },
@@ -181,13 +206,35 @@ defmodule Playwright.Test.JSONFormatter do
       errors: this.errors,
       stats: %{
         startTime: iso_string(this.start_time),
-        # The run's duration, as ExUnit's "Finished in" (load included).
-        duration: (times_us.run + (times_us[:load] || 0)) / 1000,
+        duration: duration,
         expected: Enum.count(tests, &(&1.test.status == "expected")),
         skipped: Enum.count(tests, &(&1.test.status == "skipped")),
         unexpected: Enum.count(tests, &(&1.test.status == "unexpected")),
         flaky: Enum.count(tests, &(&1.test.status == "flaky"))
       }
+    }
+  end
+
+  # Elixir only: the run's config the report has, the merged run's (`write_report/6`'s `run`) over
+  # this run's; `project` the fields of a project by its name.
+  defp run_config(this) do
+    run = this[:run] || %{}
+    run_projects = Map.new(run[:projects] || [], &{&1.name, &1})
+
+    default_project = %{
+      outputDir: Path.expand(this.config.output_dir),
+      testDir: TestInfo.test_dir(),
+      timeout: Report.timeout(this.timeout)
+    }
+
+    %{
+      rootDir: run[:rootDir] || TestInfo.test_dir(),
+      workers: run[:workers] || this.config.workers,
+      maxFailures: run[:maxFailures] || if(this.max_failures in [nil, :infinity], do: 0, else: this.max_failures),
+      metadata: run[:metadata] || %{},
+      project: fn name ->
+        Map.merge(default_project, Map.take(run_projects[name] || %{}, [:outputDir, :testDir, :timeout]))
+      end
     }
   end
 
@@ -419,7 +466,8 @@ defmodule Playwright.Test.JSONFormatter do
   defp json_value(value), do: value
 
   # `stdioEntry`. deviation: a chunk is a binary, its `text` when it is UTF-8, else its `buffer`.
-  defp stdio_entry(chunk), do: if(String.valid?(chunk), do: %{text: chunk}, else: %{buffer: Base.encode64(chunk)})
+  @doc false
+  def stdio_entry(chunk), do: if(String.valid?(chunk), do: %{text: chunk}, else: %{buffer: Base.encode64(chunk)})
 
   # removePrivateFields  -- ported as the fields of `config` that `_serialize_report/2` takes
   # serializePatterns  -- not ported: testIgnore, testMatch

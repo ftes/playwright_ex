@@ -299,6 +299,58 @@ For Elixir 1.21 or later, without a coverage check:
   run: mix test --partitions 4 || { [ $? -eq 2 ] && mix test --failed; }
 ```
 
+### One report of all partitions
+
+Each partition is a run of its own, so its HTML or JSON report has its tests only.
+`Playwright.Test.BlobFormatter` writes the run's results as a blob (`blob-report/report-N.zip`
+in partition `N`); upload each, then merge them into one report with
+`mix playwright.merge_reports`, Playwright Test's `merge-reports`:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      # A failed partition doesn't cancel the others, whose blobs the report needs.
+      fail-fast: false
+      matrix:
+        partition: [1, 2, 3, 4]
+    steps:
+      # ... checkout, setup-beam, deps, mix playwright.install
+      - env:
+          MIX_TEST_PARTITION: ${{ matrix.partition }}
+        run: mix test --partitions 4 --formatter ExUnit.CLIFormatter --formatter Playwright.Test.BlobFormatter
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-${{ matrix.partition }}
+          path: blob-report
+
+  report:
+    needs: test
+    # Also after a failed partition.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      # ... checkout, setup-beam, deps, MIX_ENV=test mix compile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          # All zips in one folder, which the merge reads.
+          merge-multiple: true
+          path: all-blob-reports
+      - run: MIX_ENV=test mix playwright.merge_reports all-blob-reports --reporter html,json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+```
+
+The blobs must come from the same checkout path (`test/`, the tests' root), and the merging job
+needs the project compiled in the `test` environment, whose config (`config/test.exs`) holds the
+reporters' options, as `mix test` reads it. To leave out `MIX_ENV=test`, make `test` the task's
+environment in your `mix.exs`: `def cli, do: [preferred_envs: ["playwright.merge_reports": :test]]`.
+
 ## Docker
 
 Browsers need system libraries, so install them in the image:

@@ -99,6 +99,8 @@ defmodule Playwright.Test.HTMLFormatter do
       _host: nil,
       _buildResult: nil,
       _topLevelErrors: [],
+      _reportConfigs: %{},
+      _machines: [],
       # Elixir only: the ExUnit side, as `Playwright.Test.JSONFormatter`'s.
       table: table,
       retry: TestInfo.retry(opts[:only_test_ids]),
@@ -113,6 +115,15 @@ defmodule Playwright.Test.HTMLFormatter do
        metadata: %{},
        projects: [%{outputDir: Path.expand(config.output_dir)}]
      })}
+  end
+
+  @doc false
+  # Elixir only: the reporter of `mode` (`"merge"`) without the formatter's ExUnit side, for
+  # `Playwright.Test.MergeReports`.
+  def new_reporter(mode) do
+    {:ok, this} = init(html_formatter_table: :"#{__MODULE__}.#{System.unique_integer([:positive])}")
+    :ets.delete(this.table)
+    put_in(this._options[:_mode], mode)
   end
 
   @doc false
@@ -191,7 +202,20 @@ defmodule Playwright.Test.HTMLFormatter do
   @doc false
   def on_error(this, error), do: %{this | _topLevelErrors: this._topLevelErrors ++ [error]}
 
-  # onReportConfigure, onReportEnd  -- not ported: merge-reports' machines
+  @doc false
+  def on_report_configure(this, params),
+    do: %{this | _reportConfigs: Map.put(this._reportConfigs, params.reportPath, params.config)}
+
+  @doc false
+  def on_report_end(this, params) do
+    case this._reportConfigs[params.reportPath] do
+      nil ->
+        this
+
+      config ->
+        %{this | _machines: this._machines ++ [%{config: config, result: params.result, reportPath: params.reportPath}]}
+    end
+  end
 
   @doc false
   def on_end(this, result) do
@@ -217,7 +241,9 @@ defmodule Playwright.Test.HTMLFormatter do
       })
 
     # createTestFilter(this._options, 'HTML')  -- not ported: `mix test`'s filters choose the tests
-    build_result = HtmlBuilder.build(builder, this.config.metadata, project_suites, result, this._topLevelErrors, [])
+    build_result =
+      HtmlBuilder.build(builder, this.config.metadata, project_suites, result, this._topLevelErrors, this._machines)
+
     %{this | _buildResult: build_result}
   end
 

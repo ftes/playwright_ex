@@ -69,6 +69,9 @@
 #   * `html` - `Playwright.Test.HTMLFormatter` writing `playwright-report/` next to the output dir
 #     (`open: "never"`): the `json` mode's modules, and a test with an annotation, one of
 #     `Playwright.Test.fail/2` and one writing to stdout.
+#   * `blob` - `Playwright.Test.BlobFormatter` writing `blob-report/` next to the output dir: in
+#     partition 1 (`MIX_TEST_PARTITION`) the `json` mode's modules, in partition 2 the `html`
+#     mode's extra one.
 
 # credo:disable-for-this-file Credo.Check.Warning.WrongTestFilename
 
@@ -92,7 +95,8 @@ Application.put_env(:playwright, :test,
     if(mode in ["json", "on_exit", "annotations", "annotations_edges", "fail_table", "stdout"],
       do: Path.join(Path.dirname(output_dir), "report.json")
     ),
-  html_report: [output_folder: Path.join(Path.dirname(output_dir), "playwright-report"), open: "never"]
+  html_report: [output_folder: Path.join(Path.dirname(output_dir), "playwright-report"), open: "never"],
+  blob_report: [output_dir: Path.join(Path.dirname(output_dir), "blob-report")]
 )
 
 # The test build's .app lists the test-only deps: start the library's own tree.
@@ -128,7 +132,8 @@ ExUnit.start(
         do: [Playwright.Test.JSONFormatter],
         else: []
       ) ++
-      if(mode == "html", do: [Playwright.Test.HTMLFormatter], else: [])
+      if(mode == "html", do: [Playwright.Test.HTMLFormatter], else: []) ++
+      if(mode == "blob", do: [Playwright.Test.BlobFormatter], else: [])
 )
 
 # What the modules saw: `{label, scope, playwright}` (the scope: the pid that holds the workers).
@@ -784,8 +789,11 @@ case mode do
       test("failure and retries passing", %{page: page}, do: Page.set_content!(page, "<h1>Passes</h1>"))
     end
 
-  mode when mode in ["json", "html"] ->
-    if mode == "html" do
+  mode when mode in ["json", "html", "blob"] ->
+    # Only the `blob` mode splits by partition: CI's own partitions set the variable for every mode.
+    partition = if mode == "blob", do: System.get_env("MIX_TEST_PARTITION")
+
+    if mode == "html" or partition == "2" do
       defmodule HtmlExtrasTest do
         use Playwright.Case, async: true
 
@@ -804,44 +812,46 @@ case mode do
       end
     end
 
-    defmodule JsonTest do
-      use Playwright.Case, async: true, trace: :on, screenshot: :on
+    if mode != "blob" or partition == "1" do
+      defmodule JsonTest do
+        use Playwright.Case, async: true, trace: :on, screenshot: :on
 
-      test "passes", %{page: page} do
-        Page.set_content!(page, "<h1>Passes</h1>")
-        Test.attach("note", body: "hello")
+        test "passes", %{page: page} do
+          Page.set_content!(page, "<h1>Passes</h1>")
+          Test.attach("note", body: "hello")
 
-        Test.step "outer" do
-          Test.step("inner", fn -> :ok end)
-          Expect.to_be_visible!(Page.get_by_role(page, :heading))
+          Test.step "outer" do
+            Test.step("inner", fn -> :ok end, params: %{n: 1})
+            Expect.to_be_visible!(Page.get_by_role(page, :heading))
+          end
+        end
+
+        describe "checkout" do
+          test "fails", %{page: page} do
+            Page.set_content!(page, "<h1>Fails</h1>")
+            Test.step("pay", do: Test.step("charge", fn -> flunk("on purpose") end))
+          end
         end
       end
 
-      describe "checkout" do
-        test "fails", %{page: page} do
-          Page.set_content!(page, "<h1>Fails</h1>")
-          Test.step("pay", do: Test.step("charge", fn -> flunk("on purpose") end))
+      defmodule JsonPlainTest do
+        use ExUnit.Case, async: true
+
+        test "passes", do: :ok
+
+        @tag :skip
+        test "skips", do: :ok
+      end
+
+      defmodule JsonSetupAllTest do
+        use ExUnit.Case, async: true
+
+        setup_all do
+          raise "setup_all on purpose"
         end
+
+        test "does not run", do: :ok
       end
-    end
-
-    defmodule JsonPlainTest do
-      use ExUnit.Case, async: true
-
-      test "passes", do: :ok
-
-      @tag :skip
-      test "skips", do: :ok
-    end
-
-    defmodule JsonSetupAllTest do
-      use ExUnit.Case, async: true
-
-      setup_all do
-        raise "setup_all on purpose"
-      end
-
-      test "does not run", do: :ok
     end
 
   "on_exit" ->

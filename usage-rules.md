@@ -126,7 +126,9 @@ guides are at hexdocs.pm/playwright_ex.
   `Playwright.Test.ServerTrace.adopt/1` (Fluffy does it), at the configured `Logger` level. An
   error there (a raised LiveView, a failed query) is often the cause of the failure.
 - For a report to read in the browser, add `Playwright.Test.HTMLFormatter` and open it with
-  `mix playwright.show_report`; under an agent or on CI it never opens itself.
+  `mix playwright.show_report`; under an agent or on CI it never opens itself. For one report of
+  `mix test --partitions` runs, add `Playwright.Test.BlobFormatter` and merge the blobs with
+  `mix playwright.merge_reports DIR --reporter html`.
 - To map tests to their trace, screenshots and videos, read the `attachments` of
   `Playwright.Test.JSONFormatter`'s report (or `Playwright.Test.info(test_pid)` in `on_exit`);
   don't rebuild the paths from test names.

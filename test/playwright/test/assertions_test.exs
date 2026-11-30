@@ -424,6 +424,14 @@ defmodule Playwright.Test.AssertionsTest do
     test_failure(fn -> assert frame == <<0x89, 0xFE>> end)
   end
 
+  test "a step title that isn't UTF-8 is replaced (U+FFFD), so the trace is JSON" do
+    on_trace(fn events ->
+      assert Enum.any?(befores(events), &(&1["title"] == "got \uFFFD"))
+    end)
+
+    Playwright.Test.step("got " <> <<255>>, fn -> :ok end)
+  end
+
   test "a poll's attempts are the matcher's with a message, and when a non-assert failure leaves none" do
     on_trace(fn events ->
       ids = MapSet.new(befores(events), & &1["callId"])

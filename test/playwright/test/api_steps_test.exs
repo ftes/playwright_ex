@@ -1,7 +1,7 @@
 defmodule Playwright.Test.ApiStepsTest do
   # `Playwright.Test.Recorder.on_api_call_begin/2` without the test's trace: a driver call is a
-  # `pw:api` step only where a report shows it, the HTML formatter's (upstream's JSON reporter keeps
-  # `test.step` steps only, `json.ts`). Not async: the formatters' tables are named, global.
+  # `pw:api` step only where a report shows it, the HTML and blob formatters' (upstream's JSON
+  # reporter keeps `test.step` steps only, `json.ts`). Not async: the formatters' tables are named, global.
   use ExUnit.Case, async: false
 
   alias Playwright.Test.Pool
@@ -45,9 +45,10 @@ defmodule Playwright.Test.ApiStepsTest do
     match?(%{userData: _}, result)
   end
 
-  test "without a trace, a driver call is a step for the HTML formatter, not the JSON formatter alone" do
+  test "without a trace, a driver call is a step for the HTML and blob formatters, not the JSON formatter alone" do
     refute api_step?([])
     refute api_step?([Playwright.Test.JSONFormatter])
     assert api_step?([Playwright.Test.HTMLFormatter])
+    assert api_step?([Playwright.Test.BlobFormatter])
   end
 end

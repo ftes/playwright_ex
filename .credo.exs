@@ -4,7 +4,7 @@
 upstream_shaped = [
   ~r"lib/playwright/(api|client|isomorphic|matchers|protocol|runtime|utils)/",
   ~r"lib/playwright/driver.ex",
-  ~r"lib/playwright/test/(test_info|test_tracing|html_formatter).ex",
+  ~r"lib/playwright/test/(test_info|test_tracing|html_formatter|blob_formatter|tele_reporter_emitter|tele_receiver|merge_reports).ex",
   ~r"test/support/test_server.ex",
   ~r"test/support/utils.ex"
 ]

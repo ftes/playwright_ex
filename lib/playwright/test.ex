@@ -280,7 +280,7 @@ defmodule Playwright.Test do
   | `browser_name`, `headless`, `channel`, `launch_options`, `connect_options` | yes | yes | yes | raises when the module compiles a `test` under it, as Playwright Test's `test.use` in a describe |
   | `default_browser_type` (a device's) | picks the browser | picks the browser | picks the browser | raises, as the browser keys |
   | `test_id_attribute` | yes | no | no | no (a deviation: upstream's is an option of every level, global to a worker, which runs one test at a time; here it is global to the VM, which the tests running at once share) |
-  | `output_dir`, `preserve_output`, `workers`, `snapshot_dir`, `snapshot_path_template`, `json_output_file`, `html_report`, `driver`, `on_start` | yes | no | no | no |
+  | `output_dir`, `preserve_output`, `workers`, `snapshot_dir`, `snapshot_path_template`, `json_output_file`, `html_report`, `blob_report`, `driver`, `on_start` | yes | no | no | no |
 
   ## Contexts of `setup_all`
 
@@ -532,6 +532,7 @@ defmodule Playwright.Test do
         report_slow_tests: [max: 5, threshold: 300_000], # Playwright.Test.GitHubFormatter's, ms; false: none
         json_output_file: nil,        # Playwright.Test.JSONFormatter's report, else stdout
         html_report: [],              # Playwright.Test.HTMLFormatter's options: [output_folder: _, open: _, ...]
+        blob_report: [],              # Playwright.Test.BlobFormatter's options: [output_dir: _, file_name: _, output_file: _]
         assert_steps: true,           # assert/refute as steps, at compile time (see Assertions)
         expect: [],                   # the matchers': [timeout: 5000, to_have_screenshot: [...], ...], see Playwright.Expect
         update_snapshots: :default,   # :all | :changed | :missing | :none | :default, see Snapshots
@@ -554,7 +555,7 @@ defmodule Playwright.Test do
   `expect`'s `to_have_screenshot` `type` and the context options (as
   `Browser.new_context/2` checks them), and of `workers` (a positive integer: upstream's also
   takes `"50%"` or a numeric string, which aren't supported), `on_start`, `json_output_file` (a
-  string), `html_report` (its keys) and Elixir's `assert_steps` (a boolean). `browser_name` and `preserve_output` take an atom (`:webkit`,
+  string), `html_report` and `blob_report` (their keys) and Elixir's `assert_steps` (a boolean). `browser_name` and `preserve_output` take an atom (`:webkit`,
   `:failures_only`) or upstream's string (`"webkit"`, `"failures-only"`): an unknown atom raises
   as any bad value, an unknown string with upstream's error. Other values pass as given, as
   upstream's: an unknown artifact mode records nothing. An unknown key in `expect`, or a bad

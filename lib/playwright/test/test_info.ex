@@ -322,6 +322,8 @@ defmodule Playwright.Test.TestInfo do
         title: row.title,
         subtitle: row.subtitle,
         category: row.category,
+        # The `onStepBegin` payload's (the blob's `onStepBegin`).
+        params: to_reported_params(row[:params]),
         startWallTime: row.startWallTime,
         duration: if(row.endWallTime, do: row.endWallTime - row.startWallTime, else: -1),
         error: row.error,
@@ -334,8 +336,27 @@ defmodule Playwright.Test.TestInfo do
   end
 
   @doc """
+  `toReportedParams`: a step's `params` as JSON has them (`JSON.parse(JSON.stringify(params))`),
+  their strings text (U+FFFD for bytes that aren't UTF-8), `nil` without them or when JSON has no
+  form for them.
+  """
+  def to_reported_params(nil), do: nil
+
+  def to_reported_params(params) do
+    params |> Map.new() |> text() |> JSON.encode!() |> JSON.decode!()
+  rescue
+    _ -> nil
+  end
+
+  # Strings are text, as JS's are: bytes that aren't UTF-8 replaced (U+FFFD).
+  defp text(binary) when is_binary(binary), do: String.replace_invalid(binary)
+  defp text(%{} = map) when not is_struct(map), do: Map.new(map, fn {key, value} -> {key, text(value)} end)
+  defp text(list) when is_list(list), do: Enum.map(list, &text/1)
+  defp text(value), do: value
+
+  @doc """
   Takes the steps of the ended test `test_pid` (`ended/1` keeps them while the JSON formatter
-  runs): maps of `title`, `subtitle`, `category`, `startWallTime`, `duration` (ms), `error`,
+  runs): maps of `title`, `subtitle`, `category`, `params`, `startWallTime`, `duration` (ms), `error`,
   `location`, `attachments`, `annotations` and `steps`. `nil` without them.
   """
   def take_steps(test_pid) do
@@ -436,6 +457,8 @@ defmodule Playwright.Test.TestInfo do
       title: step.title,
       subtitle: step[:subtitle],
       category: step.category,
+      # Reported as JSON has them, when the steps are taken (`take_steps/1`).
+      params: step[:params],
       group: step.group,
       startWallTime: System.os_time(:millisecond),
       # Elixir only: `step.location`, for the HTML report (`take_steps/1`).

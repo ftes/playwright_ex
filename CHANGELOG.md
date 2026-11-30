@@ -69,6 +69,9 @@ Node 26.13.1.
   Console tab) and its JSON result's `stdout`, as upstream's worker captures `process.stdout`:
   each test gets a group leader that forwards to ExUnit's, so the output is still printed and
   `capture_io` works. stderr and Logger's output aren't captured.
+- `Playwright.Test.BlobFormatter` and `mix playwright.merge_reports`, Playwright Test's `blob`
+  reporter and `merge-reports`: each `mix test --partitions` partition writes its results as a
+  blob (upstream's format, version 2), and the blobs merge into one HTML or JSON report.
 - `Playwright.Test.HTMLFormatter`, Playwright Test's `html` reporter as an ExUnit formatter: the
   run's report for the report app the driver ships, with each test's errors, steps, annotations,
   stdout and attachments, and the trace viewer for its traces, written to `playwright-report/`

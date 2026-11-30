@@ -1,14 +1,15 @@
 defmodule Playwright.Test.Report do
   @moduledoc false
   # Elixir only: what the report formatters (`Playwright.Test.JSONFormatter`,
-  # `Playwright.Test.HTMLFormatter`) share. A test's Playwright fields come from `Playwright.Test`'s
-  # end of the test, in its `on_exit` (`put_result/6`), which ExUnit runs before it reports the
-  # test: a row of each running formatter's table, which it takes on `test_finished`.
+  # `Playwright.Test.HTMLFormatter`, `Playwright.Test.BlobFormatter`) share. A test's Playwright
+  # fields come from `Playwright.Test`'s end of the test, in its `on_exit` (`put_result/6`), which
+  # ExUnit runs before it reports the test: a row of each running formatter's table, which it
+  # takes on `test_finished`.
   #
   # And the reporter API's suite of a run (`packages/playwright/types/testReporter.d.ts`:
   # `Suite`, `TestCase`, `TestResult`, `TestStep`, as `isomorphic/teleReceiver.ts`'s classes
-  # hold them), built from ExUnit's tests and those rows, for the HTML formatter. Maps with the JS
-  # field names; `outcome` is a field (upstream's `test.outcome()`), as ExUnit's result of a rerun
+  # hold them), built from ExUnit's tests and those rows, for the HTML and blob formatters. Maps
+  # with the JS field names; `outcome` is a field (upstream's `test.outcome()`), as ExUnit's result of a rerun
   # under `mix test --failed` (`flaky`) is not in the test's results; `type` tells a suite
   # (`:project`, `:file`, `:describe`) from a test (`:test`).
 
@@ -24,13 +25,15 @@ defmodule Playwright.Test.Report do
   def present(value), do: value
 
   @doc "The tables of the report formatters, each named after its module."
-  def tables, do: [Playwright.Test.JSONFormatter, Playwright.Test.HTMLFormatter]
+  def tables, do: [Playwright.Test.JSONFormatter, Playwright.Test.HTMLFormatter, Playwright.Test.BlobFormatter]
 
   @doc """
-  Whether a formatter that reports the API calls' steps (`pw:api`) runs: the HTML formatter's, not
-  the JSON formatter's, which keeps `test.step` steps only, as upstream's (`json.ts`).
+  Whether a formatter that reports the API calls' steps (`pw:api`) runs: the HTML formatter's and
+  the blob formatter's (upstream's `teleEmitter.ts` sends every step), not the JSON formatter's,
+  which keeps `test.step` steps only, as upstream's (`json.ts`).
   """
-  def api_steps_listening?, do: :ets.whereis(Playwright.Test.HTMLFormatter) != :undefined
+  def api_steps_listening?,
+    do: Enum.any?([Playwright.Test.HTMLFormatter, Playwright.Test.BlobFormatter], &(:ets.whereis(&1) != :undefined))
 
   @doc "Whether a report formatter runs (its table exists), for `Playwright.Test` to keep a test's steps and result."
   def listening?, do: Enum.any?(tables(), &(:ets.whereis(&1) != :undefined))
@@ -208,6 +211,7 @@ defmodule Playwright.Test.Report do
         title: step.title,
         subtitle: step.subtitle,
         category: step.category,
+        params: step[:params],
         startTime: step.startWallTime,
         duration: step.duration,
         location: step[:location],
