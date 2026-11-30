@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule Playwright.Test.JSONFormatter do
+  @upstream "packages/playwright/src/reporters/json.ts"
   @moduledoc """
   Playwright Test's `json` reporter as an ExUnit formatter: one JSON report of the run, written
   when the suite finishes. It prints nothing else, so it runs next to `ExUnit.CLIFormatter`:
@@ -59,9 +60,11 @@ defmodule Playwright.Test.JSONFormatter do
   `parallelIndex` or `shardIndex` (ExUnit runs modules, not workers); the `config` has only
   `rootDir`, `version`, `workers`, `maxFailures`, `preserveOutput`, `reportSlowTests`,
   `metadata` and the projects the tests ran in (without `testIgnore` and `testMatch`).
+
+  Ported from upstream's `#{@upstream}`.
   """
 
-  # Upstream's `JSONReporter` (`packages/playwright/src/reporters/json.ts`), with `JSONReport`'s
+  # Port of upstream's `JSONReporter` (`@upstream`), with `JSONReport`'s
   # types (`packages/playwright/types/testReporter.d.ts`) and what it uses of `reporters/base.ts`
   # (`resolveOutputFile`). `this` is the GenServer's state. A test's Playwright fields come from
   # `Playwright.Test`'s end of the test, in its `on_exit` (`put_result/4`), which ExUnit runs
@@ -132,6 +135,8 @@ defmodule Playwright.Test.JSONFormatter do
   end
 
   # version, printsToStdio  -- not ported: ExUnit runs only the formatters it is given
+  # onConfigure  -- ported as `init/1`'s `config`
+  # onBegin  -- ported as the `test_finished` events, which collect the run's tests (`tests`)
 
   @impl true
   def handle_cast({:suite_started, _opts}, this), do: {:noreply, %{this | start_time: System.os_time(:millisecond)}}
@@ -151,9 +156,9 @@ defmodule Playwright.Test.JSONFormatter do
     {:noreply, %{this | tests: [{test, result, System.os_time(:millisecond)} | this.tests]}}
   end
 
-  # onError: a failed `setup_all`, as upstream's failed global setup.
+  # A failed `setup_all`, as upstream's failed global setup.
   def handle_cast({:module_finished, %ExUnit.TestModule{state: {:failed, failures}} = module}, this),
-    do: {:noreply, %{this | errors: this.errors ++ [GitHubFormatter.format_error({module, failures})]}}
+    do: {:noreply, on_error(this, GitHubFormatter.format_error({module, failures}))}
 
   def handle_cast({:suite_finished, times_us}, this) do
     on_end(this, times_us)
@@ -162,9 +167,11 @@ defmodule Playwright.Test.JSONFormatter do
 
   def handle_cast(_event, this), do: {:noreply, this}
 
-  defp on_end(this, times_us), do: output_report(serialize_report(this, times_us), this.resolved_output_file)
+  defp on_error(this, error), do: %{this | errors: this.errors ++ [error]}
 
-  defp serialize_report(this, times_us) do
+  defp on_end(this, times_us), do: output_report(_serialize_report(this, times_us), this.resolved_output_file)
+
+  defp _serialize_report(this, times_us) do
     tests =
       this.tests
       |> Enum.reverse()
@@ -196,7 +203,7 @@ defmodule Playwright.Test.JSONFormatter do
             }
           end
       },
-      suites: merge_suites(tests),
+      suites: _merge_suites(tests),
       errors: this.errors,
       stats: %{
         startTime: iso_string(this.start_time),
@@ -219,13 +226,12 @@ defmodule Playwright.Test.JSONFormatter do
   defp report_slow_tests(false), do: :null
   defp report_slow_tests(options), do: Map.new(options)
 
-  # `_mergeSuites`: each project's file suites (`_serializeSuite`), the projects in their order,
-  # merged per file (`_mergeTestsFromSuite`).
-  defp merge_suites(tests) do
+  # Each project's file suites, the projects in their order, merged per file.
+  defp _merge_suites(tests) do
     file_suites =
       for {_name, project_tests} <- project_suites(tests),
           {file, entries} <- Enum.group_by(project_tests, & &1.file),
-          do: {file, serialize_suite(file, entries)}
+          do: {file, _serialize_suite(file, entries)}
 
     file_suites
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
@@ -233,7 +239,7 @@ defmodule Playwright.Test.JSONFormatter do
     |> Enum.sort_by(&elem(&1, 0))
     |> Enum.map(fn {file, suites} ->
       result = %{title: file, file: file, column: 0, line: 0, specs: []}
-      Enum.reduce(suites, result, &merge_tests_from_suite(&2, &1))
+      Enum.reduce(suites, result, &_merge_tests_from_suite(&2, &1))
     end)
   end
 
@@ -244,14 +250,16 @@ defmodule Playwright.Test.JSONFormatter do
     |> Enum.sort_by(fn {_name, project_tests} -> project_tests |> Enum.map(& &1.project_order) |> Enum.min() end)
   end
 
-  defp location_matches?(s1, s2), do: s1.file == s2.file and s1.line == s2.line and s1.column == s2.column
+  # _relativeLocation  -- ported as the test's `file` in `serialize_test_entry/4`
 
-  defp merge_tests_from_suite(to, from) do
+  defp _location_matches(s1, s2), do: s1.file == s2.file and s1.line == s2.line and s1.column == s2.column
+
+  defp _merge_tests_from_suite(to, from) do
     to =
       Enum.reduce(from[:suites] || [], to, fn from_suite, to ->
         case find_matching(to[:suites] || [], from_suite) do
           nil -> Map.put(to, :suites, (to[:suites] || []) ++ [from_suite])
-          index -> %{to | suites: List.update_at(to.suites, index, &merge_tests_from_suite(&1, from_suite))}
+          index -> %{to | suites: List.update_at(to.suites, index, &_merge_tests_from_suite(&1, from_suite))}
         end
       end)
 
@@ -265,11 +273,11 @@ defmodule Playwright.Test.JSONFormatter do
 
   # The index of `list`'s suite or spec of `entry`'s title and location (`find`), else `nil`.
   defp find_matching(list, entry),
-    do: Enum.find_index(list, &(&1.title == entry.title and location_matches?(&1, entry)))
+    do: Enum.find_index(list, &(&1.title == entry.title and _location_matches(&1, entry)))
 
-  # `_serializeSuite` of a file's suite in one project: its tests (by line) and a suite per
+  # A file's suite in one project: its tests (by line) and a suite per
   # `describe` (by line), each with its tests.
-  defp serialize_suite(file, entries) do
+  defp _serialize_suite(file, entries) do
     {tests, described} = Enum.split_with(entries, &(&1.describe == nil))
 
     suites =
@@ -290,9 +298,9 @@ defmodule Playwright.Test.JSONFormatter do
     }
   end
 
-  defp serialize_test_specs(entries), do: entries |> Enum.sort_by(& &1.line) |> Enum.map(&serialize_test_spec/1)
+  defp serialize_test_specs(entries), do: entries |> Enum.sort_by(& &1.line) |> Enum.map(&_serialize_test_spec/1)
 
-  defp serialize_test_spec(entry),
+  defp _serialize_test_spec(entry),
     do: %{
       title: entry.title,
       ok: entry.ok,
@@ -324,7 +332,7 @@ defmodule Playwright.Test.JSONFormatter do
       ok: outcome != :unexpected,
       id: test_id(file, titles, project_name),
       project_order: {TestInfo.parameters_index(test.module, test.parameters) || -1, project_name},
-      test: serialize_test(this, test, result, end_time, project_name, outcome)
+      test: _serialize_test(this, test, result, end_time, project_name, outcome)
     }
   end
 
@@ -335,7 +343,7 @@ defmodule Playwright.Test.JSONFormatter do
     file_id <> "-" <> binary_part(TestInfo.calculate_sha1(test_id_expression), 0, 20)
   end
 
-  defp serialize_test(this, test, result, end_time, project_name, outcome) do
+  defp _serialize_test(this, test, result, end_time, project_name, outcome) do
     %{
       timeout: timeout(if(result, do: result.timeout, else: Options.ex_unit_timeout(test.tags))),
       # test.annotations  -- not ported: annotations
@@ -345,12 +353,12 @@ defmodule Playwright.Test.JSONFormatter do
       projectName: project_name,
       # A test not run after a failed `setup_all` has no result, as upstream's did-not-run test.
       results:
-        if(match?({:invalid, _}, test.state), do: [], else: [serialize_test_result(this, test, result, end_time)]),
+        if(match?({:invalid, _}, test.state), do: [], else: [_serialize_test_result(this, test, result, end_time)]),
       status: Atom.to_string(outcome)
     }
   end
 
-  defp serialize_test_result(this, test, result, end_time) do
+  defp _serialize_test_result(this, test, result, end_time) do
     duration = div(test.time, 1000)
     errors = if match?({:failed, _}, test.state), do: GitHubFormatter.format_result_failure(this, test), else: []
     error = first_error(test, errors)
@@ -360,7 +368,7 @@ defmodule Playwright.Test.JSONFormatter do
       status: status(test, result),
       duration: duration,
       error: error,
-      errors: Enum.map(errors, &serialize_error/1),
+      errors: Enum.map(errors, &_serialize_error/1),
       # stdout, stderr  -- not ported: the test's stdout and stderr
       stdout: [],
       stderr: [],
@@ -404,19 +412,19 @@ defmodule Playwright.Test.JSONFormatter do
 
   defp first_error(_test, _errors), do: nil
 
-  # `_serializeError`: `formatError(nonTerminalScreen, error)`, ExUnit's text of the failure.
-  defp serialize_error(%{message: message, location: location}),
+  # `formatError(nonTerminalScreen, error)`: ExUnit's text of the failure.
+  defp _serialize_error(%{message: message, location: location}),
     do: %{message: message, location: location && Map.put(location, :column, 0)}
 
-  # `result.steps.filter(s => s.category === 'test.step')`, each `_serializeTestStep`.
+  # `result.steps.filter(s => s.category === 'test.step')`, each serialized.
   defp serialize_test_steps(steps) do
     case for(step <- steps || [], step.category == "test.step", do: step) do
       [] -> nil
-      steps -> Enum.map(steps, &serialize_test_step/1)
+      steps -> Enum.map(steps, &_serialize_test_step/1)
     end
   end
 
-  defp serialize_test_step(step),
+  defp _serialize_test_step(step),
     do: %{
       title: step.title,
       subtitle: step.subtitle,
@@ -506,6 +514,10 @@ defmodule Playwright.Test.JSONFormatter do
     end)
     |> String.trim_leading(".")
   end
+
+  # stdioEntry  -- not ported: the test's stdout and stderr
+  # removePrivateFields  -- ported as the fields of `config` that `_serialize_report/2` takes
+  # serializePatterns  -- not ported: testIgnore, testMatch
 
   # base.ts `resolveOutputFile('JSON', options)`, with the working directory as `configDir`: the
   # json reporter has no `default`.

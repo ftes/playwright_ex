@@ -20,7 +20,7 @@ so that a version bump stays a matter of porting `git diff vA vB` hunks. The why
 | `tests/page/*.spec.ts`, `tests/library/*.spec.ts` | `test/upstream/{page,library}/`, ported by hand |
 | Node's single thread, Node built-ins | `Playwright.Runtime.*`, Elixir only except `Zones` (above), see Shims |
 | `packages/playwright/src/index.ts` (fixtures, artifacts) | not ported: `Playwright.Test` is native, after the non-JS clients' test plugins, with its own `test` macro for the result ([why](docs/architecture.md#test-runner)) |
-| `packages/playwright/src/worker/{testInfo,testTracing}.ts`, `test.step`, `errorContext.ts`, `reporters/{github,json}.ts` | `Playwright.Test.{TestInfo, TestTracing}`, `Playwright.Test.step/3`, `Playwright.Test.{ErrorContext, GitHubFormatter, JSONFormatter}`: what the matchers, traces and failure reports need, ported by hand without `@upstream` (parity covers the client, not the runner) |
+| `packages/playwright/src/worker/{testInfo,testTracing}.ts`, `test.step`, `errorContext.ts`, `reporters/{github,json}.ts` | `Playwright.Test.{TestInfo, TestTracing}`, `Playwright.Test.step/3`, `Playwright.Test.{ErrorContext, GitHubFormatter, JSONFormatter}`: what the matchers, traces and failure reports need, ported by hand. `TestTracing`, `ErrorContext` and the formatters carry `@upstream` (method-checked, no module needed per runner file); `TestInfo`, mostly native, is in `@derived` |
 
 ## Rules
 
@@ -32,7 +32,13 @@ so that a version bump stays a matter of porting `git diff vA vB` hunks. The why
   No line numbers. Its file starts with the upstream file's copyright lines, a "Ported to Elixir
   and modified" line and the license (Apache-2.0, section 4): `mix playwright.notices` writes
   them, the generators write their own, `mix playwright.parity` checks them. A file ported
-  without `@upstream` is listed in `@derived` in `Mix.Playwright.Notices`.
+  without `@upstream` is listed in `@derived` in `Mix.Playwright.Notices`. Runner files
+  (`packages/playwright/`) ported statement by statement carry `@upstream` too, and
+  `mix playwright.runner_sources` picks them up (private methods keep their underscore:
+  `_printAnnotations` is `_print_annotations`); the ExUnit-native parts of `Playwright.Test` stay
+  in `@derived` or, followed without deriving a file, `@watched`. The HTML report app
+  (`packages/html-reporter/`) is never ported: a file of it the runner follows (its schema) is
+  `@watched` only, and `Playwright.Upstream` must extract it.
 - Comment only deviations. `# deviation: <reason>` marks a changed upstream statement,
   `# Elixir only: <reason>` an addition with no upstream counterpart (in a moduledoc:
   `Deviations:`, `Elixir only:`). A skipped statement or method keeps its upstream text with a marker,
@@ -51,7 +57,11 @@ so that a version bump stays a matter of porting `git diff vA vB` hunks. The why
   issues to re-check". Removing a deviation nothing requires is an improvement.
 - Every upstream client and matcher file needs a module (`mix playwright.parity` fails
   otherwise). A file left out on purpose (type-only, not in api.json) goes in `@unported_files` in
-  `Mix.Tasks.Playwright.Parity`, with a reason.
+  `Mix.Tasks.Playwright.Parity`, with a reason. Other files (`isomorphic/`, the runner) need no
+  module; one that has `@upstream "<path>.ts"` is method-checked all the same.
+- A constant copied from upstream that must not drift (a trace or report format version) is
+  registered in `@upstream_constants` in `Mix.Tasks.Playwright.Parity`: parity compares it with
+  upstream's at the pin.
 - Upstream-shaped code has a few credo checks relaxed (`.credo.exs`), so statements stay in
   upstream order. Don't restructure ported code to please a linter.
 - Public methods take the JS arguments, options last as a map with JS keys (`launch(this,
@@ -247,9 +257,9 @@ envs compile, so they stay out of the Hex package.
 An existing branch or PR for that release, including a closed PR, stops both scheduled
 and manual dispatches. To resume, reopen the draft or continue the port by hand.
 If verification stops before publication because the port needs a new parity declaration
-(for example `@function_params`, `@unported_files`, or `@watched`), use the failed job’s
-diagnostic and the checklist below to finish the port in a maintainer branch. The updater
-does not edit its own parity checks.
+(for example `@function_params`, `@unported_files`, `@watched`, or `@upstream_constants`),
+use the failed job’s diagnostic and the checklist below to finish the port in a maintainer
+branch. The updater does not edit its own parity checks.
 
 1. Start in upstream with `git diff --name-status vA vB` (no path filter). Use the full list
    to spot new, moved or deleted sources as well as changes to existing ports. Then run
@@ -263,9 +273,9 @@ does not edit its own parity checks.
    check the remaining filenames from step 1 for changes that affect the port too.
    Port the applicable hunks, including changed spec bodies and skip conditions.
    - Read the runner's diff as well, from this repo:
-     `git -C <upstream> diff vA vB -- $(mix playwright.runner_sources)` (the files
-     `Playwright.Test` derives from or follows, `@derived` and `@watched` in
-     `Mix.Playwright.Notices`). `Playwright.Test` is watched, not parity-tracked.
+     `git -C <upstream> diff vA vB -- $(mix playwright.runner_sources)`: every runner file
+     `Playwright.Test` depends on, the runner ports' `@upstream` and `@derived` and `@watched` in
+     `Mix.Playwright.Notices`. Parity method-checks the runner ports; the rest is only watched.
    - Port the hunks that touch what it ports: testInfo's snapshot paths, errors and steps,
      `test.trace`, `test.step`, error-context, the GitHub reporter and the artifact recording.
    - List new options, fixtures and defaults as features to adopt or skip.
@@ -273,7 +283,8 @@ does not edit its own parity checks.
    show up as missing, removed or since-ported ones as stale exclusions: port or mirror them, or
    update `@unported_files` / `test/upstream_not_ported.txt`. A new function-typed
    parameter shows up too: classify it in `@function_params` (`$callers` under Shims). So does a
-   runner file `Playwright.Test` newly cites, or one gone upstream: update `@watched`.
+   runner file `Playwright.Test` newly cites, or one gone upstream: update `@watched`. So does a
+   constant in `@upstream_constants` that changed upstream: port the change.
    `mix playwright.notices` gives new files their copyright headers (parity fails on a missing
    or stale one); an MIT source's copyright goes in `NOTICE` too. Copy upstream's
    `tests/registry.md` to `test/upstream_registry.md`. Parity sees new, renamed and removed

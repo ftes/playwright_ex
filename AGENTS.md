@@ -19,8 +19,10 @@ Read them before changing ported code. When reviewing a change or fixing review 
   port markers. Only what the ported matchers, traces and failure reports need is ported:
   testInfo, `test.trace`, `step`, errorContext and the github and json reporters
   (`Playwright.Test.{TestInfo, TestTracing, ErrorContext, GitHubFormatter, JSONFormatter}`, `test.ex`), with upstream source
-  references and `-- not ported`/`# deviation:` comments, but no `@upstream`: parity covers the
-  client API, not the runner.
+  references and `-- not ported`/`# deviation:` comments. A runner file (`packages/playwright/`)
+  ported statement by statement carries `@upstream`, which parity method-checks as
+  `isomorphic/`'s, without requiring a module per runner file; the ExUnit-native parts stay
+  `@derived`/`@watched` in `Mix.Playwright.Notices`.
 - CHANGELOG during an RC phase: prefix entries that only matter to users of an earlier RC with
   `**RC only:**`. These are fixes for bugs an RC introduced, and changes to APIs first shipped in
   an RC. Upstream driver bumps and changes ported from upstream are never RC only. `## [Unreleased]`

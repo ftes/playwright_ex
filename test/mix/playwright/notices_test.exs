@@ -95,19 +95,84 @@ defmodule Mix.Playwright.NoticesTest do
 
     listed = ["packages/playwright/src/worker/testInfo.ts", "packages/playwright/src/gone.ts"]
 
-    assert Notices.check_runner_sources(upstream, files, listed) == [
+    assert Notices.check_runner_sources(upstream, files, listed, []) == [
              "lib/playwright/test.ex: cites packages/playwright/types/test.d.ts, " <>
-               "list it in Mix.Playwright.Notices @watched with a reason",
-             "packages/playwright/src/gone.ts: a runner source in Mix.Playwright.Notices, but not found upstream, drop it"
+               "port it with `@upstream` or list it in Mix.Playwright.Notices @watched with a reason",
+             "packages/playwright/src/gone.ts: a runner source (a module's @upstream, or @derived or @watched in " <>
+               "Mix.Playwright.Notices), but not found upstream: update that declaration, " <>
+               "or add its directory to Playwright.Upstream's @paths"
            ]
   end
 
   test "runner_sources/0: sorted, unique, the runner's (not the matchers' or the client's)" do
     sources = Notices.runner_sources()
     assert sources == sources |> Enum.uniq() |> Enum.sort()
+    # @derived, @watched and a runner port's @upstream.
     assert "packages/playwright/src/worker/testInfo.ts" in sources
     assert "packages/playwright/src/worker/timeoutManager.ts" in sources
-    assert Enum.all?(sources, &String.starts_with?(&1, "packages/playwright/"))
+    assert "packages/playwright/src/worker/testTracing.ts" in sources
+    assert Enum.all?(sources, &String.starts_with?(&1, ["packages/playwright/", "packages/html-reporter/"]))
     refute Enum.any?(sources, &String.starts_with?(&1, "packages/playwright/src/matchers/"))
+  end
+
+  test "runner_sources/1: a runner port's @upstream is diffed, and a citation in neither place fails",
+       %{tmp_dir: upstream} do
+    files = [
+      {"lib/playwright/test/html.ex",
+       """
+       defmodule Playwright.Test.HTMLReporter do
+         @upstream "packages/playwright/src/reporters/html.ts"
+         # Reads `packages/playwright/src/reporters/blob.ts`.
+       end
+       """},
+      {"lib/playwright/matchers/x.ex", ~s(defmodule X do\n  @upstream "packages/playwright/src/matchers/x.ts"\nend\n)},
+      {"lib/playwright/isomorphic/y.ex", ~s(defmodule Y do\n  @upstream "packages/isomorphic/codegen/y.ts"\nend\n)}
+    ]
+
+    sources = Notices.runner_sources(files)
+    assert "packages/playwright/src/reporters/html.ts" in sources
+    refute "packages/playwright/src/matchers/x.ts" in sources
+    refute "packages/isomorphic/codegen/y.ts" in sources
+
+    # The cited file only: the listed ones are not in this upstream.
+    assert upstream |> Notices.check_runner_sources(Enum.take(files, 1), sources) |> Enum.filter(&(&1 =~ "cites")) == [
+             "lib/playwright/test/html.ex: cites packages/playwright/src/reporters/blob.ts, " <>
+               "port it with `@upstream` or list it in Mix.Playwright.Notices @watched with a reason"
+           ]
+  end
+
+  test "check_runner_sources/4: a followed package's files are @watched only, and must be extracted",
+       %{tmp_dir: upstream} do
+    types = "packages/html-reporter/src/types.d.ts"
+
+    files = [
+      {"lib/playwright/test/html_report.ex",
+       """
+       defmodule Playwright.Test.HTMLReport do
+         # The report's schema, `packages/html-reporter/src/types.d.ts`, and `packages/html-reporter/src/chip.tsx`.
+       end
+       """},
+      {"lib/playwright/test/chip.ex", ~s(defmodule Chip do\n  @upstream "packages/html-reporter/src/chip.tsx"\nend\n)}
+    ]
+
+    # A watched html-reporter file is diffed; a module's html-reporter `@upstream` is not a port.
+    sources = Notices.runner_sources(files, [types])
+    assert types in sources
+    refute "packages/html-reporter/src/chip.tsx" in sources
+
+    assert Notices.check_runner_sources(upstream, files, [types], [types, "packages/isomorphic/x.ts"]) == [
+             "lib/playwright/test/html_report.ex: cites packages/html-reporter/src/chip.tsx, " <>
+               "list it in Mix.Playwright.Notices @watched with a reason",
+             "lib/playwright/test/chip.ex: cites packages/html-reporter/src/chip.tsx, " <>
+               "list it in Mix.Playwright.Notices @watched with a reason",
+             "lib/playwright/test/chip.ex: `@upstream \"packages/html-reporter/src/chip.tsx\"`, but its package is " <>
+               "followed, not ported: list the file in Mix.Playwright.Notices @watched instead",
+             "packages/isomorphic/x.ts: in Mix.Playwright.Notices @watched, but not a runner file " <>
+               "(@runner_packages outside @not_runner, or @watched_packages)",
+             # Not extracted (`Playwright.Upstream`'s @paths): fails rather than passing unchecked.
+             "#{types}: a runner source (a module's @upstream, or @derived or @watched in " <>
+               "Mix.Playwright.Notices), but not found upstream: update that declaration, " <>
+               "or add its directory to Playwright.Upstream's @paths"
+           ]
   end
 end
