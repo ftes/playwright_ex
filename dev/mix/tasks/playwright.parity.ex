@@ -720,7 +720,7 @@ defmodule Mix.Tasks.Playwright.Parity do
         registry_path \\ TestRegistry.registry_path(),
         rules_path \\ TestRegistry.rules_path()
       ) do
-    {rows, _subsystems} = TestRegistry.read_registry(registry_path)
+    rows = TestRegistry.read_registry(registry_path)
     {rules, rule_problems} = TestRegistry.read_rules(rules_path)
     by_file = Enum.group_by(rows, & &1.file)
 

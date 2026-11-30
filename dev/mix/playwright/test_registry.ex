@@ -20,8 +20,7 @@ defmodule Mix.Playwright.TestRegistry do
   @registry "test/upstream_registry.md"
   @rules "test/upstream_not_ported.txt"
 
-  @row ~r/^\| `(?<id>[A-Z]{2}-(?:[A-Z]{2,3}-)?\d{3})` \| `(?<file>[^`]+)` \| (?<title>.*?)(?: \*\((?<copies>\d+) copies\)\*)?(?: \| \d{4}-\d{2}-\d{2} \| `[0-9a-f]+`)? \|$/
-  @subsystem ~r/^\| `(?<code>[A-Z]{2})` \| (?<name>[^|]+?) \|/
+  @row ~r/^\| `(?<id>[A-Z]{2}-(?:[A-Z]{2,3}-)?\d{3})` \| `(?<file>[^`]+)` \| (?<title>.*?)(?: \*\(\d+ copies\)\*)?(?: \| \d{4}-\d{2}-\d{2} \| `[0-9a-f]+`)? \|$/
   @id ~r/^[A-Z]{2}-(?:[A-Z]{2,3}-)?\d{3}$/
   @name_id ~r/^([A-Z]{2}-(?:[A-Z]{2,3}-)?\d{3}) /
   @code ~r/^[A-Z]{2}$/
@@ -30,31 +29,24 @@ defmodule Mix.Playwright.TestRegistry do
   def rules_path, do: @rules
 
   @doc """
-  Registry rows in file order, `%{id, code, file, title, copies}` (`file` without `tests/` and
-  `.spec.ts`), and the subsystems, `[{code, name}]`.
+  Registry rows in file order, `%{id, code, file, title}` (`file` without `tests/` and
+  `.spec.ts`).
   """
-  def read_registry(path \\ @registry) do
-    lines = path |> File.read!() |> String.split("\n")
-
-    rows =
-      for line <- lines, row = Regex.named_captures(@row, line) do
-        %{
-          id: row["id"],
-          code: binary_part(row["id"], 0, 2),
-          file: String.replace_suffix(row["file"], ".spec.ts", ""),
-          title: unescape_markdown(row["title"]),
-          copies: if(row["copies"] == "", do: 1, else: String.to_integer(row["copies"]))
-        }
-      end
-
-    subsystems = for line <- lines, s = Regex.named_captures(@subsystem, line), do: {s["code"], String.trim(s["name"])}
-    {rows, subsystems}
+  def read_registry(path) do
+    for line <- path |> File.read!() |> String.split("\n"), row = Regex.named_captures(@row, line) do
+      %{
+        id: row["id"],
+        code: binary_part(row["id"], 0, 2),
+        file: String.replace_suffix(row["file"], ".spec.ts", ""),
+        title: unescape_markdown(row["title"])
+      }
+    end
   end
 
   defp unescape_markdown(text), do: Regex.replace(~r/\\([\\`*_\[\]<>|])/, text, "\\1")
 
   @doc "Rules in file order, `%{line, selector, reason}`, and the problems of lines that are none."
-  def read_rules(path \\ @rules) do
+  def read_rules(path) do
     path
     |> File.read!()
     |> String.split("\n")
@@ -140,7 +132,7 @@ defmodule Mix.Playwright.TestRegistry do
 
     case :persistent_term.get(key, nil) do
       nil ->
-        {rows, _} = read_registry(Path.join(root, @registry))
+        rows = read_registry(Path.join(root, @registry))
         {rules, _} = read_rules(Path.join(root, @rules))
         value = {Enum.group_by(rows, & &1.file), rules}
         :persistent_term.put(key, value)
