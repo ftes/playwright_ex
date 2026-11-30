@@ -11,6 +11,7 @@ defmodule Playwright.Isomorphic.SelectorParser do
   detected here. `RegExp` values are `Playwright.RegExp`.
   """
 
+  alias Playwright.Client.ClientHelper
   alias Playwright.Isomorphic.CssParser.InvalidSelectorError
   alias Playwright.RegExp
 
@@ -627,7 +628,9 @@ defmodule Playwright.Isomorphic.SelectorParser do
 
   # `${value}`
   defp js_string(%RegExp{} = re), do: RegExp.to_string(re)
-  defp js_string(:infinity), do: "Infinity"
-  defp js_string(:neg_infinity), do: "-Infinity"
+
+  defp js_string(value) when is_number(value) or value in [:infinity, :neg_infinity],
+    do: ClientHelper.number_to_string(value)
+
   defp js_string(value), do: to_string(value)
 end
