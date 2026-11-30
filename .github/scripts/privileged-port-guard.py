@@ -8,6 +8,9 @@ import sys
 
 
 PINS = ("DRIVER_VERSION", "NODE_VERSION", "priv/driver_checksums.exs")
+GUARDED_BRANCHES = ("upstream-pilot/", "opencode/nightly-")
+NIGHTLY_COMMIT_BODY = "Nightly improvement verified with mix check."
+NIGHTLY_AUTHOR = "219766164+opencode-agent[bot]@users.noreply.github.com"
 SHA = r"[0-9a-f]{40}"
 
 
@@ -22,7 +25,7 @@ def git(*args):
 def current_head(pr, repo, branch, expected=None):
     head, base = pr["head"], pr["base"]
     sha = head["sha"]
-    if (pr["state"] == "open" and head["ref"] == branch and not branch.startswith("upstream-pilot/")
+    if (pr["state"] == "open" and head["ref"] == branch and not branch.startswith(GUARDED_BRANCHES)
             and (head["repo"] or {}).get("full_name") == repo and base["repo"]["full_name"] == repo
             and re.fullmatch(SHA, sha) and (expected is None or sha == expected)):
         return sha
@@ -38,6 +41,13 @@ def same_pins(trusted, head):
         if not original.startswith("100644 blob ") or original != git("ls-tree", head, "--", path):
             return False
     return True
+
+
+def unmerged_nightly(trusted, head):
+    commits = git("log", "-z", "--format=%ae%x00%b", "--fixed-strings", f"--grep={NIGHTLY_COMMIT_BODY}",
+                  f"{trusted}..{head}").rstrip("\0").split("\0")
+    return any(author == NIGHTLY_AUTHOR and body.strip() == NIGHTLY_COMMIT_BODY
+               for author, body in zip(commits[::2], commits[1::2]))
 
 
 def main(mode):
@@ -57,8 +67,8 @@ def main(mode):
         if head and subprocess.run(["git", "cat-file", "-e", f"{head}^{{commit}}"],
                                    stderr=subprocess.DEVNULL).returncode:
             git("fetch", "--quiet", "--no-tags", "origin", head)
-        if not head or not same_pins(trusted, head):
-            message = "PR moved or changes the upstream driver pins; privileged setup declined."
+        if not head or not same_pins(trusted, head) or unmerged_nightly(trusted, head):
+            message = "PR moved or contains an unmerged automation change; privileged setup declined."
             if mode == "require":
                 raise ValueError(message)
             print(message)
