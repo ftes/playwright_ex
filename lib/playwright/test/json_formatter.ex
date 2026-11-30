@@ -55,8 +55,12 @@ defmodule Playwright.Test.JSONFormatter do
 
   ExUnit has no retries in a run: `retry` is 1 under `mix test --failed`, as
   `Playwright.Test.info/0`'s, and a test passing there is `flaky`, as in
-  `Playwright.Test.GitHubFormatter`. Not ported: `stdout` and `stderr` are empty, `annotations`
-  and `tags` (ExUnit's tags aren't Playwright's) too; the results have no `workerIndex`,
+  `Playwright.Test.GitHubFormatter`. A test's and its result's `annotations` are those of
+  `Playwright.Test.annotate/1` and `Playwright.Test.fail/2` (without their `location`); a test of
+  `fail/2` has `expectedStatus` `failed`, and its result is its body's, as upstream's: `passed`
+  without errors when ExUnit failed it as an unexpected pass, `failed` with the body's errors when
+  ExUnit passed it. Not ported: `stdout` and `stderr` are empty, `tags` too (ExUnit's tags aren't
+  Playwright's); the results have no `workerIndex`,
   `parallelIndex` or `shardIndex` (ExUnit runs modules, not workers); the `config` has only
   `rootDir`, `version`, `workers`, `maxFailures`, `preserveOutput`, `reportSlowTests`,
   `metadata` and the projects the tests ran in (without `testIgnore` and `testMatch`).
@@ -85,11 +89,14 @@ defmodule Playwright.Test.JSONFormatter do
   @doc false
   # The end of the registered test `test` (`Playwright.Test.__finish__/2`): its `status`
   # (`Playwright.Test.info/1`'s), `attachments` (`Playwright.Test.TestInfo.attachments/1`) and
-  # `steps` (`TestInfo.take_steps/1`), for its `test_finished`.
-  def put_result(test, status, attachments, steps) do
+  # `steps` (`TestInfo.take_steps/1`), for its `test_finished`, and its `failures`
+  # (`Playwright.Test.Results.result/2`'s), the errors of a test of `Playwright.Test.fail/2` that
+  # ExUnit passed.
+  def put_result(test, status, attachments, steps, failures \\ []) do
     if listening?() do
       result = %{
         status: status,
+        failures: failures,
         retry: test.retry,
         start_time: test.start_time,
         timeout: test.test_timeout,
@@ -346,9 +353,9 @@ defmodule Playwright.Test.JSONFormatter do
   defp _serialize_test(this, test, result, end_time, project_name, outcome) do
     %{
       timeout: timeout(if(result, do: result.timeout, else: Options.ex_unit_timeout(test.tags))),
-      # test.annotations  -- not ported: annotations
-      annotations: [],
-      expectedStatus: if(match?({:skipped, _}, test.state), do: "skipped", else: "passed"),
+      # The last result's (`dispatcher.ts`): its tags'.
+      annotations: annotations(test),
+      expectedStatus: expected_status(test),
       projectId: project_name,
       projectName: project_name,
       # A test not run after a failed `setup_all` has no result, as upstream's did-not-run test.
@@ -360,6 +367,8 @@ defmodule Playwright.Test.JSONFormatter do
 
   defp _serialize_test_result(this, test, result, end_time) do
     duration = div(test.time, 1000)
+    # The body's result of a test of `Playwright.Test.fail/2`, whose result ExUnit inverted.
+    test = body_result(test, result)
     errors = if match?({:failed, _}, test.state), do: GitHubFormatter.format_result_failure(this, test), else: []
     error = first_error(test, errors)
 
@@ -376,8 +385,7 @@ defmodule Playwright.Test.JSONFormatter do
       steps: serialize_test_steps(result[:steps]),
       # Without `Playwright.Test`'s start, its end (after `on_exit`) less its duration.
       startTime: iso_string(result[:start_time] || end_time - duration),
-      # result.annotations  -- not ported: annotations
-      annotations: [],
+      annotations: annotations(test),
       attachments:
         for a <- result[:attachments] || [] do
           %{name: a.name, contentType: a.contentType, path: a[:path], body: a[:body] && Base.encode64(a.body)}
@@ -387,6 +395,42 @@ defmodule Playwright.Test.JSONFormatter do
     # deviation: `prepareErrorStack(stack).location` is the first formatted error's, in your code.
     if error[:stack], do: Map.put(json_result, :errorLocation, error.location), else: json_result
   end
+
+  # `test.annotations` of a test's tags (`Playwright.Test.annotate/1`, `fail/2`), without `location`.
+  defp annotations(test), do: Enum.map(Options.annotations(test.tags), &Map.take(&1, [:type, :description]))
+
+  # `test.expectedStatus`: `skipped` (ExUnit's skip), else `failed` with a `fail` annotation.
+  defp expected_status(test) do
+    if match?({:skipped, _}, test.state),
+      do: "skipped",
+      else: test.tags |> Options.annotations() |> Options.expected_status() |> Atom.to_string()
+  end
+
+  # Elixir only: ExUnit's state of the body's result, for a test of `Playwright.Test.fail/2`, whose
+  # ExUnit result is the inverse: passed (no errors, as upstream's) or failed with its failures,
+  # each with ExUnit's other failures (a later `on_exit` callback's), less the inversion's own
+  # "Expected to fail, but passed.". Past the timeout ExUnit's result isn't inverted.
+  defp body_result(test, %{status: status, failures: failures}) when status in [:passed, :failed] do
+    if expected_status(test) == "failed" do
+      others = for failure <- exunit_failures(test), !expected_to_fail?(failure), do: failure
+
+      case {status, others} do
+        {:passed, []} -> %{test | state: nil}
+        {:passed, others} -> %{test | state: {:failed, others}}
+        {:failed, others} -> %{test | state: {:failed, Enum.uniq(for({_, _, _} = f <- failures, do: f) ++ others)}}
+      end
+    else
+      test
+    end
+  end
+
+  defp body_result(test, _result), do: test
+
+  defp exunit_failures(%ExUnit.Test{state: {:failed, failures}}), do: failures
+  defp exunit_failures(_test), do: []
+
+  defp expected_to_fail?({:error, %ExUnit.AssertionError{message: "Expected to fail, but passed."}, _stack}), do: true
+  defp expected_to_fail?(_failure), do: false
 
   # `result.status`: ExUnit's, a failure past the test's timeout `timedOut` (`Playwright.Test`'s
   # `timed_out`, or ExUnit's timeout).

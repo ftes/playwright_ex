@@ -19,6 +19,10 @@ defmodule Playwright.Test.TimeoutsTest do
     %{browser: browser, playwright: BrowserPool.playwright(browser)}
   end
 
+  # The timer's message was sent by hand, the test didn't run past its timeout: else its end of
+  # the body (`Recorder.settle/1`) finds it timed out, and fails it, as upstream's `timedOut`.
+  defp undo_simulated_timeout(recorder), do: :sys.replace_state(recorder, &%{&1 | timed_out: false})
+
   defp defaults(owner) do
     settings = Heap.get(owner, :_timeoutSettings)
     {Heap.get(settings, :_defaultTimeout), Heap.get(settings, :_defaultNavigationTimeout)}
@@ -91,6 +95,7 @@ defmodule Playwright.Test.TimeoutsTest do
     # `Browser.new_page` creates its context the same way.
     message = "browser.newPage: Test timeout of #{Recorder.registration(self()).test_timeout}ms exceeded."
     assert {:error, %Playwright.TargetClosedError{message: ^message}} = Browser.new_page(ctx.browser)
+    undo_simulated_timeout(recorder)
   end
 
   test "the timer fails a hung call with the timeout's reason", ctx do
@@ -108,6 +113,7 @@ defmodule Playwright.Test.TimeoutsTest do
     # disposes the request context and takes the page snapshot, driver round trips.
     assert {:error, %Playwright.TargetClosedError{message: message}} = Task.await(hung, 30_000)
     assert message =~ "Test timeout of #{Recorder.registration(self()).test_timeout}ms exceeded."
+    undo_simulated_timeout(recorder)
   end
 
   test "the timer closes a context whose setup hasn't ended", ctx do
@@ -131,6 +137,7 @@ defmodule Playwright.Test.TimeoutsTest do
 
     send(recorder, :test_timeout)
     assert_receive :closed, 5000
+    undo_simulated_timeout(recorder)
   end
 
   @tag timeout: :infinity

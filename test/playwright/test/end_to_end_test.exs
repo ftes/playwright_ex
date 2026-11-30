@@ -218,6 +218,193 @@ defmodule Playwright.Test.EndToEndTest do
     assert %{"ok" => true, "tests" => [%{"status" => "skipped", "results" => []}]} = not_run
   end
 
+  test "annotations and Test.fail: an expected failure passes, an unexpected pass fails, artifacts by both",
+       %{tmp_dir: tmp_dir} do
+    child = start("annotations", tmp_dir)
+    assert ChildProcess.exit_code(child, 60_000) == 0
+    output = ChildProcess.output(child)
+    assert output =~ ~r"3 tests, 1 failure|Result: 2/3 passed"
+    assert failure(output, "test known bugs passes unexpectedly (AnnotationsTest)") =~ "Expected to fail, but passed."
+
+    infos =
+      for [_, name, info] <- Regex.scan(~r/\(info=>test (.*?)=>(%\{.*\})\)/, output), into: %{} do
+        {info, []} = Code.eval_string(info)
+        {name, info}
+      end
+
+    feature = %{type: "feature", description: "checkout"}
+    suite = %{type: "suite", description: nil}
+
+    # The body's result.
+    assert %{status: :failed, expected_status: :failed, annotations: annotations} =
+             infos["known bugs fails as expected"]
+
+    assert annotations == [
+             feature,
+             suite,
+             %{type: "fail", description: nil},
+             %{type: "issue", description: "https://example.com/1"}
+           ]
+
+    assert %{status: :passed, expected_status: :failed} = infos["known bugs passes unexpectedly"]
+
+    assert infos["known bugs passes unexpectedly"].annotations == [
+             feature,
+             suite,
+             %{type: "fail", description: "fixed meanwhile"}
+           ]
+
+    assert %{status: :passed, expected_status: :passed, annotations: [^feature]} =
+             infos["passes with a false condition"]
+
+    report = JSON.decode!(File.read!(Path.join(tmp_dir, "report.json")))
+    assert %{"expected" => 2, "unexpected" => 1} = report["stats"]
+    [%{"suites" => [%{"specs" => [expected, unexpected]}], "specs" => [plain]}] = report["suites"]
+
+    assert %{
+             "ok" => true,
+             "tests" => [%{"status" => "expected", "expectedStatus" => "failed", "results" => [result]} = test]
+           } =
+             expected
+
+    assert %{"status" => "failed", "errors" => [%{"message" => message}]} = result
+    assert message =~ "on purpose"
+    # Under `trace: :retain_on_failure`, an expected failure keeps no trace; its error-context.md is written.
+    assert Enum.map(result["attachments"], & &1["name"]) == ["error-context"]
+
+    assert test["annotations"] == [
+             %{"type" => "feature", "description" => "checkout"},
+             %{"type" => "suite"},
+             %{"type" => "fail"},
+             %{"type" => "issue", "description" => "https://example.com/1"}
+           ]
+
+    assert result["annotations"] == test["annotations"]
+
+    # Upstream's result of an unexpected pass: `passed`, no errors.
+    assert %{
+             "ok" => false,
+             "tests" => [%{"status" => "unexpected", "expectedStatus" => "failed", "results" => [result]}]
+           } =
+             unexpected
+
+    assert %{"status" => "passed", "errors" => [], "attachments" => [%{"name" => "trace", "path" => trace}]} = result
+    refute Map.has_key?(result, "error")
+
+    [context_options | _] = String.split(trace_text(trace), "\n")
+
+    assert JSON.decode!(context_options)["annotations"] == [
+             %{"type" => "feature", "description" => "checkout"},
+             %{"type" => "suite"},
+             %{"type" => "fail", "description" => "fixed meanwhile"}
+           ]
+
+    assert %{"tests" => [%{"status" => "expected", "expectedStatus" => "passed", "annotations" => [_feature]}]} = plain
+  end
+
+  # The truth table of `Test.fail/2` (and a plain test): body × timeout (none, in the body, in its
+  # end-of-body screenshots, or ExUnit's kill there) × `on_exit`, to ExUnit's verdict, `info/1`'s
+  # `status` and `expected_status`, the artifacts (`trace: :retain_on_failure` keeps the trace of
+  # a failure) and the JSON report's outcome. The timeouts and kills come at a known point
+  # (`FailTable.when_blocked/3`), no timer decides their order. The status is the first failure's, as upstream's
+  # `_failWithError`: a body that failed stays `:failed` when the timeout comes in its screenshots
+  # (and the test of `Test.fail/2` passes). A timeout after the screenshots can't come: the end
+  # of the body settles it (`Playwright.Test.Recorder.settle/1`). ExUnit fails a test iff its
+  # artifacts are kept and its outcome is `unexpected`.
+  @fail_table [
+    # {title, ExUnit, status, expected_status}
+    {"fail: body fails", :passed, :failed, :failed},
+    {"fail: body fails, on_exit fails", :failed, :failed, :failed},
+    {"fail: body passes", :failed, :passed, :failed},
+    {"fail: body passes, on_exit fails", :failed, :failed, :failed},
+    {"fail: body soft-fails", :passed, :failed, :failed},
+    {"fail: body soft-fails, on_exit fails", :failed, :failed, :failed},
+    {"fail: times out in the body", :failed, :timed_out, :failed},
+    {"fail: times out in the body, rescued, soft-fails", :failed, :timed_out, :failed},
+    {"fail: body fails, times out in its screenshots", :passed, :failed, :failed},
+    {"fail: body soft-fails, times out in its screenshots", :passed, :failed, :failed},
+    {"fail: body passes, times out in its screenshots", :failed, :timed_out, :failed},
+    {"plain: body passes", :passed, :passed, :passed},
+    {"plain: body fails", :failed, :failed, :passed},
+    {"plain: body passes, on_exit fails", :failed, :failed, :passed},
+    {"plain: body passes, times out in its screenshots", :failed, :timed_out, :passed},
+    {"plain: body fails, times out in its screenshots", :failed, :failed, :passed},
+    {"fail: body fails, killed in its screenshots", :failed, :timed_out, :failed},
+    {"fail: body soft-fails, times out, then killed in its screenshots", :failed, :timed_out, :failed}
+  ]
+
+  test "Test.fail's truth table: ExUnit's verdict, status, artifacts and outcome agree", %{tmp_dir: tmp_dir} do
+    child = start("fail_table", tmp_dir)
+    assert ChildProcess.exit_code(child, 60_000) == 0
+    output = ChildProcess.output(child)
+
+    infos =
+      for [_, name, info] <- Regex.scan(~r/\(row=>test (.*?)=>(%\{.*\})\)/, output), into: %{} do
+        {info, []} = Code.eval_string(info)
+        {name, info}
+      end
+
+    report = JSON.decode!(File.read!(Path.join(tmp_dir, "report.json")))
+    tests = for file <- report["suites"], spec <- file["specs"], into: %{}, do: {spec["title"], hd(spec["tests"])}
+
+    rows =
+      for {title, _exunit, _status, _expected_status} <- @fail_table do
+        failed? = output =~ ~r/\d+\) test #{Regex.escape(title)} \(/
+
+        # A row missing from the report or the output fails the comparison below, readably.
+        case {tests[title], infos[title]} do
+          {%{"status" => outcome, "results" => [result]}, %{status: status, expected_status: expected_status}} ->
+            trace? = "trace" in Enum.map(result["attachments"], & &1["name"])
+            {title, if(failed?, do: :failed, else: :passed), status, expected_status, trace?, outcome}
+
+          {test, info} ->
+            {title, :missing, json: test, info: info}
+        end
+      end
+
+    expected =
+      for {title, exunit, status, expected_status} <- @fail_table,
+          do:
+            {title, exunit, status, expected_status, exunit == :failed,
+             if(exunit == :failed, do: "unexpected", else: "expected")}
+
+    assert rows == expected
+
+    # The timeout in the screenshots: its error in the trace, and next to the body's error (in
+    # ExUnit's output and the result's errors).
+    %{"results" => [result]} = tests["plain: body passes, times out in its screenshots"]
+    [trace] = for %{"name" => "trace", "path" => path} <- result["attachments"], do: path
+
+    errors = for event <- trace_events(trace), event["type"] == "error", do: event
+    assert Enum.any?(errors, &(&1["message"] =~ "Test timeout of 60000ms exceeded."))
+
+    %{"results" => [result]} = tests["plain: body fails, times out in its screenshots"]
+    messages = Enum.map(result["errors"], & &1["message"])
+    assert Enum.any?(messages, &(&1 =~ "unexpected"))
+    assert Enum.any?(messages, &(&1 =~ "Test timeout of 60000ms exceeded."))
+  end
+
+  test "Test.fail: a timeout isn't inverted and keeps its artifacts, a later teardown failure is reported",
+       %{tmp_dir: tmp_dir} do
+    child = start("annotations_edges", tmp_dir)
+    assert ChildProcess.exit_code(child, 60_000) == 0
+    assert ChildProcess.output(child) =~ ~r"2 tests, 2 failures|Result: 0/2 passed"
+
+    report = JSON.decode!(File.read!(Path.join(tmp_dir, "report.json")))
+    specs = for file <- report["suites"], spec <- file["specs"], into: %{}, do: {spec["title"], hd(spec["tests"])}
+
+    # Past the timeout: `timedOut`, unexpected, and its trace kept under `:retain_on_failure`.
+    assert %{"status" => "unexpected", "expectedStatus" => "failed", "results" => [result]} = specs["times out"]
+    assert result["status"] == "timedOut"
+    assert "trace" in Enum.map(result["attachments"], & &1["name"])
+
+    # The body's expected failure and the later `on_exit` failure, which fails the test.
+    assert %{"status" => "unexpected", "results" => [result]} = specs["fails in teardown too"]
+    messages = Enum.map_join(result["errors"], "\n", & &1["message"])
+    assert messages =~ "expected"
+    assert messages =~ "teardown on purpose"
+  end
+
   test "retry modes: a test under --failed is a retry, its trace, video and screenshot by its mode",
        %{tmp_dir: tmp_dir} do
     output_dir = Path.join(tmp_dir, "test-results")
@@ -639,6 +826,16 @@ defmodule Playwright.Test.EndToEndTest do
       block =~ "** (ExUnit.TimeoutError) test timed out after 3000ms" -> :exunit
       true -> flunk("not failed at its timeout:\n" <> block)
     end
+  end
+
+  # The events of each `.trace` file of `zip`.
+  defp trace_events(zip) do
+    {:ok, files} = :zip.unzip(String.to_charlist(zip), [:memory])
+
+    for {name, data} <- files,
+        String.ends_with?(to_string(name), ".trace"),
+        line <- String.split(data, "\n", trim: true),
+        do: JSON.decode!(line)
   end
 
   defp trace_text(zip) do

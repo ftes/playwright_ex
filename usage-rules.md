@@ -91,6 +91,9 @@ guides are at hexdocs.pm/playwright_ex.
   `@tag trace: :on` sets nothing, silently. Worker options (`browser_name`, launch and connect
   options, a device) go in the module's `use`, a project or the config, not a `@describetag` or
   `@tag`: see `Playwright.Test`'s table of where each option can be set.
+- `@tag Test.fail()` is `test.fail()`, `@tag Test.annotate(type: "issue", description: url)` an
+  annotation (also as `@describetag` or `@moduletag`): tags known before the test runs, not calls
+  in its body.
 - Use `Playwright.device("iPhone 13")` (raises for an unknown name), not
   `Playwright.devices()["iPhone 13"]` (`nil` falls back silently).
 - Don't add a `timeout:` per call: in a test, only ExUnit's test timeout bounds actions and

@@ -112,7 +112,10 @@ defmodule Playwright.Test.TestTracing do
   def stop_if_needed(this, %{trace: [{:mode, mode} | options]} = test, chunks, failed?) do
     [context_created_event | events] = Enum.reverse(this.trace_events)
     timeout = if is_integer(test[:test_timeout]), do: test.test_timeout, else: 0
-    context_created_event = Map.merge(context_created_event, %{testTimeout: timeout, annotations: []})
+    # `annotations.map(({ type, description }) => ({ type, description }))`, an unset description
+    # left out, as `JSON.stringify` leaves out `undefined`.
+    annotations = for annotation <- test[:annotations] || [], do: Map.reject(annotation, &(elem(&1, 1) == nil))
+    context_created_event = Map.merge(context_created_event, %{testTimeout: timeout, annotations: annotations})
     trace_events = [context_created_event | events]
 
     cond do

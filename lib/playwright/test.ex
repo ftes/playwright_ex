@@ -330,6 +330,12 @@ defmodule Playwright.Test do
   `Playwright.BrowserType.launch_persistent_context/3` after that closes its context at the end
   of its creation and fails with that message
   (`connect_over_cdp`'s default context is left to the external browser).
+  The end-of-body screenshots (`screenshot: :on`, ...) count too: a test whose body passed but
+  whose screenshots run until the close fails with upstream's error, "Test timeout of 60000ms
+  exceeded." (also in its trace), its status `:timed_out`, as upstream's `timedOut`. A body that
+  failed keeps its status `:failed` and its errors, the timeout's next to them, as upstream's
+  first failure decides the status. Once the screenshots are taken, the timeout can no longer
+  come.
   A test stuck elsewhere (`Process.sleep/1`, a `receive`) still fails with ExUnit's
   `ExUnit.TimeoutError`. So can a hung call under heavy load, when the close doesn't finish
   before ExUnit's kill: the console then has no call log, but the trace keeps the hung call with
@@ -764,8 +770,11 @@ defmodule Playwright.Test do
     failed =
       quote do
         kind, reason ->
-          {kind, reason, stacktrace} = Playwright.Test.__failed__(kind, reason, __STACKTRACE__)
-          :erlang.raise(kind, reason, stacktrace)
+          case Playwright.Test.__failed__(kind, reason, __STACKTRACE__) do
+            {kind, reason, stacktrace} -> :erlang.raise(kind, reason, stacktrace)
+            # A test of `fail/2` whose body failed passes.
+            :expected_failure -> :ok
+          end
       end
 
     # ExUnit's breakpoints break the `catch` clauses (they are annotated as a block).
@@ -950,30 +959,60 @@ defmodule Playwright.Test do
   # The end of the body: the test fails with the errors its matchers recorded (upstream's
   # `testInfo.errors`), raised as ExUnit reports them. They are reported here, not by
   # `__failed__/3`, which `--breakpoints` leaves out.
+  # Elixir only: a test of `fail/2` (`expectedStatus` `failed`) inverts ExUnit's result, as
+  # ExUnit has no expected status: a failed body passes the test, a passed one fails it with
+  # upstream's "Expected to fail, but passed." (base.ts `formatResultFailure`). The result the
+  # runner keeps (`info/1`'s `status`, the reporters') is the body's.
   @doc false
   def __passed__ do
     case TestInfo.finish(self()) do
-      [] ->
-        Results.notify({:passed, self()})
-        finished_test_function(false)
+      [] -> passed_body(end_of_body(:passed))
+      errors -> soft_failed_body(errors)
+    end
 
-      errors ->
-        notify_failed(errors)
-        finished_test_function(true)
-        Process.put(@reraised, true)
+    :ok
+  end
 
-        case errors do
-          [{kind, reason, stacktrace}] -> :erlang.raise(kind, reason, stacktrace)
-          errors -> raise ExUnit.MultiError, errors: errors
-        end
+  defp passed_body(%{status: :passed} = decision) do
+    Results.notify({:passed, self()})
+    end_of_body_decided(decision)
+    if decision.expected_status == :failed, do: raise_expected_to_fail()
+  end
+
+  # Past the test's timeout: `timedOut`, as upstream's, its error the timeout's.
+  defp passed_body(%{status: :timed_out} = decision) do
+    errors = timeout_errors(decision)
+    notify_failed(errors)
+    end_of_body_decided(decision)
+    reraise_recorded(errors)
+  end
+
+  # The errors its matchers recorded (soft ones, written snapshots), and the timeout's if it came
+  # in the end-of-body screenshots.
+  defp soft_failed_body(errors) do
+    notify_failed(errors)
+    decision = end_of_body(:failed)
+    timeout = timeout_errors(decision)
+    notify_failed(timeout)
+    end_of_body_decided(decision)
+    if decision.exunit == :failed, do: reraise_recorded(errors ++ timeout)
+  end
+
+  defp reraise_recorded(errors) do
+    Process.put(@reraised, true)
+
+    case errors do
+      [{kind, reason, stacktrace}] -> :erlang.raise(kind, reason, stacktrace)
+      errors -> raise ExUnit.MultiError, errors: errors
     end
   end
 
   # Returns the error to raise: the test's recorded errors before this one, all reported, or
-  # this one as it is.
+  # this one as it is (with the timeout's if it came in the end-of-body screenshots);
+  # `:expected_failure` for a test of `fail/2`, which then passes.
   @doc false
   def __failed__(kind, reason, stacktrace) do
-    # `__passed__/0` raised the recorded errors and reported them already.
+    # `__passed__/0` raised the recorded errors (or that it passed) and reported them already.
     if Process.delete(@reraised) do
       {kind, reason, stacktrace}
     else
@@ -989,9 +1028,97 @@ defmodule Playwright.Test do
         end
 
       notify_failed(errors(error))
-      finished_test_function(true)
-      error
+      decision = end_of_body(:failed)
+      timeout = timeout_errors(decision)
+      notify_failed(timeout)
+      end_of_body_decided(decision)
+
+      case {decision.exunit, timeout} do
+        {:passed, _timeout} -> :expected_failure
+        {:failed, []} -> error
+        {:failed, timeout} -> {:error, %ExUnit.MultiError{errors: errors(error) ++ timeout}, stacktrace}
+      end
     end
+  end
+
+  # Elixir only: the end of the body. Takes the screenshots of its open pages
+  # (`didFinishTestFunction`), then settles the recorder's timeout (`Recorder.settle/1`: one during
+  # the screenshots counts, a later one can't come) and decides (`__end_of_body__/5`). The
+  # screenshots can't wait for the settling (the timeout is what ends a hung one): they go by the
+  # decision without a timeout in them, which is the final one unless the timeout comes during
+  # them (then the screenshots of a `:only_on_failure` test that passed so far are skipped).
+  defp end_of_body(body) do
+    expected_status = if expected_failure?(), do: :failed, else: :passed
+    breakpoints? = Application.get_env(:ex_unit, :breakpoints, false)
+    recorder = Recorder.lookup(self())
+    interrupted? = Recorder.timed_out?(recorder)
+    finished_test_function(__end_of_body__(body, interrupted?, false, expected_status, breakpoints?).exunit == :failed)
+    in_screenshots? = Recorder.settle(recorder) and not interrupted?
+    __end_of_body__(body, interrupted?, in_screenshots?, expected_status, breakpoints?)
+  end
+
+  @doc false
+  # Elixir only: the end of the body's decision, the one place for it: of `body` `:passed` or
+  # `:failed` (an error raised or recorded), whether the test timeout came before the end of the
+  # body (`interrupted?`, the recorder closed the contexts) or during its screenshots
+  # (`in_screenshots?`), the test's `expected_status` (`fail/2`'s `:failed`) and `breakpoints?`
+  # (`mix test --breakpoints`, which runs the body without the `catch`). Returns:
+  #
+  #   * `status` - `testInfo.status`: the first failure's, as upstream's `_failWithError`: a body
+  #     that failed stays `:failed` when the timeout comes in its screenshots (upstream's
+  #     after-hooks slot), `:timed_out` when it came before (or after a passed body).
+  #   * `exunit` - ExUnit's verdict: `:passed` for a passed test that expects to, or a test of
+  #     `fail/2` whose status is `:failed` (not under `--breakpoints`): inverted.
+  #   * `timeout_error` - whether the timeout's error is added: it came in the screenshots, or
+  #     the body passed (else the body's error, a call's with its log, stands for it).
+  def __end_of_body__(body, interrupted?, in_screenshots?, expected_status, breakpoints?) do
+    status = end_of_body_status(body, interrupted?, in_screenshots?)
+    inverted? = expected_status == :failed and status == :failed and not breakpoints?
+    exunit = if inverted? or (status == :passed and expected_status == :passed), do: :passed, else: :failed
+    timeout_error = in_screenshots? or (status == :timed_out and body == :passed)
+    %{status: status, exunit: exunit, timeout_error: timeout_error, expected_status: expected_status}
+  end
+
+  defp end_of_body_status(_body, true = _interrupted?, _in_screenshots?), do: :timed_out
+  defp end_of_body_status(:failed, _interrupted?, _in_screenshots?), do: :failed
+  defp end_of_body_status(:passed, _interrupted?, true = _in_screenshots?), do: :timed_out
+  defp end_of_body_status(:passed, _interrupted?, _in_screenshots?), do: :passed
+
+  # The decision, for the artifacts (`Results.reported/1`) and `info/1` (`Results.end_of_body_status/1`).
+  defp end_of_body_decided(decision), do: Results.notify({:end_of_body, self(), decision.exunit, decision.status})
+
+  defp expected_failure? do
+    match?(%{expected_status: :failed}, Recorder.registration(self()))
+  end
+
+  # Upstream's test timeout error ("Test timeout of 30000ms exceeded."), if the decision adds it,
+  # in the trace as the worker's `_failWithError` puts it there (`appendForError`).
+  defp timeout_errors(%{timeout_error: false}), do: []
+
+  defp timeout_errors(%{timeout_error: true}) do
+    timeout = Recorder.registration(self()).test_timeout
+    errors = [{:error, %RuntimeError{message: "Test timeout of #{timeout}ms exceeded."}, []}]
+    TestInfo.trace_errors(self(), errors)
+    errors
+  end
+
+  @doc false
+  # Elixir only: `testInfo._isFailure()` (`status !== expectedStatus`), which the test's artifacts
+  # go by, as ExUnit's verdict (`Results.reported/1`): a test whose result ExUnit failed, so also
+  # a test of `fail/2` whose body failed as expected but whose `on_exit/1,2` callback failed
+  # (upstream's `test.fail()` counts an `afterEach` hook's error as the expected failure; ExUnit
+  # fails the test). Not a test whose result is unknown (another macro's: `reported` `nil`): kept
+  # as a failure's.
+  def failure?(reported), do: reported != :passed
+
+  # Upstream's "Expected to fail, but passed.", located at the test.
+  defp raise_expected_to_fail do
+    %{report_key: {module, name, _parameters}, location: {file, line}} = Recorder.registration(self())
+    Process.put(@reraised, true)
+
+    reraise ExUnit.AssertionError,
+            [message: "Expected to fail, but passed."],
+            [{module, name, 1, [file: String.to_charlist(Path.relative_to_cwd(file)), line: line]}]
   end
 
   defp notify_failed(errors) do
@@ -1133,6 +1260,7 @@ defmodule Playwright.Test do
     }
 
     file = context.file
+    annotations = Options.annotations(tags)
     # The `test` macro's tag, in the namespace of `use/1`'s keys: not a tag of the user's.
     marked? = context[:"playwright.test"] == :marked
     timeout = Options.ex_unit_timeout(context)
@@ -1158,6 +1286,9 @@ defmodule Playwright.Test do
       |> Map.put(:project, Options.project(parameters))
       # Elixir only: the module's `assert_steps` (`__assertion_error__/2`).
       |> Map.put(:assert_steps, compiled(context[:module], :assert_steps, config.assert_steps))
+      # `test.annotations` and `expectedStatus` (`annotate/1`, `fail/2`).
+      |> Map.put(:annotations, annotations)
+      |> Map.put(:expected_status, Options.expected_status(annotations))
 
     TestInfo.remove_output_dirs(test)
     # The failure of a marked test that raised nothing in its body.
@@ -1214,15 +1345,17 @@ defmodule Playwright.Test do
   def __finish__(test_pid, budget) do
     deadline = if is_integer(budget), do: System.monotonic_time(:millisecond) + budget, else: :infinity
     Results.finishing(test_pid)
-    {verdict, _failures} = result = Results.result(test_pid, budget)
+    result = Results.result(test_pid, budget)
     {test, recorder} = Results.take(test_pid)
     if !test, do: raise("Playwright.Test: the test's registration is gone (the pool restarted since)")
     # For `info/1` in the `on_exit` callbacks that run after this one.
-    info = Map.merge(info_of(test), result_info(test_pid, result, recorder))
+    info = Map.merge(info_of(test), result_info(test, result, recorder))
     Results.keep_info(test_pid, info)
+    # The artifacts' one decision (`testInfo._isFailure()`).
+    failed? = failure?(Results.reported(test_pid))
 
     trace =
-      case finish_artifacts(test, recorder, result, deadline) do
+      case finish_artifacts(test, recorder, result, failed?, deadline) do
         # Past the budget its contexts may be left open in a pooled browser: its workers reset, as a
         # failed test's.
         :abandoned ->
@@ -1238,17 +1371,18 @@ defmodule Playwright.Test do
     info = %{info | attachments: info_attachments(attachments)}
     Results.keep_info(test_pid, info)
     # For the JSON formatter's `test_finished`, which ExUnit sends after the `on_exit` callbacks.
-    JSONFormatter.put_result(test, info.status, attachments, TestInfo.take_steps(test_pid))
+    JSONFormatter.put_result(test, info.status, attachments, TestInfo.take_steps(test_pid), elem(result, 1))
 
     # The list reporter's `npx playwright show-trace <path>`, after the failures as its summary
     # has it: ExUnit prints this test's failure only after its `on_exit` callbacks.
-    if verdict == :failed and trace,
+    if failed? and trace,
       do:
         Pool.print_after_suite(
           "Trace of #{inspect(test.test_name)}: mix playwright.cli show-trace #{Path.relative_to_cwd(trace)}"
         )
 
-    if !preserve_output?(test.preserve_output, verdict), do: File.rm_rf(test.output_dir)
+    if !preserve_output?(test.preserve_output, failed?),
+      do: File.rm_rf(test.output_dir)
   rescue
     exception -> Logger.warning("Playwright.Test could not finish the test: " <> Exception.message(exception))
   after
@@ -1257,20 +1391,20 @@ defmodule Playwright.Test do
   end
 
   # The trace, if the test recorded one.
-  defp finish_artifacts(_test, recorder, result, deadline) when recorder != nil,
-    do: Recorder.finish(recorder, result, remaining(deadline))
+  defp finish_artifacts(_test, recorder, result, failed?, deadline) when recorder != nil,
+    do: Recorder.finish(recorder, result, failed?, remaining(deadline))
 
-  defp finish_artifacts(test, nil, {:failed, failures}, _deadline) do
+  defp finish_artifacts(test, nil, {:failed, failures}, _failed?, _deadline) do
     ErrorContext.write(test, failures)
     nil
   end
 
-  defp finish_artifacts(_test, nil, _result, _deadline), do: nil
+  defp finish_artifacts(_test, nil, _result, _failed?, _deadline), do: nil
 
-  # workerMain.ts's `preserveOutput`, by the result the artifacts went by (a doctest's is a failure).
-  defp preserve_output?(:always, _verdict), do: true
-  defp preserve_output?(:failures_only, verdict), do: verdict != :passed
-  defp preserve_output?(:never, _verdict), do: false
+  # workerMain.ts's `preserveOutput`, by `testInfo._isFailure()` (a doctest's is a failure).
+  defp preserve_output?(:always, _failure?), do: true
+  defp preserve_output?(:failures_only, failure?), do: failure?
+  defp preserve_output?(:never, _failure?), do: false
 
   defp remaining(:infinity), do: :infinity
   defp remaining(deadline), do: max(deadline - System.monotonic_time(:millisecond), 0)
@@ -1281,7 +1415,8 @@ defmodule Playwright.Test do
   `test ` prefix), `output_dir` (absolute, with its `-retry1` suffix under `mix test --failed`,
   see "Artifacts" in the moduledoc), `attachments` (upstream's `testInfo.attachments`: those of
   `attach/2` so far, in order, each a map of `name`, `content_type` and `path` or `body`, the
-  other `nil`; `info/1` adds the artifacts'), `retry` (upstream's `testInfo.retry`: 0, or 1
+  other `nil`; `info/1` adds the artifacts'), `annotations` (upstream's `testInfo.annotations`,
+  of `annotate/1` and `fail/2`: maps of `type` and `description`, `nil` when unset), `retry` (upstream's `testInfo.retry`: 0, or 1
   under `mix test --failed`) and `timeout` (upstream's `testInfo.timeout`: ExUnit's timeout of the test in
   ms, the `@tag timeout:` or `mix test --timeout`, `:infinity` for none, as under `mix test
   --trace`) and `deadline` (upstream's internal `testInfo._deadline()`: monotonic milliseconds
@@ -1352,6 +1487,7 @@ defmodule Playwright.Test do
             test_name: String.t(),
             output_dir: Path.t(),
             attachments: [attachment()],
+            annotations: [%{type: String.t(), description: String.t() | nil}],
             retry: non_neg_integer(),
             timeout: timeout(),
             deadline: integer() | :infinity,
@@ -1388,6 +1524,7 @@ defmodule Playwright.Test do
     |> Map.take(@info_keys)
     |> Map.merge(%{
       attachments: info_attachments(TestInfo.attachments(test.test_pid)),
+      annotations: Map.get(test, :annotations, []),
       timeout: test.test_timeout,
       deadline: TestInfo._deadline(test).deadline,
       project: Options.info_project(test.project),
@@ -1413,7 +1550,7 @@ defmodule Playwright.Test do
       for a test of another macro (a doctest).
     * `errors` - upstream's `TestInfoError`s: `%{message: _, stack: _}` of an exception,
       `%{value: _}` of an exit or throw.
-    * `expected_status` - `:passed` (there is no `test.fail()`).
+    * `expected_status` - `:failed` for a test of `fail/2`, else `:passed`.
     * `duration` - ms from the test's setup to its process's exit.
 
   An error of an earlier `on_exit/1,2` callback is among them (`status` `:failed`), as
@@ -1442,7 +1579,7 @@ defmodule Playwright.Test do
 
         if Process.alive?(test_pid),
           do: info,
-          else: Map.merge(info, result_info(test_pid, Results.result(test_pid, 5000), Recorder.lookup(test_pid)))
+          else: Map.merge(info, result_info(test, Results.result(test_pid, 5000), Recorder.lookup(test_pid)))
     end
   end
 
@@ -1459,11 +1596,19 @@ defmodule Playwright.Test do
 
   # `testInfo.status`, `errors`, `expectedStatus`, `duration` of a result (`Results.result/2`).
   # Past the timeout: killed, or failed after the recorder closed its contexts.
-  defp result_info(test_pid, {verdict, failures}, recorder) do
+  defp result_info(test, {verdict, failures}, recorder) do
+    # The end of the body's (`__end_of_body__/5`), unless killed after it, or a later failure (an
+    # `on_exit/1,2` callback's) of a body that passed. Without one (a failed `setup`, a raise under
+    # `--breakpoints`), the verdict, `:timed_out` after the recorder's timeout.
+    end_of_body = Results.end_of_body_status(test.test_pid)
+
     status =
-      if verdict == :failed and (Results.killed() in failures or Recorder.timed_out?(recorder)),
-        do: :timed_out,
-        else: verdict
+      cond do
+        Results.killed() in failures -> :timed_out
+        end_of_body in [:failed, :timed_out] -> end_of_body
+        end_of_body == nil and verdict == :failed and Recorder.timed_out?(recorder) -> :timed_out
+        true -> verdict
+      end
 
     errors =
       Enum.map(failures, fn
@@ -1471,7 +1616,12 @@ defmodule Playwright.Test do
         error -> TestInfo.test_info_error(error)
       end)
 
-    %{status: status, errors: errors, expected_status: :passed, duration: Results.duration(test_pid)}
+    %{
+      status: status,
+      errors: errors,
+      expected_status: Map.get(test, :expected_status, :passed),
+      duration: Results.duration(test.test_pid)
+    }
   end
 
   @doc """
@@ -1518,6 +1668,60 @@ defmodule Playwright.Test do
   """
   @spec use(keyword() | map()) :: keyword()
   def use(opts), do: Options.use(opts)
+
+  @doc """
+  Annotations for a module's `@moduletag`, a `describe` block or a test: upstream's `annotation`
+  detail (`test('title', { annotation: { type, description } }, ...)`). Takes one annotation, a
+  keyword list or a map of `type` (a string) and an optional `description` (a string), or a list
+  of them, and returns a keyword list for an ExUnit tag.
+
+      @moduletag Test.annotate(type: "feature", description: "checkout")
+
+      @tag Test.annotate(type: "issue", description: "https://github.com/org/repo/issues/1")
+      test "pays", %{page: page} do
+        ...
+      end
+
+  Each annotation gets a private key of its own (`:"playwright.annotation.<n>"`), so the
+  module's, the describe's and the test's all apply, in the order they are written, as
+  upstream's suites' annotations come before the test's. They are `info/0`'s `annotations`, the
+  trace's (the trace viewer shows them) and the reporters' (`Playwright.Test.JSONFormatter`).
+  Raises `ArgumentError` for an unknown key or a value that isn't a string.
+  """
+  @spec annotate(keyword() | map() | [keyword() | map()]) :: keyword()
+  def annotate(annotations), do: Options.annotate(annotations)
+
+  @doc """
+  An expected failure for a module's `@moduletag`, a `describe` block or a test: upstream's
+  `test.fail()` (`test.fail(condition, description)`), a `fail` annotation (see `annotate/1`).
+  `condition` `false` or `nil` returns `[]`, no tag; `fail(description)` with a string is
+  `fail(true, description)`.
+
+      @tag Test.fail()
+      test "the known bug" do
+        ...
+      end
+
+      @tag Test.fail(@browser_name == "webkit", "https://github.com/org/repo/issues/2")
+
+  As upstream's, the test passes when its body fails, and fails when its body passes, with
+  upstream's "Expected to fail, but passed.". `info/1`'s `status` stays the body's result and its
+  `expected_status` is `:failed`; the artifacts go by both, as upstream's `status !==
+  expectedStatus`: under `:retain_on_failure`, an expected failure keeps no trace, and a test that
+  passed unexpectedly keeps it. Only the body's failure is inverted: a failure in a `setup`
+  callback, an `on_exit/1,2` callback, past the timeout or of a linked process fails the test as
+  without the tag. A timeout in the end-of-body screenshots after the body failed leaves the
+  status `:failed`, as upstream's: the test passes, the timeout's error among its errors. Any
+  failure under `mix test --breakpoints` fails the test as without the tag: it runs the body
+  without the `test` macro's `catch`. The artifacts follow
+  ExUnit's verdict there: a test whose body failed as expected and whose `on_exit/1,2` callback
+  then failed keeps them (a deviation: upstream counts an `afterEach` hook's error as the expected
+  failure, `status` `failed`, and drops them).
+  """
+  @spec fail(term(), String.t() | nil) :: keyword()
+  def fail(condition \\ true, description \\ nil)
+  def fail(description, nil) when is_binary(description), do: Options.fail(true, description)
+  def fail(condition, description), do: Options.fail(condition, description)
 
   @doc """
   A project for `parameterize:`, upstream's `projects: [{ name, use: { ... } }]`: `name:` (a

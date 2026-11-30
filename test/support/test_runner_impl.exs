@@ -48,6 +48,20 @@
 #     a test whose page error fails it there, and one whose check ignores it; each prints its
 #     status from an `on_exit` callback that runs after the check: `(status=>name=>status)`. With
 #     the JSON formatter, as `json`.
+#   * `annotations` - annotations of a module, a describe and tests, and `Playwright.Test.fail/2`:
+#     a test failing as expected, one passing unexpectedly and one whose condition is false, each
+#     printing `info/1`'s `(info=>name=>%{...})` from an `on_exit` callback. With the JSON
+#     formatter, as `json`.
+#   * `fail_table` - the truth table of `Playwright.Test.fail/2` and a plain test: a body that
+#     passes, fails or soft-fails; a timeout in the body, in its end-of-body screenshots (their
+#     fonts never load) or none, fired by hand once the test is blocked there; ExUnit's kill in
+#     the screenshots (alone, or after the timeout); an `on_exit/1,2` callback that fails or not.
+#     Each test prints
+#     `info/1`'s `(row=>name=>%{status: _, expected_status: _})` from an `on_exit` callback.
+#     With the JSON formatter, as `json`.
+#   * `annotations_edges` - `Playwright.Test.fail/2` tests that fail anyway: one past its timeout
+#     in a Playwright call, one whose `on_exit` callback (registered before `use
+#     Playwright.Test`) fails after its body failed as expected. With the JSON formatter.
 
 # credo:disable-for-this-file Credo.Check.Warning.WrongTestFilename
 
@@ -67,7 +81,10 @@ Application.put_env(:playwright, :test,
   # trims a warm worker when it comes before the failed ones'.
   workers: if(mode == "modules", do: 10, else: 8),
   assert_steps: mode != "assert_steps",
-  json_output_file: if(mode in ["json", "on_exit"], do: Path.join(Path.dirname(output_dir), "report.json"))
+  json_output_file:
+    if(mode in ["json", "on_exit", "annotations", "annotations_edges", "fail_table"],
+      do: Path.join(Path.dirname(output_dir), "report.json")
+    )
 )
 
 # The test build's .app lists the test-only deps: start the library's own tree.
@@ -97,7 +114,12 @@ ExUnit.start(
   max_failures: max_failures,
   trace: mode == "trace",
   only_test_ids: only_test_ids,
-  formatters: [ExUnit.CLIFormatter] ++ if(mode in ["json", "on_exit"], do: [Playwright.Test.JSONFormatter], else: [])
+  formatters:
+    [ExUnit.CLIFormatter] ++
+      if(mode in ["json", "on_exit", "annotations", "annotations_edges", "fail_table"],
+        do: [Playwright.Test.JSONFormatter],
+        else: []
+      )
 )
 
 # What the modules saw: `{label, scope, playwright}` (the scope: the pid that holds the workers).
@@ -145,6 +167,123 @@ defmodule Report do
     }
 
     IO.puts("(report=>#{inspect(report)})")
+  end
+end
+
+# The `fail_table` and `annotations_edges` modes' helpers.
+defmodule FailTable do
+  # A server that accepts and never answers: a font of it never loads, so a screenshot,
+  # which waits for the fonts, hangs.
+  def hung_font_url do
+    case :persistent_term.get({__MODULE__, :url}, nil) do
+      nil ->
+        url = "http://127.0.0.1:#{start_hung_server()}/font.woff2"
+        :persistent_term.put({__MODULE__, :url}, url)
+        url
+
+      url ->
+        url
+    end
+  end
+
+  # The listener and its connections stay with a process of their own, which outlives the test.
+  defp start_hung_server do
+    parent = self()
+    spawn(fn -> hung_server(parent) end)
+    receive(do: ({:port, port} -> port))
+  end
+
+  defp hung_server(parent) do
+    {:ok, listen} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
+    {:ok, port} = :inet.port(listen)
+    send(parent, {:port, port})
+    Stream.repeatedly(fn -> :gen_tcp.accept(listen) end) |> Stream.run()
+  end
+
+  def hung_font_page(page) do
+    Playwright.Page.set_content!(
+      page,
+      """
+      <style>@font-face { font-family: hung; src: url(#{hung_font_url()}); } p { font-family: hung; }</style>
+      <p>Hung</p>
+      """,
+      wait_until: :domcontentloaded
+    )
+
+    # Its font loads (never ends): a screenshot waits for it.
+    Playwright.Page.wait_for_function!(page, "document.fonts.status === 'loading'")
+  end
+
+  # Runs `action` (`:time_out`: the recorder's timeout, fired by hand; `:kill`: ExUnit's kill)
+  # once the test `test_pid` is blocked at a known point, from a process of its own: in its
+  # end-of-body screenshot (`:screenshot`, a task of `Playwright.Test.Recorder.capture/2`, which
+  # waits for a font that never loads) or in a Playwright call of its body (`:body`). No timer
+  # decides the order.
+  def when_blocked(test_pid, point, action) do
+    spawn(fn ->
+      await_blocked(test_pid, point)
+
+      case action do
+        :time_out -> send(Playwright.Test.Recorder.lookup(test_pid), :test_timeout)
+        :kill -> Process.exit(test_pid, :kill)
+        :time_out_then_kill -> time_out_then_kill(test_pid)
+      end
+    end)
+  end
+
+  # The order of a timeout whose close is slow (Firefox on CI): the recorder's timeout fires, then
+  # ExUnit's kill comes before the close lets the test go on. The test is suspended meanwhile.
+  defp time_out_then_kill(test_pid) do
+    recorder = Playwright.Test.Recorder.lookup(test_pid)
+    :erlang.suspend_process(test_pid)
+    send(recorder, :test_timeout)
+    await_timed_out(recorder)
+    Process.exit(test_pid, :kill)
+  end
+
+  defp await_timed_out(recorder) do
+    if !Playwright.Test.Recorder.timed_out?(recorder) do
+      Process.sleep(10)
+      await_timed_out(recorder)
+    end
+  end
+
+  defp await_blocked(test_pid, point) do
+    if !Enum.any?(blocked_processes(test_pid, point)) do
+      Process.sleep(10)
+      await_blocked(test_pid, point)
+    end
+  end
+
+  # The processes blocked (`:waiting`) at `point` with a frame of `module` on their stack.
+  defp blocked_processes(test_pid, :screenshot) do
+    for pid <- Process.list(),
+        {:dictionary, dictionary} <- [Process.info(pid, :dictionary)],
+        test_pid in (dictionary[:"$callers"] || []),
+        blocked_in?(pid, Playwright.Test.Recorder),
+        do: pid
+  end
+
+  # The client's frame stays while the call waits (the facade's may be a tail call).
+  defp blocked_processes(test_pid, :body),
+    do: for(pid <- [test_pid], blocked_in?(pid, Playwright.Client.Locator), do: pid)
+
+  defp blocked_in?(pid, module) do
+    with {:status, :waiting} <- Process.info(pid, :status),
+         {:current_stacktrace, stack} <- Process.info(pid, :current_stacktrace),
+         do: Enum.any?(stack, &(elem(&1, 0) == module)),
+         else: (_ -> false)
+  end
+
+  defmacro __using__(_opts) do
+    quote do
+      setup %{test: name, test_pid: test_pid} do
+        on_exit(fn ->
+          info = Map.take(Playwright.Test.info(test_pid), [:status, :expected_status])
+          IO.puts("(row=>#{name}=>#{inspect(info)})")
+        end)
+      end
+    end
   end
 end
 
@@ -713,6 +852,214 @@ case mode do
 
       @tag :ignore_js_errors
       test("passes in on_exit", %{page: page, errors: errors}, do: page_error(page, errors))
+    end
+
+  "annotations" ->
+    defmodule AnnotationsTest do
+      use ExUnit.Case, async: true
+      use Playwright.Test
+
+      alias Playwright.Test
+
+      @moduletag Test.annotate(type: "feature", description: "checkout")
+
+      setup %{test: name, test_pid: test_pid} do
+        on_exit(fn ->
+          info = Map.take(Test.info(test_pid), [:status, :expected_status, :annotations, :attachments])
+          IO.puts("(info=>#{name}=>#{inspect(info)})")
+        end)
+      end
+
+      describe "known bugs" do
+        @describetag Test.annotate(%{type: "suite"})
+
+        @tag Test.fail()
+        @tag Test.annotate([[type: "issue", description: "https://example.com/1"]])
+        test "fails as expected" do
+          Test.step("pay", fn -> :ok end)
+          flunk("on purpose")
+        end
+
+        @tag Test.fail("fixed meanwhile")
+        test "passes unexpectedly" do
+          Test.step("pay", fn -> :ok end)
+        end
+      end
+
+      @tag Test.fail(false, "not on this browser")
+      test "passes with a false condition", do: :ok
+    end
+
+  "fail_table" ->
+    defmodule FailTableTest do
+      use Playwright.Case, async: true
+      use FailTable
+
+      defp soft_fail(page) do
+        Page.set_content!(page, "<h1>One</h1>")
+        page |> Page.locator("h1") |> Expect.soft() |> Expect.to_have_text!("Uno", timeout: 100)
+      end
+
+      @tag Test.fail()
+      test "fail: body fails", %{page: page} do
+        Page.set_content!(page, "<h1>One</h1>")
+        flunk("expected")
+      end
+
+      @tag Test.fail()
+      test "fail: body fails, on_exit fails", %{page: page} do
+        on_exit(fn -> raise "teardown" end)
+        Page.set_content!(page, "<h1>One</h1>")
+        flunk("expected")
+      end
+
+      @tag Test.fail()
+      test("fail: body passes", %{page: page}, do: Page.set_content!(page, "<h1>One</h1>"))
+
+      @tag Test.fail()
+      test "fail: body passes, on_exit fails", %{page: page} do
+        on_exit(fn -> raise "teardown" end)
+        Page.set_content!(page, "<h1>One</h1>")
+      end
+
+      @tag Test.fail()
+      test("fail: body soft-fails", %{page: page}, do: soft_fail(page))
+
+      @tag Test.fail()
+      test "fail: body soft-fails, on_exit fails", %{page: page} do
+        on_exit(fn -> raise "teardown" end)
+        soft_fail(page)
+      end
+
+      test("plain: body passes", %{page: page}, do: Page.set_content!(page, "<h1>One</h1>"))
+
+      test "plain: body fails", %{page: page} do
+        Page.set_content!(page, "<h1>One</h1>")
+        flunk("unexpected")
+      end
+
+      test "plain: body passes, on_exit fails", %{page: page} do
+        on_exit(fn -> raise "teardown" end)
+        Page.set_content!(page, "<h1>One</h1>")
+      end
+    end
+
+    # The timeouts: fired by hand at a known point (`FailTable.when_blocked/3`), ExUnit's own
+    # timeout far off.
+    defmodule FailTableBodyTimeoutTest do
+      use Playwright.Case, async: true
+      use FailTable
+
+      @tag Test.fail()
+      test "fail: times out in the body", %{page: page} do
+        Page.set_content!(page, "<h1>Hangs</h1>")
+        FailTable.when_blocked(self(), :body, :time_out)
+        Locator.wait_for!(Page.locator(page, "#never"))
+      end
+    end
+
+    defmodule FailTableRescuedTimeoutTest do
+      use Playwright.Case, async: true
+      use FailTable
+
+      @tag Test.fail()
+      test "fail: times out in the body, rescued, soft-fails", %{page: page} do
+        Page.set_content!(page, "<h1>Hangs</h1>")
+        FailTable.when_blocked(self(), :body, :time_out)
+
+        try do
+          Locator.wait_for!(Page.locator(page, "#never"))
+        rescue
+          _ -> :ok
+        end
+
+        Playwright.Test.TestInfo._fail_with_error(
+          Playwright.Test.TestInfo.current(),
+          {:error, %RuntimeError{message: "soft"}, []}
+        )
+      end
+    end
+
+    defmodule FailTableScreenshotTest do
+      use Playwright.Case, async: true, screenshot: :on
+      use FailTable
+
+      defp soft_fail(page),
+        do: page |> Page.locator("p") |> Expect.soft() |> Expect.to_have_text!("Uno", timeout: 100)
+
+      @tag Test.fail()
+      test "fail: body fails, times out in its screenshots", %{page: page} do
+        FailTable.hung_font_page(page)
+        FailTable.when_blocked(self(), :screenshot, :time_out)
+        flunk("expected")
+      end
+
+      @tag Test.fail()
+      test "fail: body soft-fails, times out in its screenshots", %{page: page} do
+        FailTable.hung_font_page(page)
+        FailTable.when_blocked(self(), :screenshot, :time_out)
+        soft_fail(page)
+      end
+
+      @tag Test.fail()
+      test "fail: body passes, times out in its screenshots", %{page: page} do
+        FailTable.hung_font_page(page)
+        FailTable.when_blocked(self(), :screenshot, :time_out)
+      end
+
+      test "plain: body passes, times out in its screenshots", %{page: page} do
+        FailTable.hung_font_page(page)
+        FailTable.when_blocked(self(), :screenshot, :time_out)
+      end
+
+      test "plain: body fails, times out in its screenshots", %{page: page} do
+        FailTable.hung_font_page(page)
+        FailTable.when_blocked(self(), :screenshot, :time_out)
+        flunk("unexpected")
+      end
+
+      # ExUnit's kill in the screenshots (past its timeout, before the recorder's close).
+      @tag Test.fail()
+      test "fail: body fails, killed in its screenshots", %{page: page} do
+        FailTable.hung_font_page(page)
+        FailTable.when_blocked(self(), :screenshot, :kill)
+        flunk("expected")
+      end
+
+      # Its timeout fires, then ExUnit's kill.
+      @tag Test.fail()
+      test "fail: body soft-fails, times out, then killed in its screenshots", %{page: page} do
+        FailTable.hung_font_page(page)
+        FailTable.when_blocked(self(), :screenshot, :time_out_then_kill)
+        soft_fail(page)
+      end
+    end
+
+  "annotations_edges" ->
+    defmodule FailTimeoutTest do
+      use Playwright.Case, async: true
+
+      # The timeout fired by hand once the call hangs (`FailTable.when_blocked/3`).
+      @tag Test.fail()
+      test "times out", %{page: page} do
+        Page.set_content!(page, "<h1>Hangs</h1>")
+        FailTable.when_blocked(self(), :body, :time_out)
+        Locator.wait_for!(Page.locator(page, "#never"))
+      end
+    end
+
+    defmodule FailTeardownTest do
+      use ExUnit.Case, async: true
+
+      # Before `use Playwright.Test`: runs after the test's end.
+      setup do
+        on_exit(fn -> raise "teardown on purpose" end)
+      end
+
+      use Playwright.Test
+
+      @tag Playwright.Test.fail()
+      test "fails in teardown too", do: flunk("expected")
     end
 
   "late_reads" ->

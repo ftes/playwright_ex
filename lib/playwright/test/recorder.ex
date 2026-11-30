@@ -67,6 +67,16 @@ defmodule Playwright.Test.Recorder do
   def timed_out?(nil), do: false
   def timed_out?(recorder), do: match?(%{timed_out: true}, call(recorder, {:fields, [:timed_out]}, @answer_timeout))
 
+  @doc """
+  The end of the test's body: whether the recorder `recorder` (or `nil`) closed the test's
+  contexts at its timeout, made final: a timeout not yet fired won't (the timer is cancelled), as
+  the body ended in time. So the end of the body (`Playwright.Test.__passed__/0`,
+  `__failed__/3`) decides the test's status once, after its screenshots, which the timeout may
+  interrupt.
+  """
+  def settle(nil), do: false
+  def settle(recorder), do: match?(true, call(recorder, :settle, @answer_timeout))
+
   @doc "The test of `scope/0`, or `nil` (also when a module's `setup_all` is the nearer scope)."
   def registration do
     case scope() do
@@ -265,11 +275,16 @@ defmodule Playwright.Test.Recorder do
     # `contexts` in creation order, `closed` (guids) in close order, `requests` the open request
     # contexts of `APIRequest.new_context/2`, `screenshots` (temporary files) in capture order;
     # `snapshotted` the guids of the pages with a screenshot, `ordinal` the screenshots named so
-    # far (upstream's `SnapshotRecorder`). `timer` the test timeout's, `timed_out` once it fired,
-    # `closing` the process that closes the contexts then; `finisher` the caller of `finish/3`.
+    # far (upstream's `SnapshotRecorder`). `timer` the test timeout's and `timer_tag` its message's
+    # reference (`{:test_timeout, tag}`: a message of a timer cancelled or settled is stale),
+    # `timed_out` once it fired, `closing` the process that closes the contexts then; `finisher`
+    # the caller of `finish/3`.
+    {timer, timer_tag} = arm(test)
+
     {:ok,
      %{
-       timer: arm(test),
+       timer: timer,
+       timer_tag: timer_tag,
        timed_out: false,
        closing: nil,
        finisher: nil,
@@ -344,6 +359,16 @@ defmodule Playwright.Test.Recorder do
   def handle_call(:state, _from, state), do: {:reply, state, state}
   # Those of `fields` alone: the whole state copies the test's trace events.
   def handle_call({:fields, fields}, _from, state), do: {:reply, Map.take(state, fields), state}
+
+  # `settle/1`: a timer that can't be cancelled has fired, its message delivered or not: a timeout,
+  # as its message would make it (its message, if it still comes, is stale).
+  def handle_call(:settle, _from, state) do
+    fired? = state.timer != nil and Process.cancel_timer(state.timer) == false
+    state = if fired? and not state.timed_out, do: do_time_out(state), else: state
+
+    {:reply, state.timed_out, %{state | timer: nil, timer_tag: nil}}
+  end
+
   # `TestTracing`'s flags, without its events.
   def handle_call(:tracing_flags, _from, state), do: {:reply, %{state.tracing | trace_events: []}, state}
 
@@ -434,10 +459,12 @@ defmodule Playwright.Test.Recorder do
     do: %{state | overlay_queue: [{pid, mref, :running} | queue]}
 
   @impl true
-  # The test exited before the timer fired, its `:DOWN` not handled yet: it finished in time.
-  def handle_info(:test_timeout, state) do
-    if Process.alive?(state.test_pid), do: time_out(state), else: {:noreply, %{state | timer: nil}}
-  end
+  # The timer's message, unless stale (its timer cancelled, or settled). The test exited before the
+  # timer fired, its `:DOWN` not handled yet: it finished in time. A `:test_timeout` without a tag
+  # is the timeout fired by hand (the runner's tests).
+  def handle_info({:test_timeout, tag}, %{timer_tag: tag} = state) when tag != nil, do: test_timeout(state)
+  def handle_info({:test_timeout, _stale}, state), do: {:noreply, state}
+  def handle_info(:test_timeout, state), do: test_timeout(state)
 
   # An update's process exited before it was done: the next one's turn.
   def handle_info({:DOWN, mref, :process, _pid, _reason} = down, state) do
@@ -451,7 +478,13 @@ defmodule Playwright.Test.Recorder do
 
   defp timeout_reason(test), do: "Test timeout of #{test.test_timeout}ms exceeded."
 
-  defp time_out(state) do
+  defp test_timeout(state) do
+    if Process.alive?(state.test_pid),
+      do: {:noreply, do_time_out(state)},
+      else: {:noreply, %{state | timer: nil, timer_tag: nil}}
+  end
+
+  defp do_time_out(state) do
     reason = timeout_reason(state.opts)
     open = for %{guid: guid, context: context} <- state.contexts, guid not in state.closed, do: context
 
@@ -465,7 +498,7 @@ defmodule Playwright.Test.Recorder do
         |> Stream.run()
       end)
 
-    {:noreply, %{state | timer: nil, timed_out: true, closing: closing}}
+    %{state | timer: nil, timer_tag: nil, timed_out: true, closing: closing}
   end
 
   # Its `finish/3` was killed (ExUnit's timeout of the `on_exit` callback): it stops.
@@ -475,26 +508,21 @@ defmodule Playwright.Test.Recorder do
 
   # The test process ended before its timeout.
   defp process_down({:DOWN, _ref, :process, pid, _reason}, %{test_pid: pid} = state) do
-    if state.timer && !Process.cancel_timer(state.timer) do
-      receive do
-        :test_timeout -> :ok
-      after
-        0 -> :ok
-      end
-    end
-
-    {:noreply, %{state | timer: nil}}
+    # A message of the timer, if it still comes, is stale.
+    if state.timer, do: Process.cancel_timer(state.timer)
+    {:noreply, %{state | timer: nil, timer_tag: nil}}
   end
 
   defp process_down(_down, state), do: {:noreply, state}
 
-  # The test timeout's timer, `nil` without one (`:infinity`, `--trace`).
+  # The test timeout's timer and its message's tag, `{nil, nil}` without one (`:infinity`, `--trace`).
   defp arm(%{deadline: deadline, test_timeout: timeout, test_pid: test_pid}) when is_integer(deadline) do
     Process.monitor(test_pid)
-    Process.send_after(self(), :test_timeout, deadline - test_timeout_margin(timeout), abs: true)
+    tag = make_ref()
+    {Process.send_after(self(), {:test_timeout, tag}, deadline - test_timeout_margin(timeout), abs: true), tag}
   end
 
-  defp arm(_test), do: nil
+  defp arm(_test), do: {nil, nil}
 
   @impl true
   def terminate(_reason, state) do
@@ -940,10 +968,10 @@ defmodule Playwright.Test.Recorder do
   by itself when the caller is killed. Returns the path of the trace it kept, or `nil`, or
   `:abandoned` past the budget: the test's contexts may be left open.
   """
-  def finish(pid, result, budget) do
+  def finish(pid, result, failed?, budget) do
     # Killed past ExUnit's timeout, the caller doesn't stop it: it stops itself.
     GenServer.cast(pid, {:finisher, self()})
-    task = Task.async(fn -> step("finish the recording", fn -> collect_all(pid, result) end) end)
+    task = Task.async(fn -> step("finish the recording", fn -> collect_all(pid, result, failed?) end) end)
 
     # A collect that finishes between the yield's timeout and the shutdown is kept.
     case Task.yield(task, budget) || Task.shutdown(task, :brutal_kill) do
@@ -988,12 +1016,11 @@ defmodule Playwright.Test.Recorder do
     :ets.match_delete(Results.table(), {{:request, :_}, pid})
   end
 
-  defp collect_all(pid, {verdict, failures}) do
+  # `failed?`: `testInfo._isFailure()`, as `Playwright.Test.__finish__/2` decided it.
+  defp collect_all(pid, {verdict, failures}, failed?) do
     state = GenServer.call(pid, {:fields, [:closing, :opts, :contexts, :closed, :requests]}, :infinity)
     # The test timeout's closes, with their artifact steps.
     if state.closing, do: await_exit(state.closing)
-    # A test of another macro (a doctest) has no result: kept as a failure's.
-    failed? = verdict != :passed
     GenServer.call(pid, {:did_finish_test_function_and_after_each_hooks, failed?}, :infinity)
 
     # `didFinishTest`: the open pages' screenshots, then the leftover contexts. A pooled browser

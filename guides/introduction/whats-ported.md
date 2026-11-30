@@ -8,9 +8,8 @@ own. On the test side,
 `Playwright.Test` brings Playwright Test's browsers, options, projects, web-first assertions,
 snapshots, traces, screenshots, videos and steps to ExUnit ([Testing with
 ExUnit](../testing-with-exunit.md)). What's missing is mostly what ExUnit can't host (skipping a
-running test, retries in a run, serial mode), a few runner features not ported yet (`test.fail`,
-annotations) and the tooling around Playwright Test (the HTML report, UI mode, test agents),
-gathered under [Ecosystem](#ecosystem).
+running test, retries in a run, serial mode) and the tooling around Playwright Test (the HTML
+report, UI mode, test agents), gathered under [Ecosystem](#ecosystem).
 
 ✓ ported, ◐ partly, ✗ not ported, n/a: ExUnit or Mix has its own, named in the row. The client
 is a port of the JS client, file by file, and the `playwright.parity` Mix task checks in CI that
@@ -33,8 +32,8 @@ Each area's row lists its main features, each feature's row its main gaps.
 | [Emulation and devices](#emulation-and-devices) | ✓ | |
 | [Tracing, screenshots and video](#tracing-screenshots-and-video) | ✓ | |
 | [CLI and tooling](#cli-and-tooling) | ✓ | |
-| **[Writing tests](#writing-tests)** | | `test`, `describe` and hooks n/a · fixtures ◐ · nested `describe` and serial mode ✗ · runtime `test.skip` ✗ · `test.fail` and annotations ✗ |
-| [Tests, hooks and annotations](#tests-hooks-and-annotations) | ◐ | no nested `describe`, serial mode, runtime `test.skip`, `test.fail`, annotations or `test.abort` |
+| **[Writing tests](#writing-tests)** | | `test`, `describe` and hooks n/a · fixtures ◐ · nested `describe` and serial mode ✗ · runtime `test.skip` ✗ · `test.fail` and annotations ◐ |
+| [Tests, hooks and annotations](#tests-hooks-and-annotations) | ◐ | no nested `describe`, serial mode, runtime `test.skip`, runtime `test.fail` and annotations, or `test.abort` |
 | [Fixtures](#fixtures) | ◐ | option fixtures are tags; no function-valued options |
 | **[Assertions and snapshots](#assertions-and-snapshots)** | | web-first assertions ◐ · `soft`, `poll` and `toPass` ✓ · `toHaveScreenshot` ✓ · `toMatchAriaSnapshot` ✓ · `toMatchSnapshot` ✓ · generic matchers n/a · `expect.extend` ✗ |
 | [Assertions](#assertions) | ◐ | generic matchers are ExUnit's `assert`; no `expect.configure` or `expect.extend`; `toHaveURL` doesn't encode the expected URL |
@@ -45,7 +44,7 @@ Each area's row lists its main features, each feature's row its main gaps.
 | **[Running in CI and at scale](#running-in-ci-and-at-scale)** | | workers ◐ · `fullyParallel` ✗ · sharding n/a · retries ◐ · test timeout ◐ · expect and action timeouts ✓ · `globalTimeout` ✗ · `github` and `json` reporters ✓ |
 | [Workers and parallelism](#workers-and-parallelism) | ◐ | no `fullyParallel`, no fresh worker after a failed test, no worker index |
 | [Retries and timeouts](#retries-and-timeouts) | ◐ | retries are `mix test --failed`; no global timeout; under heavy load a test timeout can be ExUnit's |
-| [Reporters](#reporters) | ◐ | the `json` report has no `stdout`, `stderr` or `annotations`; the HTML report is under [Reports](#reports) |
+| [Reporters](#reporters) | ◐ | the `json` report has no `stdout` or `stderr`; the HTML report is under [Reports](#reports) |
 | **[Debugging and running tests](#debugging-and-running-tests)** | | traces, screenshots and videos ✓ · `error-context.md` ✓ · `test.step` ✓ · a step's `timeout` ✗ · testInfo ◐ · `setup_all` recording ✗ |
 | [Artifacts](#artifacts) | ◐ | `setup_all` contexts unrecorded; no stdout and stderr in the trace |
 | [Steps and testInfo](#steps-and-testinfo) | ◐ | no step timeout or `TestStepInfo`; `setup_all` steps unrecorded; part of testInfo |
@@ -174,7 +173,7 @@ Each area's row lists its main features, each feature's row its main gaps.
 | `describe.serial`, serial mode | ✗ | not planned: ExUnit runs a module's tests in random order; one test, with a `Test.step` per test |
 | `test.only`, `test.skip()`, `test.fixme()`, `test.slow()` on a test, tags, `--grep` | n/a | tags known before the run: `@tag :skip` (`skip`, `fixme`), `@tag timeout:` (`slow`), `@tag :smoke` and `mix test --only smoke` (tags, `--grep`), `mix test file:line` (`only`) |
 | `test.skip(condition)` in a running test | ✗ | not planned: ExUnit can't skip a running test ([#210](https://github.com/ftes/playwright_ex/issues/210)) |
-| `test.fail`, annotations | ✗ | [#286](https://github.com/ftes/playwright_ex/issues/286) |
+| `test.fail`, annotations | ◐ | tags: `@tag Test.fail()`, `@tag Test.annotate(type: "issue", description: url)` (also `@describetag`, `@moduletag`); not called in a running test (`test.fail()` in the body, `test.info().annotations.push`) |
 | parameterized tests | n/a | a `for` around `test`, ExUnit's `parameterize:` |
 | `test.abort()` | ✗ | not ported yet |
 
@@ -280,7 +279,7 @@ Each area's row lists its main features, each feature's row its main gaps.
 | `github`, `reportSlowTests` | ✓ | `Playwright.Test.GitHubFormatter` ([Annotations](../debugging-and-ci.md#annotations)) |
 | `list`, `line`, `dot`, `failures` | n/a | ExUnit's CLI formatter |
 | `null` | n/a | no formatter: `ExUnit.start(formatters: [])` |
-| `json` | ✓ | `Playwright.Test.JSONFormatter` ([A report of the run](../test-artifacts.md#a-report-of-the-run)); no `stdout`, `stderr`, `annotations` or `workerIndex` |
+| `json` | ✓ | `Playwright.Test.JSONFormatter` ([A report of the run](../test-artifacts.md#a-report-of-the-run)); no `stdout`, `stderr` or `workerIndex` |
 | `junit` | n/a | an ExUnit formatter from Hex, such as `junit_formatter` |
 | custom reporters | n/a | an ExUnit formatter |
 
@@ -312,11 +311,11 @@ Each area's row lists its main features, each feature's row its main gaps.
 | steps in `beforeAll` | ◐ | they run in `setup_all`, recorded nowhere (not planned: ExUnit runs it before any test); a route handler or listener registered inside a boxed `setup_all` step keeps that step as its steps' parent in later tests (not ported yet) |
 | steps and asserts in handlers | ◐ | a handler registered inside `to_pass` or `poll` keeps the matcher's test, so its passed asserts record into that test even after it finished (not ported yet) |
 | steps of a library's helpers | ✓ | `Playwright.Test.step/3` with `box: true` locates a helper's step and its errors at the caller; inner steps keep their own location, as upstream's. Steps the library's own code makes (its asserts, `Expect` calls, unboxed steps) are located in the library's file: step locations leave out only the frames of Playwright, ExUnit, Elixir and OTP, as upstream's leave out only its own package and Node's internals |
-| `test.info()` | ◐ | `Playwright.Test.info/0`: `test_pid`, `file`, `test_name`, `output_dir`, `attachments`, `retry`, `timeout`, `deadline`, `use`, `project` (the module's `parameters/1` project, else the default one, without a name; `name` and `use`, the config's options with the project's over them; its other fields not ported yet); `info/1` in `on_exit`, with `status`, `errors`, `duration`; `config`: `Playwright.Test.config/0`; the rest below |
+| `test.info()` | ◐ | `Playwright.Test.info/0`: `test_pid`, `file`, `test_name`, `output_dir`, `attachments`, `retry`, `timeout`, `deadline`, `use`, `project` (the module's `parameters/1` project, else the default one, without a name; `name` and `use`, the config's options with the project's over them; its other fields not ported yet); `annotations`; `info/1` in `on_exit`, with `status`, `expected_status`, `errors`, `duration`; `config`: `Playwright.Test.config/0`; the rest below |
 | `test.info()` in `beforeAll` | ◐ | `info/0` in `setup_all` has the module's `file`, `timeout`, `project` and `use`, but no `test_pid`, which tells a test from `setup_all` (not planned: upstream's is the first test's, and ExUnit runs `setup_all` before any test) |
 | `outputPath`, `attach`, `snapshotPath` | ✓ | `output_path/1`, `attach/2`, `snapshot_path/2` |
 | `outputPath` in `beforeAll` | ✗ | not ported yet: `output_path/1` raises in `setup_all`, where upstream's is the first test's dir |
-| `annotations`, `titlePath`, `workerIndex`, `snapshotSuffix`, `tags`, ...; `skip()`, `fail()`, `setTimeout()` | ✗ | not ported yet (annotations and `fail`: [#286](https://github.com/ftes/playwright_ex/issues/286); `skip` in a running test: not planned, [#210](https://github.com/ftes/playwright_ex/issues/210)) |
+| `titlePath`, `workerIndex`, `snapshotSuffix`, `tags`, ...; `skip()`, `fail()`, `setTimeout()`, `annotations.push` | ✗ | not ported yet (`fail` and annotations are tags, `Test.fail/2` and `Test.annotate/1`; `skip` in a running test: not planned, [#210](https://github.com/ftes/playwright_ex/issues/210)) |
 
 ### Running tests
 

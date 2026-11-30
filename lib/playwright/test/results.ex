@@ -61,6 +61,24 @@ defmodule Playwright.Test.Results do
     :exit, _ -> {nil, []}
   end
 
+  @doc """
+  ExUnit's verdict of the ended test `pid` as the runner knows it (`:passed` or `:failed`, `nil`
+  if unknown), which its artifacts go by: a test of `Playwright.Test.fail/2` whose body failed as
+  expected passed, unless an error followed (an `on_exit/1,2` callback's).
+  """
+  def reported(pid), do: ended(pid)[:reported]
+
+  @doc """
+  The status the end of the ended test `pid`'s body decided (`:passed`, `:failed` or
+  `:timed_out`, `Playwright.Test.__end_of_body__/5`'s), `nil` without one (a failed `setup`, a
+  raise under `--breakpoints`, another macro's test).
+  """
+  def end_of_body_status(pid), do: ended(pid)[:status]
+
+  defp ended(pid) do
+    if Process.whereis(Pool), do: GenServer.call(Pool, {:ended, pid}, :infinity), else: %{}
+  end
+
   @doc "How long the ended test `pid` ran, in ms, from its `watch/2` to its exit; `nil` if unknown."
   def duration(pid) do
     if Process.whereis(Pool), do: GenServer.call(Pool, {:duration, pid}, :infinity)
@@ -148,7 +166,7 @@ defmodule Playwright.Test.Results do
 
   @doc """
   The registry's state, its table created: `tests`, the watched test processes alive; `results`,
-  those ended (`{verdict, failures, duration, runner}`), until forgotten; `kept`, the tests by the
+  those ended (`{verdict, failures, duration, runner, %{reported: _, status: _}}`), until forgotten; `kept`, the tests by the
   process that finishes them (`finishing/1`).
   """
   def new do
@@ -170,6 +188,9 @@ defmodule Playwright.Test.Results do
         passed?: false,
         failures: [],
         teardown: [],
+        # ExUnit's verdict and the status as the end of the body decided them (`{:end_of_body, pid,
+        # verdict, status}`), `nil` without one (a failed `setup`, a raise under `--breakpoints`).
+        end_of_body: nil,
         awaiting: [],
         started: started
       }
@@ -180,15 +201,22 @@ defmodule Playwright.Test.Results do
 
   def handle_call({:result, pid}, from, state) do
     case state do
-      %{results: %{^pid => {verdict, failures, _duration, _runner}}} -> {:reply, {verdict, failures}, state}
+      %{results: %{^pid => {verdict, failures, _duration, _runner, _ended}}} -> {:reply, {verdict, failures}, state}
       %{tests: %{^pid => _}} -> {:noreply, update_in(state.tests[pid].awaiting, &[from | &1])}
       _ -> {:reply, {nil, []}, state}
     end
   end
 
+  def handle_call({:ended, pid}, _from, state) do
+    case state.results do
+      %{^pid => {_verdict, _failures, _duration, _runner, ended}} -> {:reply, ended, state}
+      _ -> {:reply, %{}, state}
+    end
+  end
+
   def handle_call({:duration, pid}, _from, state) do
     case state.results do
-      %{^pid => {_verdict, _failures, duration, _runner}} -> {:reply, duration, state}
+      %{^pid => {_verdict, _failures, duration, _runner, _ended}} -> {:reply, duration, state}
       _ -> {:reply, nil, state}
     end
   end
@@ -226,7 +254,7 @@ defmodule Playwright.Test.Results do
   @doc "The ExUnit runner of the ended test `pid` (`watch/2`'s), `nil` if unknown."
   def runner(state, pid) do
     case state.results do
-      %{^pid => {_verdict, _failures, _duration, runner}} -> runner
+      %{^pid => {_verdict, _failures, _duration, runner, _ended}} -> runner
       _ -> nil
     end
   end
@@ -252,6 +280,13 @@ defmodule Playwright.Test.Results do
     end
   end
 
+  def handle_info({:end_of_body, pid, verdict, status}, state) do
+    case state.tests do
+      %{^pid => _} -> put_in(state.tests[pid].end_of_body, {verdict, status})
+      _ -> state
+    end
+  end
+
   def handle_info({:failed, pid, failure}, state) do
     case state.tests do
       %{^pid => _} -> update_in(state.tests[pid].failures, &(&1 ++ [failure]))
@@ -270,8 +305,8 @@ defmodule Playwright.Test.Results do
       _ when finishing? ->
         state
 
-      %{results: %{^pid => {_verdict, failures, duration, runner}}} ->
-        put_in(state.results[pid], {:failed, failures ++ [failure], duration, runner})
+      %{results: %{^pid => {_verdict, failures, duration, runner, ended}}} ->
+        put_in(state.results[pid], {:failed, failures ++ [failure], duration, runner, %{ended | reported: :failed}})
 
       %{tests: %{^pid => _}} ->
         update_in(state.tests[pid].teardown, &(&1 ++ [failure]))
@@ -286,7 +321,8 @@ defmodule Playwright.Test.Results do
   @doc """
   A monitored process exited (a test, a finisher, a module's `setup_all` or an unregistered
   creator of contexts):
-  `{ended, state}`, `ended` the `{runner, verdict}` of a watched test, `{:finished, [{test_pid,
+  `{ended, state}`, `ended` the `{runner, verdict}` of a watched test (ExUnit's: `reported/1`'s,
+  `nil` for another macro's test), `{:finished, [{test_pid,
   runner}]}` of a finisher (`finishing/1`), else `nil`.
   """
   def down(state, pid, reason) do
@@ -342,9 +378,26 @@ defmodule Playwright.Test.Results do
     for from <- test.awaiting, do: GenServer.reply(from, {verdict, failures})
     duration = System.monotonic_time(:millisecond) - test.started
 
-    {{test.runner, verdict},
-     %{state | results: Map.put(state.results, pid, {verdict, failures, duration, test.runner})}}
+    # ExUnit's verdict, as far as the runner knows it: the end of the body's (a test of
+    # `Playwright.Test.fail/2` inverts it), if the test then ended as ExUnit ends a test, with no
+    # error after it (an `on_exit` callback's, an unhandled one, a kill); without the end of a
+    # body, the result's.
+    after_body? = reason == :shutdown and errors ++ unhandled == [] and test.teardown == []
+    {exunit, status} = test.end_of_body || {nil, nil}
+    ended = %{reported: reported(exunit, verdict, after_body?), status: status}
+
+    {{test.runner, pool_verdict(verdict, ended)},
+     %{state | results: Map.put(state.results, pid, {verdict, failures, duration, test.runner, ended})}}
   end
+
+  # The pool resets the test's workers by ExUnit's verdict, as upstream stops a worker after
+  # `testInfo._isFailure()` (workerMain.ts); `nil` for another macro's test.
+  defp pool_verdict(nil, _ended), do: nil
+  defp pool_verdict(_verdict, ended), do: ended.reported
+
+  defp reported(nil, verdict, _after_body?), do: if(verdict == :passed, do: :passed, else: :failed)
+  defp reported(exunit, _verdict, true), do: exunit
+  defp reported(_exunit, _verdict, false), do: :failed
 
   # ExUnit's runner exits a test's process `:shutdown` after the test and its setup, kills it
   # past its timeout, and a linked process's exit takes it down.

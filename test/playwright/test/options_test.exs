@@ -8,6 +8,48 @@ defmodule Playwright.Test.OptionsTest do
   defp artifacts(options),
     do: Options.artifacts(Options.config(), Options.layers(%{}, Options.use_options(Map.to_list(options)), %{}))
 
+  describe "annotate/1 and fail/2" do
+    test "each annotation a private key, in the order written; fail's by its condition" do
+      tags =
+        Map.new(
+          Playwright.Test.annotate(type: "feature") ++
+            Playwright.Test.fail(true, "bug") ++
+            Playwright.Test.annotate([%{type: "issue", description: "url"}, [type: "slow"]]) ++
+            Playwright.Test.fail(false) ++ Playwright.Test.fail(nil, "never") ++ Playwright.Test.use(trace: :on)
+        )
+
+      assert Options.annotations(tags) == [
+               %{type: "feature", description: nil},
+               %{type: "fail", description: "bug"},
+               %{type: "issue", description: "url"},
+               %{type: "slow", description: nil}
+             ]
+
+      assert Options.expected_status(Options.annotations(tags)) == :failed
+      assert Options.expected_status(Options.annotations(Map.new(Playwright.Test.annotate(type: "x")))) == :passed
+      assert [{_key, %{type: "fail", description: nil}}] = Playwright.Test.fail()
+      assert [{_key, %{type: "fail", description: "why"}}] = Playwright.Test.fail("why")
+      # An empty list of annotations is none.
+      assert Playwright.Test.annotate([]) == []
+    end
+
+    test "invalid annotations raise" do
+      assert_raise ArgumentError, ~r/annotate\/1: invalid value nil for type, expected a string/, fn ->
+        Playwright.Test.annotate(description: "x")
+      end
+
+      assert_raise ArgumentError, ~r/annotate\/1: invalid value 1 for description/, fn ->
+        Playwright.Test.annotate(type: "x", description: 1)
+      end
+
+      assert_raise ArgumentError, ~r/annotate\/1: unknown option :location/, fn ->
+        Playwright.Test.annotate(type: "x", location: 1)
+      end
+
+      assert_raise ArgumentError, ~r/fail\/2: invalid value 1 for description/, fn -> Playwright.Test.fail(true, 1) end
+    end
+  end
+
   describe "validation" do
     test "options that are not a keyword list raise, naming the function" do
       for {label, fun} <- [

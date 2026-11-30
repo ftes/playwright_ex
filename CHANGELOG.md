@@ -65,6 +65,11 @@ Node 26.13.1.
   (`adopt/1`) go to the trace's Console tab, a `server-log` attachment and `error-context.md`'s
   `# Server log`; telemetry handlers report spans (`start_span/0`, `stop_span/3`, `span/4`) as
   steps under the browser action in flight. Elixir only.
+- `Playwright.Test.fail/0,1,2` and `Playwright.Test.annotate/1`, upstream's `test.fail()` and
+  `annotation` details, as tags (`@tag Test.fail()`, `@describetag`, `@moduletag`): an expected
+  failure passes when its body fails and fails when it passes ("Expected to fail, but passed."),
+  its artifacts kept by `status !== expectedStatus`. The annotations are `Playwright.Test.info/0`'s
+  `annotations`, the trace's and the JSON report's; `info/1`'s `expected_status` is `:failed`.
 - `Playwright.Test.JSONFormatter`, Playwright Test's `json` reporter as an ExUnit formatter: the
   run's report in upstream's `JSONReport` shape, with each test's status, errors, steps and
   attachments, written to `config :playwright, :test, json_output_file:` or
@@ -153,6 +158,10 @@ Node 26.13.1.
 
 ### Changed
 
+- **RC only:** a `Playwright.Test` test whose body passed but whose end-of-body screenshots
+  (`screenshot: :on`, ...) run into the test's timeout now fails with upstream's "Test timeout of
+  60000ms exceeded.", its status `:timed_out`, as upstream's `timedOut`; it passed before. A body
+  that failed keeps its status `:failed`, the timeout's error next to its own.
 - **RC only:** a closed page, context or browser stays readable from any process while its
   connection retains it: up to 50,000 rows of closed objects per connection (about 50 MB), the
   oldest freed first (what one close frees, a context with its pages or a browser, stays readable
