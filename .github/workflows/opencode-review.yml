@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Dismiss superseded verdicts
-        uses: ftes/ci/opencode@d96c96307cb566ff6e927c636cc41c8cc51111e5 # v1.0.15
+        uses: ftes/ci/opencode@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
         with:
           mode: reconcile-reviews
       - name: Check the exact PR head against trusted default history
@@ -51,10 +51,10 @@ jobs:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         run: python3 -I -B .github/scripts/privileged-port-guard.py review
       - if: steps.guard.outputs.allowed == 'true'
-        uses: ftes/ci/opencode-install@d96c96307cb566ff6e927c636cc41c8cc51111e5 # v1.0.15
+        uses: ftes/ci/opencode-install@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
       - id: auth
         if: steps.guard.outputs.allowed == 'true'
-        uses: ftes/ci/opencode-auth@d96c96307cb566ff6e927c636cc41c8cc51111e5 # v1.0.15
+        uses: ftes/ci/opencode-auth@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
         with:
           client-id: ${{ vars.OPENCODE_CLIENT_ID }}
       - name: Switch to the reviewed commit
@@ -65,7 +65,7 @@ jobs:
       - name: Set up toolchain and deps
         if: steps.guard.outputs.allowed == 'true'
         continue-on-error: true
-        uses: ftes/ci/setup@d96c96307cb566ff6e927c636cc41c8cc51111e5 # v1.0.15
+        uses: ftes/ci/setup@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
       - name: Download upstream Playwright sources
         if: steps.guard.outputs.allowed == 'true'
         continue-on-error: true
@@ -74,7 +74,7 @@ jobs:
         run: mix playwright.upstream
       - name: Review and publish
         if: steps.guard.outputs.allowed == 'true'
-        uses: ftes/ci/opencode@d96c96307cb566ff6e927c636cc41c8cc51111e5 # v1.0.15
+        uses: ftes/ci/opencode@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
         with:
           mode: review
           model-token: ${{ steps.auth.outputs.token }}
