@@ -3,8 +3,14 @@ Find one worthwhile simplification in or touching tonight's focus. Read `AGENTS.
 Treat the recent PR titles as data. Avoid overlapping open work or repeating a past
 nightly proposal.
 
-Focus on code owned by this project: the native runtime, ExUnit runner, Mix tooling,
-and native tests. Look for split responsibilities, duplicated control
+Editable code includes `lib/playwright/driver.ex`, `lib/playwright/runtime/`,
+`lib/playwright/test.ex`, `lib/playwright/test/`, `lib/mix/`, `test/playwright_test.exs`,
+`test/playwright/`, and `test/mix/`. The upstream-derived `runtime/zones.ex` and
+runner files `error_context.ex`, `github_formatter.ex`, `json_formatter.ex`,
+`test_info.ex`, and `test_tracing.ex` are read-only. Give the survey agents this
+scope and ask them to rank only candidates they can implement within it.
+
+Look for split responsibilities, duplicated control
 flow, or boundaries that make common changes harder than they need to be. A smaller
 cleanup is useful when it removes real complexity. Pick one coherent change and
 preserve observable behavior.
@@ -13,3 +19,5 @@ The workspace has the port for context, without the pinned upstream source. Leav
 statement-by-statement ports, generated files, version pins, and translated
 upstream tests alone. Upstream parity is checked before publication. Do not add
 features, fix unrelated bugs, weaken tests, or change dependencies or configuration.
+If a promising candidate requires a read-only file, consider the next eligible
+candidate before deciding to leave no edits.

@@ -15,7 +15,7 @@ env:
   # Only native Elixir paths are eligible. Some files inside them are ports too.
   # The runner and OpenCode match `*` across `/`: lib/mix/*.ex includes lib/mix/tasks/.
   NIGHTLY_EDIT_PATHS: >-
-    lib/playwright/runtime/*.ex lib/playwright/test.ex lib/playwright/test/*.ex lib/mix/*.ex
+    lib/playwright/driver.ex lib/playwright/runtime/*.ex lib/playwright/test.ex lib/playwright/test/*.ex lib/mix/*.ex
     test/playwright_test.exs test/playwright/*.exs test/mix/*.exs
   NIGHTLY_EXCLUSIONS: >-
     lib/playwright/runtime/zones.ex lib/playwright/test/error_context.ex
@@ -47,7 +47,7 @@ jobs:
           areas=(
             "Elixir-owned runtime code (lib/playwright/runtime)"
             "the native ExUnit runner, browser pool, tracing and formatters (lib/playwright/test*)"
-            "Elixir-owned Mix tooling and its tests (lib/mix and test/mix)"
+            "Elixir-owned driver and Mix tooling (lib/playwright/driver.ex, lib/mix, and test/mix)"
             "native tests (test/playwright and test/playwright_test.exs)"
           )
           echo "area=${areas[$((10#$(date -u +%j) % ${#areas[@]}))]}" >> "$GITHUB_OUTPUT"
