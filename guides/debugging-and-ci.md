@@ -92,6 +92,36 @@ PWDEBUG=1 mix test --trace test/my_app/sign_up_test.exs:12
 sets no timeout and one worker. Without it, ExUnit's timeout ends the test mid-inspection, and its
 contexts close.
 
+To drive the page from IEx, run the test under `iex -S mix test --trace`: `require IEx` and
+`IEx.pry()` in the test stop there with `page` bound, and `--breakpoints` stops before each line
+of the test (`n` for the next line, `continue()` to go on). Pass `--trace` with `--breakpoints`
+too: Elixir 1.20 doesn't set it, despite `mix help test`. To stop at a failure with the page
+still open, pry in an `on_exit` callback. It runs before `Playwright.Test` closes the test's
+contexts:
+
+```elixir
+setup %{page: page, test_pid: test_pid} do
+  if IEx.started?() do
+    on_exit(fn ->
+      if Playwright.Test.info(test_pid).status == :failed do
+        require IEx
+        IEx.pry()
+      end
+    end)
+  end
+
+  %{page: page}
+end
+```
+
+`iex -S mix test --trace --failed` then stops at each test that failed by then, and plain
+`mix test` is unchanged. An `on_exit` callback registered before this one runs after it, so its
+failure comes after the prompt. ExUnit prints the failure after `continue()`;
+`Playwright.Test.info(test_pid).errors` has it before, but not under `--breakpoints`, which runs
+the body without `Playwright.Test`'s `catch`: use `--trace` alone to read the error there. `Page.pause!(page)` at the prompt opens the Inspector in a headed browser
+(`headless: false` in the module's `use` or the config); headless, it returns at once, as
+upstream's `page.pause()` does.
+
 The driver's own logs go to stderr with `DEBUG=pw:api` in its environment:
 
 ```elixir
