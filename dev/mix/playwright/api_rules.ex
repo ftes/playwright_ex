@@ -87,6 +87,8 @@ defmodule Mix.Playwright.ApiRules do
       `toHaveScreenshot` takes `name` as an option, which a `Playwright.Test` test resolves, or
       the snapshot file as a `path` option (`to_have_screenshot(page, path: "home.png")`), as does
       `toMatchAriaSnapshot`, in place of `expected` (`to_match_aria_snapshot(page, path: "a.aria.yml")`).
+      `SnapshotAssertions`' `toMatchSnapshot` (the test runner's, of a value: `"string"` or
+      `"Buffer"`, `{:binary, bytes}`) joins them the same way, `name` an option, with `path`.
       Their option docs
       name the `expect` of `config :playwright, :test` for the runner's `TestConfig.expect`.
   """
@@ -94,11 +96,11 @@ defmodule Mix.Playwright.ApiRules do
   # BrowserServer: `launchServer` is out of scope (architecture: Generated facade), browsers run
   # in the driver or remote.
   # Logger: an interface, see `@callback_objects`.
-  # GenericAssertions, SnapshotAssertions: jest's `expect(value)`, `toMatchSnapshot` (test runner).
+  # GenericAssertions: jest's `expect(value)` (test runner).
   # PlaywrightAssertions: `expect(locator)` itself; the matchers are functions of the receiver (`Expect`).
   # URLPattern: a JS global (`url` matchers), dropped from unions.
   # Electron, Android and `connectOverCDP(transport)` are not in the JS view of api.json.
-  @dropped_classes ~w(BrowserServer Logger GenericAssertions SnapshotAssertions PlaywrightAssertions URLPattern)
+  @dropped_classes ~w(BrowserServer Logger GenericAssertions PlaywrightAssertions URLPattern)
 
   # Interfaces implemented by the user: a type naming one is an object of functions.
   @callback_objects ~w(Logger)
@@ -151,8 +153,14 @@ defmodule Mix.Playwright.ApiRules do
                                     "configuration in `Playwright.Expect`)."
   @signal_doc "In Elixir, a `Playwright.AbortSignal` (`Playwright.AbortController.signal/1`)."
 
-  # Assertion classes and the class of their receiver (`expect(receiver)`).
-  @assertions %{"LocatorAssertions" => "Locator", "PageAssertions" => "Page", "APIResponseAssertions" => "APIResponse"}
+  # Assertion classes and the classes of their receiver (`expect(receiver)`): `SnapshotAssertions`'
+  # is a value, a string or a Buffer.
+  @assertions %{
+    "LocatorAssertions" => ["Locator"],
+    "PageAssertions" => ["Page"],
+    "APIResponseAssertions" => ["APIResponse"],
+    "SnapshotAssertions" => ["string", "Buffer"]
+  }
 
   # Prose the generic rules of `mix playwright.gen.api` (JS names in prose, as Elixir has them)
   # get wrong or cannot reach: "Class.member" (or "Class" for the class docs) => [{upstream text,
@@ -448,7 +456,7 @@ defmodule Mix.Playwright.ApiRules do
           "type" => "text",
           "text" =>
             "Web-first assertions: the methods of `LocatorAssertions`, `PageAssertions` and `APIResponseAssertions`, " <>
-              "as functions of their receiver."
+              "as functions of their receiver, and `SnapshotAssertions`' `to_match_snapshot/2` of a value."
         },
         %{
           "type" => "text",
@@ -478,12 +486,12 @@ defmodule Mix.Playwright.ApiRules do
           else: arg
       end
 
-    receiver = Map.fetch!(@assertions, class["name"])
+    receivers = Map.fetch!(@assertions, class["name"])
     {member, args} = snapshot_path(member, args)
 
     Map.merge(member, %{
       "args" => args,
-      "matcher" => %{"name" => member["alias"], "isNot" => false, "receivers" => [receiver]}
+      "matcher" => %{"name" => member["alias"], "isNot" => false, "receivers" => receivers}
     })
   end
 
@@ -634,6 +642,75 @@ defmodule Mix.Playwright.ApiRules do
     }
 
     {Map.update!(member, "spec", &(&1 ++ [usage])), [%{expected | "required" => false}, options]}
+  end
+
+  # `toMatchSnapshot(name, options)`: `name` is an option (the object form `{ name }` of
+  # upstream's `nameOrOptions`, overload #2), and `path` its stand-in outside a `Playwright.Test`
+  # test. The value is a string, or `{:binary, bytes}` for a Buffer.
+  defp snapshot_path(%{"alias" => "toMatchSnapshot"} = member, args) do
+    [%{"name" => "name"} = name, %{"name" => "options"} = options] = args
+
+    name_option =
+      Map.merge(name, %{
+        "alias" => "name",
+        "required" => false,
+        "spec" =>
+          name["spec"] ++
+            [
+              %{
+                "type" => "text",
+                "text" =>
+                  "In Elixir, a test of `Playwright.Test` resolves it to a file (see \"Snapshots\" in its " <>
+                    "docs), and with neither `:name` nor `:path` names the snapshot after the test, with the " <>
+                    "extension of the value: `.txt` for a string, `.png`, `.jpg` or `.webp` for such an image, else " <>
+                    "`.dat`. On failure the `-actual`, `-expected` and `-diff` files are written to the test's output dir."
+              }
+            ]
+      })
+
+    path =
+      path_option(
+        name,
+        "The snapshot file, in place of `:name`, required outside a `Playwright.Test` test. Its extension picks " <>
+          "the comparison: images (`.png`, `.jpg`, `.jpeg`, `.webp`) pixel by pixel, which takes a " <>
+          "`{:binary, bytes}` value; any other extension compares a string as text (a missing trailing newline " <>
+          "aside) and a `{:binary, bytes}` value byte by byte, except `.txt`, which takes only a string. A missing " <>
+          "snapshot is written (see `:update_snapshots` in the configuration of " <>
+          "`Playwright.Expect`); on failure the `-actual`, `-expected` and `-diff` files are written next to it."
+      )
+
+    options = update_in(options, ["type", "properties"], &[name_option, path | &1])
+
+    usage = %{
+      "type" => "code",
+      "codeLang" => "elixir",
+      "lines" => [
+        ~s{Expect.to_match_snapshot!(Page.content!(page), name: "page.txt")},
+        "",
+        "# A Buffer is {:binary, bytes}: an image is compared pixel by pixel.",
+        ~s|Expect.to_match_snapshot!({:binary, Page.screenshot!(page)}, name: "landing-page.png", max_diff_pixels: 27)|,
+        "",
+        "# Path segments",
+        ~s|Expect.to_match_snapshot!({:binary, Page.screenshot!(page)}, name: ["landing", "step2.png"])|,
+        "",
+        "# Outside a Playwright.Test test",
+        ~s{Expect.to_match_snapshot!(Page.content!(page), path: "test/snapshots/page.txt")}
+      ]
+    }
+
+    text =
+      "In Elixir, the value is a string, or `{:binary, bytes}` for a Buffer: wrap binary data such as " <>
+        "`Page.screenshot!/2`'s, as a plain binary is a string, compared as text. Images, and the diff of text " <>
+        "that differs, are compared by the driver's own code on its Node.js, which the `:executable` driver " <>
+        "option doesn't give (see `Playwright.Driver`)."
+
+    spec =
+      member["spec"]
+      |> Enum.reject(&(&1["text"] == "Note that matching snapshots only work with Playwright test runner."))
+      |> Enum.map(&if(&1["type"] == "code", do: usage, else: &1))
+      |> Kernel.++([%{"type" => "text", "text" => text}])
+
+    {%{member | "spec" => spec}, [options]}
   end
 
   defp snapshot_path(member, args), do: {member, args}

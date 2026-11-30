@@ -47,6 +47,15 @@ Node 26.13.1.
 
 ### Added
 
+- `Playwright.Expect.to_match_snapshot/2` (and `not_to_match_snapshot/2`), upstream's
+  `expect(value).toMatchSnapshot()`: a string, or `{:binary, bytes}` for a Buffer, against a
+  snapshot file named by `name:` in a `Playwright.Test` test or by `path:`, a Buffer compared as an
+  image (`max_diff_pixels`, `max_diff_pixel_ratio`, `threshold`) or bytes by the extension, a
+  string as text, with
+  `update_snapshots`, `ignore_snapshots` and `expect: [to_match_snapshot: [...]]` in the config.
+  Images and text diffs are compared by the driver's own code on its Node.js, so not with the
+  `:executable` driver option. A failed `to_match_snapshot` or `to_have_screenshot` attaches its
+  `-expected`, `-actual` and `-diff` files to the test, as upstream's.
 - `Playwright.Test.JSONFormatter`, Playwright Test's `json` reporter as an ExUnit formatter: the
   run's report in upstream's `JSONReport` shape, with each test's status, errors, steps and
   attachments, written to `config :playwright, :test, json_output_file:` or

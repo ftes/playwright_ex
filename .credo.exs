@@ -2,7 +2,7 @@
 # (`isConnected` -> `is_connected`) and control flow, so checks that would reshape it are
 # relaxed there only.
 upstream_shaped = [
-  ~r"lib/playwright/(api|client|isomorphic|matchers|protocol|runtime)/",
+  ~r"lib/playwright/(api|client|isomorphic|matchers|protocol|runtime|utils)/",
   ~r"lib/playwright/driver.ex",
   ~r"lib/playwright/test/(test_info|test_tracing).ex",
   ~r"test/support/test_server.ex",

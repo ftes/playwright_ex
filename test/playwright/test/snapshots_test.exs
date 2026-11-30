@@ -205,6 +205,48 @@ defmodule Playwright.Test.SnapshotsTest do
     assert :ets.match_object(Results.table(), {{:test_info, pid, :_}, :_}) == []
   end
 
+  test "a matcher step with attachments that completes after the test finished keeps them" do
+    test_info = TestInfo.current()
+    {pid, ref} = spawn_monitor(fn -> receive(do: (:exit -> exit(:shutdown))) end)
+    test_pid = self()
+
+    # A recorder that hands the trace events to the test.
+    tracing =
+      spawn_link(fn ->
+        Stream.repeatedly(fn ->
+          receive do
+            {:"$gen_call", from, {:append_trace_event, event}} ->
+              send(test_pid, {:trace_event, event})
+              GenServer.reply(from, :ok)
+          end
+        end)
+        |> Stream.run()
+      end)
+
+    this = test_info |> Map.put(:test_pid, pid) |> Map.put(:_tracing, tracing)
+    :ets.insert(Results.table(), {{:test_info, pid, :info}, this})
+    Results.watch(pid, Results.outside())
+
+    # The step's row exists when the step completes, but the test has finished: a write of the
+    # row drops it again.
+    step = TestInfo._add_step(this, %{category: "expect", title: "late"})
+    step_id = step.stepId
+    assert_receive {:trace_event, %{type: "before", callId: ^step_id}}
+    TestInfo.finish(pid)
+    expected = %{name: "a-expected.txt", contentType: "text/plain", path: "a.txt"}
+    actual = %{name: "a-actual.txt", contentType: "text/plain", path: "a-actual.txt"}
+    TestInfo.step_complete(step, %{attachments: [expected, actual]})
+
+    assert TestInfo.attachments(pid) == [expected, actual]
+    # Both on the step's trace entry, none a `test.attach` step of its own.
+    assert_receive {:trace_event, %{type: "after", callId: ^step_id, attachments: attachments}}
+    assert Enum.map(attachments, & &1.name) == ["a-expected.txt", "a-actual.txt"]
+    refute_received {:trace_event, %{type: "before", method: "test.attach"}}
+
+    send(pid, :exit)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :shutdown}
+  end
+
   test "the name or the path, not both", %{page: page} do
     assert {:error, error} = Expect.to_have_screenshot(page, name: "a.png", path: "a.png")
     assert Exception.message(error) =~ "not both"

@@ -27,14 +27,17 @@ defmodule Playwright.Matchers.Expect do
       `:scale`, `:style_path`, `:threshold` and `:timeout` (over the expect `:timeout`, under a
       call's), as in `[max_diff_pixels: 10]`, and the config's own `:type` (`:png` or `:webp`, of
       an unnamed snapshot) and `:path_template` (see "Snapshots" in `Playwright.Test`).
+    * `:to_match_snapshot` - Defaults of `Playwright.Expect.to_match_snapshot/2`'s options:
+      `:max_diff_pixels`, `:max_diff_pixel_ratio` and `:threshold`.
     * `:to_match_aria_snapshot` - `:children` (`:contain`, `:equal` or `:deep_equal`: the
       `/children` mode of a snapshot that sets none) and `:path_template`.
 
   The snapshot keys:
 
-    * `:update_snapshots` - When `to_have_screenshot` and `to_match_aria_snapshot` write snapshots:
-      `:all`, `:changed`, `:missing`, `:none` or `:default` (the default: write missing ones,
-      which fails a `Playwright.Test` test at its end, as upstream's). A snapshot is written to
+    * `:update_snapshots` - When `to_have_screenshot`, `to_match_snapshot` and
+      `to_match_aria_snapshot` write snapshots: `:all`, `:changed`, `:missing`, `:none` or
+      `:default` (the default: write missing ones, which fails a `Playwright.Test` test at its
+      end, as upstream's). A snapshot is written to
       the file its `name:` resolves to in a `Playwright.Test` test, or to its `path:`. An
       inline aria snapshot is not written into the test source, so where upstream suggests a
       rebaseline (an empty snapshot, or any under `:all` or a mismatch under `:changed`) the
@@ -65,7 +68,7 @@ defmodule Playwright.Matchers.Expect do
   at the end of its body; outside a test it is printed. A failed soft matcher in a test
   completes its step with the error as its `softError` and returns. There is no `createExpect`
   (`expect.configure`), and no jest library: generic matchers (`toBe`, `toEqual`, ...),
-  `expect.extend`, `toMatchSnapshot` and `resolves`/`rejects` are not ported. So
+  `expect.extend` and `resolves`/`rejects` are not ported. So
   `expect.poll(actual, options)` has one matcher, `assert`: an ExUnit assertion,
   `fn value -> assert value == 3 end` for `.toBe(3)` (`poll/3`).
 
@@ -147,7 +150,7 @@ defmodule Playwright.Matchers.Expect do
   end
 
   @config_label "config :playwright, :test"
-  @expect_keys [:timeout, :to_have_screenshot, :to_match_aria_snapshot, :to_pass]
+  @expect_keys [:timeout, :to_have_screenshot, :to_match_snapshot, :to_match_aria_snapshot, :to_pass]
   @update_snapshots [:all, :changed, :missing, :none, :default]
   @update_snapshot_names Enum.map(@update_snapshots, &Atom.to_string/1)
 
@@ -182,6 +185,7 @@ defmodule Playwright.Matchers.Expect do
       updateSnapshots: if(env[:update_snapshots] != nil, do: to_string(env[:update_snapshots])),
       ignoreSnapshots: env[:ignore_snapshots],
       toHaveScreenshot: matcher_config(expect, :to_have_screenshot),
+      toMatchSnapshot: matcher_config(expect, :to_match_snapshot),
       toMatchAriaSnapshot: matcher_config(expect, :to_match_aria_snapshot),
       toPass: matcher_config(expect, :to_pass)
     }
@@ -206,6 +210,7 @@ defmodule Playwright.Matchers.Expect do
     to_have_screenshot:
       {[:animations, :caret, :max_diff_pixels, :max_diff_pixel_ratio, :scale, :style_path, :threshold, :timeout],
        [:type, :path_template]},
+    to_match_snapshot: {[:max_diff_pixels, :max_diff_pixel_ratio, :threshold], []},
     to_match_aria_snapshot: {[], [:path_template, :children]},
     to_pass: {[:timeout, :intervals], []}
   }
@@ -292,7 +297,14 @@ defmodule Playwright.Matchers.Expect do
     }
   end
 
-  # allBuiltinMatchers, promiseThrowMatchers  -- not ported: jest generic assertions
+  @doc false
+  # `allBuiltinMatchers`, by JS name: `customAsyncMatchers` and `toMatchSnapshot`. Jest's generic
+  # matchers (`expectMatchers`) and `toThrow`/`toThrowError` are not ported.
+  def all_builtin_matchers do
+    Map.put(custom_async_matchers(), "toMatchSnapshot", &ToMatchSnapshot.to_match_snapshot/3)
+  end
+
+  # promiseThrowMatchers  -- not ported: jest generic assertions
   # createExpect  -- not ported: no expect function object (configure, extend); its `soft` is the generated Playwright.Expect.soft/1, its `expectFn(actual, message)` Playwright.Expect.message/2, its `poll` poll/3
   # createMatchers  -- ported as the generated Playwright.Expect (see the moduledoc)
 

@@ -496,9 +496,12 @@ defmodule Playwright.Test.TestInfo do
     if row == nil and result[:softError],
       do: _fail_with_error(this, soft_error(result.softError))
 
-    with %{endWallTime: nil} = row <- row do
+    with %{endWallTime: nil} <- row do
+      # deviation: attached before `endWallTime` is set, onto the row read above (`_attach/4`),
+      # which `put_row/3` below writes once: a write per attachment would drop the row of a
+      # test that finished meanwhile (the matcher ran in a Task), and its attachments with it.
+      row = Enum.reduce(result[:attachments] || [], row, &(_attach(this, &1, step, &2) || &2))
       row = %{row | endWallTime: System.os_time(:millisecond)}
-      # if (result.attachments) ...  -- not ported: no matcher attaches
 
       row =
         if error = result[:error] do
@@ -837,15 +840,23 @@ defmodule Playwright.Test.TestInfo do
   step's, or to a `test.attach` step of its own in the trace.
   """
   def _attach(this, attachment, step) do
+    with %{} = row <- _attach(this, attachment, step, step && step_row(step)),
+         do: put_row(this, step_key(step), row)
+
+    :ok
+  end
+
+  # Elixir only: `_attach` onto `row`, the step's row: returns it with the attachment, or `nil`
+  # when the attachment is a `test.attach` step of its own (no step, a group's, or no row).
+  defp _attach(this, attachment, step, row) do
     _attachments_push(this, attachment)
 
     step = if step[:group], do: nil, else: step
 
-    with %{} = step <- step,
-         %{} = row <- step_row(step) do
-      put_row(this, step_key(step), %{row | attachments: row.attachments ++ [attachment]})
-    else
-      _ ->
+    row =
+      if step && row do
+        %{row | attachments: row.attachments ++ [attachment]}
+      else
         step_id = "#{this.step_id_prefix}@#{System.unique_integer([:positive, :monotonic])}"
         title = "Attach #{StringUtils.escape_with_quotes(attachment.name, "\"")}"
         tracing = _tracing(this)
@@ -858,11 +869,12 @@ defmodule Playwright.Test.TestInfo do
         })
 
         TestTracing.append_after_action_for_step(tracing, step_id, nil, [attachment])
-    end
+        nil
+      end
 
     # this._callbacks.onAttach({ ... });  -- not ported: reporters (the JSON formatter reads
     # `attachments/1` at the test's end)
-    :ok
+    row
   end
 
   # `this._attachmentsPush`, the array's own `push`. Elixir only: rows of the pool's table

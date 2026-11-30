@@ -36,9 +36,9 @@ Each area's row lists its main features, each feature's row its main gaps.
 | **[Writing tests](#writing-tests)** | | `test`, `describe` and hooks n/a · fixtures ◐ · nested `describe` and serial mode ✗ · runtime `test.skip` ✗ · `test.fail` and annotations ✗ |
 | [Tests, hooks and annotations](#tests-hooks-and-annotations) | ◐ | no nested `describe`, serial mode, runtime `test.skip`, `test.fail`, annotations or `test.abort` |
 | [Fixtures](#fixtures) | ◐ | option fixtures are tags; no function-valued options |
-| **[Assertions and snapshots](#assertions-and-snapshots)** | | web-first assertions ◐ · `soft`, `poll` and `toPass` ✓ · `toHaveScreenshot` ✓ · `toMatchAriaSnapshot` ✓ · generic matchers n/a · `expect.extend` ✗ · `toMatchSnapshot` ✗ |
+| **[Assertions and snapshots](#assertions-and-snapshots)** | | web-first assertions ◐ · `soft`, `poll` and `toPass` ✓ · `toHaveScreenshot` ✓ · `toMatchAriaSnapshot` ✓ · `toMatchSnapshot` ✓ · generic matchers n/a · `expect.extend` ✗ |
 | [Assertions](#assertions) | ◐ | generic matchers are ExUnit's `assert`; no `expect.configure` or `expect.extend`; `toHaveURL` doesn't encode the expected URL |
-| [Snapshots](#snapshots) | ◐ | no `toMatchSnapshot`, no inline aria rebaselining |
+| [Snapshots](#snapshots) | ◐ | no inline aria rebaselining |
 | **[Configuring tests](#configuring-tests)** | | `test.use` at every level ✓ · context options ✓ · projects ✓ · worker options ◐ · `reuseContext` ✗ · `webServer` and `globalSetup` n/a |
 | [Options and projects](#options-and-projects) | ◐ | a project is a name and `use` options; no `reuseContext` |
 | [Global setup and webServer](#global-setup-and-webserver) | n/a | |
@@ -213,9 +213,9 @@ Each area's row lists its main features, each feature's row its main gaps.
 |---|---|---|
 | `toHaveScreenshot` (`maxDiffPixels`, `threshold`, `mask`, `stylePath`, ...) | ✓ | `Expect.to_have_screenshot/2` ([Snapshots](Playwright.Test.html#module-snapshots)) |
 | `toMatchAriaSnapshot`, inline or in a file | ✓ | `Expect.to_match_aria_snapshot/3` |
+| `toMatchSnapshot` of a string or Buffer (`maxDiffPixels`, `threshold`, ...) | ✓ | `Expect.to_match_snapshot/2`, a Buffer as `{:binary, bytes}`; images and text diffs on the driver's Node.js, so not with the `:executable` driver option |
 | `updateSnapshots`, `ignoreSnapshots`, `snapshotDir`, `snapshotPathTemplate` | ✓ | `config :playwright, :test` |
 | rebaselining inline aria snapshots into the source (`--update-source-method`) | ✗ | not ported yet |
-| `toMatchSnapshot` | ✗ | not ported yet |
 
 ## Configuring tests
 

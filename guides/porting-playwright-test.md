@@ -54,6 +54,9 @@ the full list; [open an issue](https://github.com/ftes/playwright_ex/issues) if 
   (`Locator.get_attribute!/2` of a missing attribute).
 - A JS regex literal PCRE rejects (`/\patched/`: `\p` is `p` in JS without `u`) needs
   `Playwright.RegExp.new/1`, which sends the JS source as it is.
+- `expect(await page.screenshot()).toMatchSnapshot('a.png')` is
+  `Expect.to_match_snapshot!({:binary, Page.screenshot!(page)}, name: "a.png")`: a Buffer is
+  `{:binary, bytes}`, and a plain binary is a string, compared as text.
 - `elementHandle.evaluate(...)` is `JSHandle.evaluate!(element_handle, ...)`: an `ElementHandle`
   takes the `JSHandle` functions.
 - Module-level `let` state reset in `beforeEach` becomes per-test state, returned from `setup` or
