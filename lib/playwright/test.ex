@@ -114,7 +114,12 @@ defmodule Playwright.Test do
       `record_video` keeps it, and its video is copied here too.
     * `error-context.md` - a failed test's errors, source and an aria snapshot (`mode: :ai`) of
       the first page of the first context closed after the failure (upstream's `didFinishTest`
-      and `buildErrorContext`), whatever the modes.
+      and `buildErrorContext`), whatever the modes. Elixir only: in a traced test, the server's
+      log lines (`Playwright.Test.ServerTrace`) under `# Server log`.
+
+  Elixir only: a traced test whose app runs in the test VM can also trace the server's side
+  (`Playwright.Test.ServerTrace`): the log lines and spans of the processes adopted for it, the
+  lines also as a `server-log` attachment (`text/plain`, a body, no file).
 
   Each file kept is one of the test's attachments, as upstream's `testInfo.attachments`, after
   those of `attach/2`: `screenshot` (`image/png`), `video` (`video/webm`), `error-context`

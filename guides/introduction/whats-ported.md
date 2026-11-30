@@ -403,6 +403,9 @@ driver doesn't ship: `mix playwright.cli show-report` is an unknown command.
 - The driver as a supervised process (`Playwright.Supervisor`, several at once), downloaded with
   its Node, no npm needed; `mix playwright.install --no-browsers`, `Playwright.Driver.version/0`.
 - `Playwright.Test.GitHubFormatter` annotates a failed `setup_all`.
+- `Playwright.Test.ServerTrace`: the app under test's log lines and spans in its test's trace,
+  the `server-log` attachment and `error-context.md`'s `# Server log`
+  ([The server in the trace](../testing-with-exunit.md#the-server-in-the-trace)).
 
 ## Differs on purpose
 

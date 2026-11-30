@@ -47,6 +47,7 @@ defmodule Playwright.Test.Recorder do
   alias Playwright.TargetClosedError
   alias Playwright.Test.ErrorContext
   alias Playwright.Test.Results
+  alias Playwright.Test.ServerTrace
   alias Playwright.Test.TestInfo
   alias Playwright.Test.TestTracing
   alias Playwright.Tracing
@@ -110,6 +111,9 @@ defmodule Playwright.Test.Recorder do
 
   @doc "`TestTracing`'s `_appendTraceEvent`: adds `event` to the test's trace (`Playwright.Test.TestTracing`)."
   def append_trace_event(pid, event), do: call(pid, {:append_trace_event, event})
+
+  @doc "`Playwright.Test.ServerTrace`'s message to the recorder `pid` (`nil` once it stopped)."
+  def server_call(pid, message), do: call(pid, {:server, message})
 
   @doc """
   The listener each driver of `Playwright.Test.BrowserPool` gets when it starts (upstream's
@@ -280,6 +284,8 @@ defmodule Playwright.Test.Recorder do
        ordinal: 0,
        page_snapshot: nil,
        tracing: TestTracing.new(),
+       # Elixir only: `Playwright.Test.ServerTrace`'s.
+       server: ServerTrace.new(),
        # `installScreencastTitleUpdater`'s: the contexts with the title overlay, the steps'
        # titles, the overlays' ids by page guid, and `lastUpdate`'s chain: the update processes
        # in turn, `{pid, monitor, from}`, `from` `nil` until one awaits its turn, `:running` once
@@ -391,7 +397,19 @@ defmodule Playwright.Test.Recorder do
        %{state | tracing: TestTracing.did_finish_test_function_and_after_each_hooks(state.tracing, failed?)}}
 
   def handle_call({:append_trace_event, event}, _from, state),
-    do: {:reply, :ok, %{state | tracing: %{state.tracing | trace_events: [event | state.tracing.trace_events]}}}
+    do:
+      {:reply, :ok,
+       %{
+         state
+         | tracing: %{state.tracing | trace_events: [event | state.tracing.trace_events]},
+           server: ServerTrace.track(state.server, event)
+       }}
+
+  def handle_call({:server, message}, _from, state) do
+    {reply, server, events} = ServerTrace.handle(message, state.server)
+    events = Enum.reverse(events, state.tracing.trace_events)
+    {:reply, reply, %{state | server: server, tracing: %{state.tracing | trace_events: events}}}
+  end
 
   # `doUpdateOverlay`'s reads: the overlay's html, the open contexts with the title, the overlays.
   defp overlay(state) do
@@ -965,6 +983,7 @@ defmodule Playwright.Test.Recorder do
 
   # The contexts' rows: a close from now on has no artifact steps.
   defp forget_rows(pid) do
+    ServerTrace.forget_test(pid)
     :ets.match_delete(Results.table(), {{:context, :_}, pid})
     :ets.match_delete(Results.table(), {{:request, :_}, pid})
   end
@@ -993,10 +1012,17 @@ defmodule Playwright.Test.Recorder do
     save_videos(pid, state, failed?)
     persist_screenshots(pid, state, failed?)
 
+    server_log =
+      step("attach the server log", fn -> ServerTrace.attach_log(Map.put(state.opts, :_tracing, pid), state.server) end)
+
     if verdict == :failed,
       do:
         step("write error-context.md", fn ->
-          ErrorContext.write(Map.put(state.opts, :_tracing, pid), failures, state.page_snapshot)
+          ErrorContext.write(
+            Map.merge(state.opts, %{_tracing: pid, server_log: server_log}),
+            failures,
+            state.page_snapshot
+          )
         end)
 
     # The trace events too, with the attachments' `test.attach` steps.

@@ -173,6 +173,7 @@ defmodule Playwright.MixProject do
           Playwright.Test.Assertions,
           Playwright.Test.BrowserPool,
           Playwright.Test.Project,
+          Playwright.Test.ServerTrace,
           Playwright.Test.GitHubFormatter,
           Playwright.Test.JSONFormatter
         ],

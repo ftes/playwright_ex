@@ -118,6 +118,10 @@ guides are at hexdocs.pm/playwright_ex.
 - A failed test writes `test-results/<test>/error-context.md` (errors, source, an aria snapshot):
   read it first. A failed test that kept a trace prints the command to open it below ExUnit's
   summary: `mix playwright.cli show-trace <path>`.
+- A traced test whose app runs in the test VM may list the server's log lines under
+  `# Server log` in `error-context.md` (and attach them as `server-log`): processes adopted with
+  `Playwright.Test.ServerTrace.adopt/1` (Fluffy does it), at the configured `Logger` level. An
+  error there (a raised LiveView, a failed query) is often the cause of the failure.
 - To map tests to their trace, screenshots and videos, read the `attachments` of
   `Playwright.Test.JSONFormatter`'s report (or `Playwright.Test.info(test_pid)` in `on_exit`);
   don't rebuild the paths from test names.

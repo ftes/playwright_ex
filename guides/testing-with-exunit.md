@@ -480,6 +480,39 @@ Shared mode (`{:shared, self()}`) would need `async: false`. The `on_exit` close
 the test's contexts close after your `on_exit` callbacks, by when the owner is gone and the app's
 LiveViews log ownership errors.
 
+### The server in the trace
+
+With the app in the test VM, a test's trace can show what the server did for it: its log lines
+on the Console tab, and its requests, LiveView callbacks and queries as steps under the browser
+action that caused them. A failed test's `error-context.md` gets the log lines too. Each request
+and LiveView process has to be told whose it is: `Playwright.Test.ServerTrace.adopt/1`, given the
+sandbox owner from the metadata the browser sends. [Fluffy](https://hexdocs.pm/fluffy) does it,
+and reports the spans, for a Phoenix app with its sandbox set up. By hand, after the sandbox plug
+and in the LiveView hook, compiled only for tests (`Playwright.Test` is a test dependency):
+
+```elixir
+# lib/my_app_web/endpoint.ex, after `plug Phoenix.Ecto.SQL.Sandbox`
+if Application.compile_env(:my_app, :sql_sandbox) do
+  plug :adopt_test
+
+  def adopt_test(conn, _opts) do
+    case conn |> get_req_header("user-agent") |> List.first() |> Phoenix.Ecto.SQL.Sandbox.decode_metadata() do
+      %{owner: owner} -> Playwright.Test.ServerTrace.adopt(owner)
+      # A keep-alive connection serves several tests in turn.
+      _none -> Playwright.Test.ServerTrace.forget()
+    end
+
+    conn
+  end
+end
+```
+
+A connected LiveView's mount does the same with `get_connect_info(socket, :user_agent)` in an
+`on_mount` hook (or, so the mount's own queries are its test's, in a `[:phoenix, :live_view,
+:mount, :start]` telemetry handler, which runs before the hooks). Steps come from telemetry
+handlers: see `Playwright.Test.ServerTrace`. The log lines are those the `Logger` level lets
+through; Phoenix's `config/test.exs` sets `:warning`.
+
 ## Accessibility testing
 
 `@axe-core/playwright` isn't ported: install axe-core with your package manager, evaluate its
