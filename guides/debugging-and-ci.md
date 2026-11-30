@@ -139,7 +139,9 @@ steps:
     if: ${{ !cancelled() }}
     with:
       name: test-results
-      path: test-results
+      path: |
+        test-results
+        playwright-report
 ```
 
 Upload unless cancelled, not only on `failure()`: when failures are rerun (see

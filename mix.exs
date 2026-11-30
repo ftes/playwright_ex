@@ -175,7 +175,8 @@ defmodule Playwright.MixProject do
           Playwright.Test.Project,
           Playwright.Test.ServerTrace,
           Playwright.Test.GitHubFormatter,
-          Playwright.Test.JSONFormatter
+          Playwright.Test.JSONFormatter,
+          Playwright.Test.HTMLFormatter
         ],
         Network: [
           Playwright.Request,

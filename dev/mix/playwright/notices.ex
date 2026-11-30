@@ -50,6 +50,7 @@ defmodule Mix.Playwright.Notices do
   # `@derived`'s runner files they are what a bump diffs (`runner_sources/0`); `check/1` fails on
   # a runner citation in none of them.
   @watched %{
+    "packages/html-reporter/src/types.d.ts" => "the HTML report's JSON types (`HTMLReport`), which its app reads",
     "packages/playwright/src/common/config.ts" => "defaults (`defaultTimeout`, `snapshotPathTemplate`)",
     "packages/playwright/src/common/process.ts" => "the worker process the browser pool stands in for",
     "packages/playwright/src/common/testType.ts" => "the test API (`test.step`, `test.step.skip`, `test.slow`)",
@@ -64,10 +65,10 @@ defmodule Mix.Playwright.Notices do
     "packages/playwright/types/test.d.ts" => "the options' types and object forms",
     "packages/playwright/types/testReporter.d.ts" => "the JSON report's types (`JSONReport`)"
   }
-  # The upstream package of the runner ports (`@upstream`) and `@derived` runner files: not the
-  # matchers, which the ported diff covers (PORTING.md, "Where things go"), as it covers
-  # `packages/isomorphic/` (`codegen/` included).
-  @runner_packages ~w(packages/playwright/)
+  # The upstream packages of the runner ports (`@upstream`), `@derived` and `@watched` runner
+  # files (the HTML report's schema): not the matchers, which the ported diff covers (PORTING.md,
+  # "Where things go"), as it covers `packages/isomorphic/` (`codegen/` included).
+  @runner_packages ~w(packages/playwright/ packages/html-reporter/)
   @not_runner ~w(packages/playwright/src/matchers/)
   # The runner files whose upstream citations must be in `runner_sources/0` (and every runner
   # port's file).

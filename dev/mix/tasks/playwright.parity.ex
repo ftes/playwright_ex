@@ -689,6 +689,8 @@ defmodule Mix.Tasks.Playwright.Parity do
 
   defp fun_name({:when, _, [head | _]}), do: fun_name(head)
   defp fun_name({name, _, _}) when is_atom(name), do: Atom.to_string(name)
+  # `def unquote(:do)(...)`: a name the parser reserves (an `:httpd` module's `do/1`).
+  defp fun_name({{:unquote, _, [name]}, _, _}) when is_atom(name), do: Atom.to_string(name)
 
   # `test "name"` anywhere below (inside `describe`), not in nested modules.
   defp test_names(body) do

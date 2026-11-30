@@ -272,6 +272,9 @@ defmodule Playwright.Guides.TestingWithExUnit.LoggedInTest do
   end
 end
 
+# Not run: the `config/test.exs` and `test_helper.exs` snippets of `test-artifacts.md`'s "What to
+# turn on" and "A report of the run": they configure the whole run.
+
 defmodule Playwright.Guides.TestingWithExUnit.ArtifactsTest do
   # "Traces, screenshots and videos": the config's `trace: :on_first_retry`, which traces the
   # test under `mix test --failed` only. Not async: it sets the config.

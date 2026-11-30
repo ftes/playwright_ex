@@ -58,6 +58,9 @@ Node 26.13.1.
   (through a `:logger` handler, `:playwright_test_server_trace`, installed while the test pool
   runs). Telemetry handlers report spans as
   steps under the browser action in flight. Elixir only.
+- `Playwright.Test.HTMLFormatter`, Playwright Test's `html` reporter as an ExUnit formatter: the
+  run's report in `playwright-report/`, with each test's errors, steps, attachments and trace.
+  `mix playwright.show_report` opens it; the run doesn't by default (`open: :never`).
 - `Playwright.Test.fail/0,1,2` and `Playwright.Test.annotate/1`, upstream's `test.fail()` and
   annotations, as tags: an expected failure passes while its body fails, and fails with "Expected
   to fail, but passed." once it passes. Annotations show in `info/0`, the trace and the JSON report.
@@ -149,6 +152,12 @@ Node 26.13.1.
 
 ### Changed
 
+- **RC only:** `Playwright.Test.JSONFormatter` writes the bytes of a string that isn't UTF-8 (a
+  failure's message, a step's title) as U+FFFD, as a JS string holds them, where it raised; an
+  empty `json_output_file: ""` is unset, as upstream's, where it was the working directory; and
+  tests with the same title in two modules of one file get distinct ids.
+- **RC only:** GitHub annotations, `error-context.md` and the trace's error messages replace bytes
+  that aren't UTF-8 with U+FFFD.
 - **RC only:** a closed page, context or browser stays readable from any process while its
   connection retains it: up to 50,000 rows of closed objects per connection (about 50 MB), the
   oldest freed first (what one close frees, a context with its pages or a browser, stays readable
