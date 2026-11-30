@@ -52,14 +52,14 @@ runs:
         mkdir -p tmp
         gh run view "$run" --log-failed | tail -n 5000 > tmp/ci-failed.log
     - name: Set up toolchain and deps
-      uses: ftes/ci/setup@d96c96307cb566ff6e927c636cc41c8cc51111e5 # v1.0.15
+      uses: ftes/ci/setup@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
     # Best effort: Claude runs without them.
     - name: Download upstream sources
       id: sources
       continue-on-error: true
       shell: bash
       run: mkdir -p ~/.cache/playwright && mix playwright.upstream
-    - uses: ftes/ci/claude@d96c96307cb566ff6e927c636cc41c8cc51111e5 # v1.0.15
+    - uses: ftes/ci/claude@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
       with:
         token: ${{ inputs.token }}
         prompt-file: .github/prompts/fix-ci.md
