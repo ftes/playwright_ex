@@ -191,9 +191,13 @@ def publish(checked, parent, to, source_sha):
     require(git("show", ":DRIVER_VERSION").decode() == to + "\n", "Candidate driver pin changed")
     shared = publication()
     base = os.environ["BASE"]
-    branch = f"upstream-pilot/{'replay-' if base != 'main' else ''}{to}"
+    branch = f"upstream-pilot/{to}"
     remote, prs, api = (shared[name] for name in ("remote_head", "branch_prs", "api"))
     require(shared["REPO"] == "ftes/playwright_ex" and remote(base) == parent, "The target base moved")
+    legacy = f"upstream/{to}"
+    if prs(legacy) or remote(legacy):
+        print(f"Already handled: {legacy}")
+        return
     if prs(branch):
         print(f"Already handled: {branch}")
         return
@@ -201,7 +205,7 @@ def publish(checked, parent, to, source_sha):
             f"{branch} exists without a PR. Inspect its parent and tree against the checked artifact "
             f"before manually opening a draft against {base}. This run left the branch untouched.")
     title = f"Update to Playwright {to}"
-    body = (f"Manual upstream port pilot for [{to}](https://github.com/microsoft/playwright/releases/tag/v{to}) "
+    body = (f"OpenCode upstream port for [{to}](https://github.com/microsoft/playwright/releases/tag/v{to}) "
             f"at `{source_sha}`. Review upstream fidelity and the remaining PORTING.md checklist before marking ready.\n\n"
             f"Checked candidate: https://github.com/ftes/playwright_ex/actions/runs/{os.environ['GITHUB_RUN_ID']}")
     sha = shared["commit"](title, f"Upstream: {source_sha}", parent)
@@ -232,7 +236,7 @@ def main(phase):
     require(re.fullmatch(SHA, parent) and rev("HEAD") == parent, "Unexpected port checkout")
     require(re.fullmatch(STABLE, to), "Expected a stable release")
     root = Path(os.environ["RUNNER_TEMP"])
-    prepared, proposal, checked = (root / f"pilot-{name}" / "patch" for name in ("prepared", "proposal", "checked"))
+    prepared, proposal, checked = (root / f"port-{name}" / "patch" for name in ("prepared", "proposal", "checked"))
     if phase == "guides":
         guide_pins(to)
     elif phase == "prepared":

@@ -238,14 +238,18 @@ test, starts with a prefix, then says why:
 
 ## Bumping the pinned version
 
-The repository owner can also run **Manual upstream port pilot** from the default branch with
-an explicit newer stable version. It checks the candidate before opening one draft; review
-the port and finish this checklist before marking it ready.
+**OpenCode Playwright update** checks npm daily. The owner can also dispatch
+`upstream-update.yml` on the default branch with an optional stable version.
+A separate job verifies the port before publication as a draft. Maintainers finish this
+checklist and any fixes. The mix tasks below live in `dev/`, which only the dev and test
+envs compile, so they stay out of the Hex package.
 
-`.github/workflows/upstream-update.yml` checks npm daily and opens a draft PR doing these steps
-(`.github/prompts/upstream-update.md`); finish its checklist by hand. Until you comment on or push
-to that PR, the workflow also pushes fixes for its CI failures. The mix tasks below live in
-`dev/`, which only the dev and test envs compile, so they stay out of the Hex package.
+An existing branch or PR for that release, including a closed PR, stops both scheduled
+and manual dispatches. To resume, reopen the draft or continue the port by hand.
+If verification stops before publication because the port needs a new parity declaration
+(for example `@function_params`, `@unported_files`, or `@watched`), use the failed job’s
+diagnostic and the checklist below to finish the port in a maintainer branch. The updater
+does not edit its own parity checks.
 
 1. Start in upstream with `git diff --name-status vA vB` (no path filter). Use the full list
    to spot new, moved or deleted sources as well as changes to existing ports. Then run
@@ -255,7 +259,7 @@ to that PR, the workflow also pushes fixes for its CI failures. The mix tasks be
 3. Read the upstream hunks (`git diff vA vB -- <paths>`) for the sources in
    [Where things go](#where-things-go), including hand-ported helpers such as
    `packages/isomorphic/stringUtils.ts` and `packages/protocol/src/serializers.ts`.
-   The [pilot's `paths` list](.github/scripts/upstream-pilot.sh) selects its detailed diff;
+   The [updater's `paths` list](.github/scripts/upstream-port.sh) selects its detailed diff;
    check the remaining filenames from step 1 for changes that affect the port too.
    Port the applicable hunks, including changed spec bodies and skip conditions.
    - Read the runner's diff as well, from this repo:
