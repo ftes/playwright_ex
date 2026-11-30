@@ -95,10 +95,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Set up toolchain and deps
-        uses: ftes/ci/setup@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
+        uses: ftes/ci/setup@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
       # The FROM driver; Claude reinstalls after bumping (--with-deps covers the OS packages).
       - name: Install driver and browser
-        uses: ftes/ci/playwright-browser@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
+        uses: ftes/ci/playwright-browser@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
         with:
           driver-dir: .
       # The upstream clone (see the prompt) and the upstream sources the mix tasks download live
@@ -111,7 +111,7 @@ jobs:
       # playwright-python's raw files at TO; a few read-only shell helpers. These rules steer
       # Claude's tools, as ftes/ci/claude says; main's ruleset guards pushes. --add-dir:
       # the upstream clone and sources.
-      - uses: ftes/ci/claude@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
+      - uses: ftes/ci/claude@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
         with:
           token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt-file: .github/prompts/upstream-update.md

@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Dismiss superseded verdicts
-        uses: ftes/ci/opencode@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
+        uses: ftes/ci/opencode@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
         with:
           mode: reconcile-reviews
       - name: Check the exact PR head against trusted default history
@@ -51,10 +51,10 @@ jobs:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         run: python3 -I -B .github/scripts/privileged-port-guard.py review
       - if: steps.guard.outputs.allowed == 'true'
-        uses: ftes/ci/opencode-install@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
+        uses: ftes/ci/opencode-install@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
       - id: auth
         if: steps.guard.outputs.allowed == 'true'
-        uses: ftes/ci/opencode-auth@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
+        uses: ftes/ci/opencode-auth@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
         with:
           client-id: ${{ vars.OPENCODE_CLIENT_ID }}
       # Nightly review stays on the trusted checkout and gets the candidate via git diff.
@@ -66,7 +66,7 @@ jobs:
       - name: Set up toolchain and deps
         if: steps.guard.outputs.setup == 'true'
         continue-on-error: true
-        uses: ftes/ci/setup@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
+        uses: ftes/ci/setup@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
       - name: Download upstream Playwright sources
         if: steps.guard.outputs.setup == 'true'
         continue-on-error: true
@@ -75,7 +75,7 @@ jobs:
         run: mix playwright.upstream
       - name: Review and publish
         if: steps.guard.outputs.allowed == 'true'
-        uses: ftes/ci/opencode@05fa40373959905b3711b79b11a60c88baf4b87c # v1.0.17
+        uses: ftes/ci/opencode@21efd0ad436427deae20681a57eec9787014f831 # v1.0.20
         with:
           mode: review
           model-token: ${{ steps.auth.outputs.token }}
