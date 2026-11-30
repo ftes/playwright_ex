@@ -1,4 +1,4 @@
-name: Claude Nightly Improvement
+name: OpenCode Nightly Improvement
 
 on:
   schedule:
