@@ -112,6 +112,8 @@ guides are at hexdocs.pm/playwright_ex.
   (still takes the DOM snapshots in every test; on a pass skips only the merge and the save of
   contexts still open at its end), not `:on`. `trace: [mode: ..., snapshots: false]` drops the
   snapshots' cost, but the kept traces then have no DOM snapshots to inspect.
+- `mix playwright.codegen -o test/x_test.exs URL` records a test while a human clicks in the
+  browser, so don't run it unattended.
 - A failed test writes `test-results/<test>/error-context.md` (errors, source, an aria snapshot):
   read it first. A failed test that kept a trace prints the command to open it below ExUnit's
   summary: `mix playwright.cli show-trace <path>`.

@@ -50,7 +50,7 @@ defmodule Playwright.Isomorphic.StringUtils do
     |> String.downcase()
   end
 
-  # formatObject, formatObjectOrVoid, quoteCSSAttributeValue  -- not ported: codegen
+  # formatObject, formatObjectOrVoid, quoteCSSAttributeValue  -- not ported: JavaScript source for codegen (the Elixir generator writes Elixir terms)
   # let normalizedWhitespaceCache: Map<string, string> | undefined;  -- not ported: an optimization
   # cacheNormalizedWhitespaces  -- not ported: only the injected recorder enables the cache
 

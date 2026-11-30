@@ -6,7 +6,7 @@ traces, screenshots and videos of failures. This guide tests an app that runs so
 reached through a base URL, whatever it is written in. `Playwright.Test`'s moduledoc is the
 reference; the guides show how to use it:
 
-- this one: setup, assertions, steps, handlers and the app under test;
+- this one: setup, recording a test, assertions, steps, handlers and the app under test;
 - [Options, devices and projects](test-options.md);
 - [Artifacts, retries and workers](test-artifacts.md);
 - [Porting Playwright Test specs](porting-playwright-test.md), and what isn't supported.
@@ -100,6 +100,35 @@ Each driver call logs `pw:api ...` at `:debug` ([Logging](introduction/getting-s
 so give the test env a logger level (`config :logger, level: :warning`). `ExUnit.start(capture_log:
 true)` prints an in-VM app's logs only for failed tests, as Playwright Test hides the
 `webServer`'s output.
+
+## Recording a test
+
+`mix playwright.codegen` opens a browser and the Playwright Inspector and writes what you do as a
+`Playwright.Case` module. Close the browser to finish:
+
+```sh
+mix playwright.codegen -o test/my_app/sign_up_test.exs http://localhost:4000/sign-up
+```
+
+```elixir
+defmodule SignUpTest do
+  use Playwright.Case, async: true
+
+  test "test", %{page: page} do
+    Page.goto!(page, "http://localhost:4000/sign-up")
+    Page.get_by_label(page, "Email") |> Locator.fill!("ada@example.com")
+    Page.get_by_role(page, :button, name: "Sign up") |> Locator.click!()
+    Expect.to_have_text!(Page.get_by_role(page, :status), "Welcome, ada@example.com")
+  end
+end
+```
+
+Pick assertions in the Inspector's toolbar. The Inspector shows JSONL or JavaScript, not Elixir:
+read the file. An aria snapshot assertion comes without its snapshot, which the test writes on
+its first run. Before keeping the test, rename it and move the base URL to
+`config :playwright, :test, base_url:`. `--target script` writes a `mix run` script instead, and
+codegen's own options (`--device "iPhone 13"`, `--load-storage auth.json`, ...) pass through: see
+`mix help playwright.codegen`.
 
 ## Assertions
 

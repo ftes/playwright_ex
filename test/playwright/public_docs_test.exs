@@ -40,6 +40,7 @@ defmodule Playwright.PublicDocsTest do
       assert shown?.("lib/playwright/page.ex")
       assert shown?.("lib/mix/tasks/playwright.install.ex")
       refute shown?.("lib/playwright/client/page.ex")
+      refute shown?.("lib/playwright/isomorphic/codegen/language.ex")
       refute shown?.("lib/playwright/out_of_process.ex")
     end
   end
