@@ -13,6 +13,7 @@ permissions: {}
 
 env:
   # Only native Elixir paths are eligible. Some files inside them are ports too.
+  # The runner and OpenCode match `*` across `/`: lib/mix/*.ex includes lib/mix/tasks/.
   NIGHTLY_EDIT_PATHS: >-
     lib/playwright/runtime/*.ex lib/playwright/test.ex lib/playwright/test/*.ex lib/mix/*.ex
     test/playwright_test.exs test/playwright/*.exs test/mix/*.exs
@@ -51,13 +52,13 @@ jobs:
           )
           echo "area=${areas[$((10#$(date -u +%j) % ${#areas[@]}))]}" >> "$GITHUB_OUTPUT"
       - id: select
-        uses: ftes/ci/opencode-nightly@66c4daa7a2c9f8e6c904994e2b1a67c58c18a105
+        uses: ftes/ci/opencode-nightly@dc946b2b4ee2215f694e95586bd614000bc1e4f4
         with:
           phase: select
           focus: ${{ steps.focus.outputs.area }}
       - id: infer
         if: steps.select.outputs.eligible == 'true'
-        uses: ftes/ci/opencode-nightly@66c4daa7a2c9f8e6c904994e2b1a67c58c18a105
+        uses: ftes/ci/opencode-nightly@dc946b2b4ee2215f694e95586bd614000bc1e4f4
         with:
           phase: infer
           context-paths: AGENTS.md CONTRIBUTING.md PORTING.md mix.exs docs lib test
@@ -96,7 +97,7 @@ jobs:
           artifact-ids: ${{ needs.infer.outputs.artifact }}
           path: ${{ runner.temp }}/proposal
       - id: normalize
-        uses: ftes/ci/opencode-nightly@66c4daa7a2c9f8e6c904994e2b1a67c58c18a105
+        uses: ftes/ci/opencode-nightly@dc946b2b4ee2215f694e95586bd614000bc1e4f4
         with:
           phase: normalize
           edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
@@ -127,7 +128,7 @@ jobs:
           exit 1
       - name: Check the sealed candidate
         if: steps.seal.outputs.artifact-id != ''
-        uses: ftes/ci/opencode-nightly@66c4daa7a2c9f8e6c904994e2b1a67c58c18a105
+        uses: ftes/ci/opencode-nightly@dc946b2b4ee2215f694e95586bd614000bc1e4f4
         with:
           phase: verify
           edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
@@ -149,7 +150,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.verify.outputs.artifact }}
           path: ${{ runner.temp }}/normalized
-      - uses: ftes/ci/opencode-nightly@66c4daa7a2c9f8e6c904994e2b1a67c58c18a105
+      - uses: ftes/ci/opencode-nightly@dc946b2b4ee2215f694e95586bd614000bc1e4f4
         with:
           phase: publish
           edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
