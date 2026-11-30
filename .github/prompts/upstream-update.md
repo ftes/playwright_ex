@@ -18,7 +18,7 @@ the existing ported code next to whatever you port.
    ```
    git init -q /tmp/playwright
    git -C /tmp/playwright fetch --depth=1 https://github.com/microsoft/playwright tag vFROM tag vTO
-   git -C /tmp/playwright diff --stat vFROM vTO -- packages/playwright-core/src/client packages/playwright/src/matchers tests/page tests/library packages/protocol/spec docs/src/api
+   git -C /tmp/playwright diff --name-status vFROM vTO
    ```
    Read the RELEASE notes too (`gh release view vTO --repo microsoft/playwright`).
 3. Follow PORTING.md "Bumping the pinned version", step by step:
@@ -39,7 +39,7 @@ the existing ported code next to whatever you port.
       driver, Node and browsers) is the PR, and its CI is the check. If the push or
       `gh pr create` fails, stop and end with the command and its error.
    3. PORTING step 3, diffing with `git -C /tmp/playwright diff vFROM vTO -- <paths>`: port
-      every hunk of the client, matchers and specs, then read the runner's diff
+      the applicable hunks across all sources identified in the guide, then read the runner's diff
       (`mix playwright.runner_sources` prints its paths). Use subagents for independent files
       when the diff is large. New runner options, fixtures or defaults go into the PR body under
       "Runner" as features to adopt or skip.
