@@ -62,6 +62,10 @@
 #   * `annotations_edges` - `Playwright.Test.fail/2` tests that fail anyway: one past its timeout
 #     in a Playwright call, one whose `on_exit` callback (registered before `use
 #     Playwright.Test`) fails after its body failed as expected. With the JSON formatter.
+#   * `stdout` - a traced test writing to stdout (itself, from a `Task`, inside `capture_io`) and
+#     starting an `Agent` that outlives it, which an `on_exit` callback run after the test's end
+#     checks is led by the former group leader again and can write: `(agent=>true)`. With the
+#     JSON formatter, as `json`.
 
 # credo:disable-for-this-file Credo.Check.Warning.WrongTestFilename
 
@@ -82,7 +86,7 @@ Application.put_env(:playwright, :test,
   workers: if(mode == "modules", do: 10, else: 8),
   assert_steps: mode != "assert_steps",
   json_output_file:
-    if(mode in ["json", "on_exit", "annotations", "annotations_edges", "fail_table"],
+    if(mode in ["json", "on_exit", "annotations", "annotations_edges", "fail_table", "stdout"],
       do: Path.join(Path.dirname(output_dir), "report.json")
     )
 )
@@ -116,7 +120,7 @@ ExUnit.start(
   only_test_ids: only_test_ids,
   formatters:
     [ExUnit.CLIFormatter] ++
-      if(mode in ["json", "on_exit", "annotations", "annotations_edges", "fail_table"],
+      if(mode in ["json", "on_exit", "annotations", "annotations_edges", "fail_table", "stdout"],
         do: [Playwright.Test.JSONFormatter],
         else: []
       )
@@ -1060,6 +1064,37 @@ case mode do
 
       @tag Playwright.Test.fail()
       test "fails in teardown too", do: flunk("expected")
+    end
+
+  "stdout" ->
+    defmodule StdoutTest do
+      use ExUnit.Case, async: true
+
+      import ExUnit.CaptureIO
+
+      # Before `use Playwright.Test`: its `on_exit` callback runs after the test's end.
+      setup %{test: name} do
+        former = Process.group_leader()
+
+        on_exit(fn ->
+          agent = :persistent_term.get({__MODULE__, name})
+          led? = Agent.get(agent, fn _ -> Process.group_leader() end) == former
+          Agent.get(agent, fn _ -> IO.puts("(late=>written)") end)
+          IO.puts("(agent=>#{led?})")
+        end)
+      end
+
+      use Playwright.Test, trace: :on
+
+      test "writes" do
+        IO.puts("hello")
+        IO.write(:stdio, "no newline")
+        Task.await(Task.async(fn -> IO.puts("from a task") end))
+        assert capture_io(fn -> IO.puts("captured") end) == "captured\n"
+        {:ok, agent} = Agent.start(fn -> nil end)
+        :persistent_term.put({__MODULE__, :"test writes"}, agent)
+        IO.puts("ünïcode")
+      end
     end
 
   "late_reads" ->

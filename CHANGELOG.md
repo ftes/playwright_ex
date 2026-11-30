@@ -65,6 +65,10 @@ Node 26.13.1.
   (`adopt/1`) go to the trace's Console tab, a `server-log` attachment and `error-context.md`'s
   `# Server log`; telemetry handlers report spans (`start_span/0`, `stop_span/3`, `span/4`) as
   steps under the browser action in flight. Elixir only.
+- The test's stdout, of its process and those it starts, in its trace (the trace viewer's
+  Console tab) and its JSON result's `stdout`, as upstream's worker captures `process.stdout`:
+  each test gets a group leader that forwards to ExUnit's, so the output is still printed and
+  `capture_io` works. stderr and Logger's output aren't captured.
 - `Playwright.Test.fail/0,1,2` and `Playwright.Test.annotate/1`, upstream's `test.fail()` and
   `annotation` details, as tags (`@tag Test.fail()`, `@describetag`, `@moduletag`): an expected
   failure passes when its body fails and fails when it passes ("Expected to fail, but passed."),

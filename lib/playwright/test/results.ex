@@ -337,16 +337,28 @@ defmodule Playwright.Test.Results do
         end
 
       {kept, state} ->
-        for test_pid <- kept do
-          :ets.delete(table(), {:info, test_pid})
-          # Its attachments (`TestInfo._attach/3`) and steps (`TestInfo.ended/1`) left.
-          :ets.match_delete(table(), {{:attachment, test_pid, :_}, :_})
-          :ets.delete(table(), {:steps, test_pid})
-        end
+        Enum.each(kept, &forget_finished/1)
 
         tests = for test_pid <- kept, do: {test_pid, runner(state, test_pid)}
         {{:finished, tests}, %{state | results: Map.drop(state.results, kept)}}
     end
+  end
+
+  # The rows of a test whose finish exited.
+  defp forget_finished(test_pid) do
+    # Its registration, if its finish exited before its `take/1` (ExUnit killed it): the test's
+    # group leader (`Playwright.Test.Stdio`) and the recorder stop once it's gone.
+    :ets.delete(table(), {:test, test_pid})
+
+    for {_key, recorder} <- :ets.take(table(), {:recorder, test_pid}),
+        do: Playwright.Test.Recorder.abandon_async(recorder)
+
+    # Its group leader stops now (it checks for the registration while the test finishes).
+    for {_key, stdio} <- :ets.take(table(), {:stdio, test_pid}), do: send(stdio, :finished?)
+    :ets.delete(table(), {:info, test_pid})
+    # Its attachments (`TestInfo._attach/3`) and steps (`TestInfo.ended/1`) left.
+    :ets.match_delete(table(), {{:attachment, test_pid, :_}, :_})
+    :ets.delete(table(), {:steps, test_pid})
   end
 
   defp test_ended(state, pid, test, reason) do

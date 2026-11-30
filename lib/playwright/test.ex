@@ -413,8 +413,8 @@ defmodule Playwright.Test do
   `test.trace` entry (upstream's `TestTracing`) has the steps, nested by the step they run in,
   and the test's errors, so `trace: :on` gives a `trace.zip` also for a test without contexts.
   `attach/2` adds a `test.attach` step with the attachment (the trace's `attachments: false`
-  leaves the attachments out). Not ported: the test's stdout and stderr in the trace, hooks and
-  fixtures as steps, the step's `TestStepInfo` (the body takes no argument, so no
+  leaves the attachments out). The test's stdout is in the trace too (see "Output"). Not ported:
+  hooks and fixtures as steps, the step's `TestStepInfo` (the body takes no argument, so no
   `step.attach`) and its `timeout` (the test's timeout bounds a step).
 
   A step also works in the module's `setup_all` (and processes with it in `$callers`), as
@@ -424,6 +424,24 @@ defmodule Playwright.Test do
   upstream records a `beforeAll` step in the first test (its trace's "Before Hooks") and a
   handler's in the current test: ExUnit runs `setup_all` before any test, and hooks aren't
   steps here.
+
+  ## Output
+
+  The test's stdout (`IO.puts/1`, `IO.write/1`, `IO.inspect/1`), of its process and of the
+  processes it starts, is in its trace (the trace viewer's Console tab) and its result's `stdout`
+  in `Playwright.Test.JSONFormatter`'s report, as upstream's worker captures `process.stdout`, and
+  is still printed where ExUnit prints it. A test has a group leader of its own for that, which
+  forwards every IO request to the one ExUnit gave the test: `ExUnit.CaptureIO.capture_io/1`
+  works as without it (what it captures is not the test's stdout). A process the test started
+  that outlives it gets ExUnit's group leader back at the test's end. A trace has the stdout
+  written while the test records it (from its registration with `trace: :on`, else from its first
+  context).
+
+  Not captured, as deviations: stderr (`IO.puts(:stderr, ...)` writes to `:standard_error`, the
+  VM's one device, which the tests running at once share, so no write tells its test), Logger's
+  output (ExUnit's `capture_log`), and what the module's `setup_all` and the test's `on_exit`
+  callbacks print (their own processes, where upstream's `beforeAll` and `afterEach` output
+  goes to the test).
 
   ## Assertions
 
@@ -550,6 +568,7 @@ defmodule Playwright.Test do
   alias Playwright.Test.Pool
   alias Playwright.Test.Recorder
   alias Playwright.Test.Results
+  alias Playwright.Test.Stdio
   alias Playwright.Test.TestInfo
   alias Playwright.Test.TestTracing
 
@@ -1230,6 +1249,8 @@ defmodule Playwright.Test do
       )
 
       test = __register__(context)
+      # Elixir only: the test's stdout, for its trace and result (`Playwright.Test.Stdio`).
+      if test.test_pid == self(), do: Stdio.start(self())
       timeout = test.test_timeout
       # Each `on_exit` callback gets the test's timeout: half of it for the artifacts.
       budget = if is_integer(timeout), do: div(timeout, 2), else: :infinity
@@ -1346,6 +1367,9 @@ defmodule Playwright.Test do
     deadline = if is_integer(budget), do: System.monotonic_time(:millisecond) + budget, else: :infinity
     Results.finishing(test_pid)
     result = Results.result(test_pid, budget)
+    # The end of its stdout's capture (its chunks are in its trace already), while it is
+    # registered (`Playwright.Test.Stdio`).
+    stdout = Stdio.take(test_pid)
     {test, recorder} = Results.take(test_pid)
     if !test, do: raise("Playwright.Test: the test's registration is gone (the pool restarted since)")
     # For `info/1` in the `on_exit` callbacks that run after this one.
@@ -1371,7 +1395,7 @@ defmodule Playwright.Test do
     info = %{info | attachments: info_attachments(attachments)}
     Results.keep_info(test_pid, info)
     # For the JSON formatter's `test_finished`, which ExUnit sends after the `on_exit` callbacks.
-    JSONFormatter.put_result(test, info.status, attachments, TestInfo.take_steps(test_pid), elem(result, 1))
+    JSONFormatter.put_result(test, info.status, attachments, TestInfo.take_steps(test_pid), elem(result, 1), stdout)
 
     # The list reporter's `npx playwright show-trace <path>`, after the failures as its summary
     # has it: ExUnit prints this test's failure only after its `on_exit` callbacks.

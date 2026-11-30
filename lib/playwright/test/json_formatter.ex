@@ -59,8 +59,9 @@ defmodule Playwright.Test.JSONFormatter do
   `Playwright.Test.annotate/1` and `Playwright.Test.fail/2` (without their `location`); a test of
   `fail/2` has `expectedStatus` `failed`, and its result is its body's, as upstream's: `passed`
   without errors when ExUnit failed it as an unexpected pass, `failed` with the body's errors when
-  ExUnit passed it. Not ported: `stdout` and `stderr` are empty, `tags` too (ExUnit's tags aren't
-  Playwright's); the results have no `workerIndex`,
+  ExUnit passed it. A result's `stdout` is the test's (see "Output" in `Playwright.Test`), each
+  chunk a `text`, or a `buffer` (base64) if it isn't UTF-8. Not ported: `stderr` is empty (never
+  captured), `tags` too (ExUnit's tags aren't Playwright's); the results have no `workerIndex`,
   `parallelIndex` or `shardIndex` (ExUnit runs modules, not workers); the `config` has only
   `rootDir`, `version`, `workers`, `maxFailures`, `preserveOutput`, `reportSlowTests`,
   `metadata` and the projects the tests ran in (without `testIgnore` and `testMatch`).
@@ -92,11 +93,12 @@ defmodule Playwright.Test.JSONFormatter do
   # `steps` (`TestInfo.take_steps/1`), for its `test_finished`, and its `failures`
   # (`Playwright.Test.Results.result/2`'s), the errors of a test of `Playwright.Test.fail/2` that
   # ExUnit passed.
-  def put_result(test, status, attachments, steps, failures \\ []) do
+  def put_result(test, status, attachments, steps, failures \\ [], stdout \\ []) do
     if listening?() do
       result = %{
         status: status,
         failures: failures,
+        stdout: stdout,
         retry: test.retry,
         start_time: test.start_time,
         timeout: test.test_timeout,
@@ -378,8 +380,8 @@ defmodule Playwright.Test.JSONFormatter do
       duration: duration,
       error: error,
       errors: Enum.map(errors, &_serialize_error/1),
-      # stdout, stderr  -- not ported: the test's stdout and stderr
-      stdout: [],
+      stdout: Enum.map(result[:stdout] || [], &stdio_entry/1),
+      # deviation: stderr is never captured (`Playwright.Test.Stdio`).
       stderr: [],
       retry: result[:retry] || this.retry,
       steps: serialize_test_steps(result[:steps]),
@@ -559,7 +561,9 @@ defmodule Playwright.Test.JSONFormatter do
     |> String.trim_leading(".")
   end
 
-  # stdioEntry  -- not ported: the test's stdout and stderr
+  # `stdioEntry`. deviation: a chunk is a binary, its `text` when it is UTF-8, else its `buffer`.
+  defp stdio_entry(chunk), do: if(String.valid?(chunk), do: %{text: chunk}, else: %{buffer: Base.encode64(chunk)})
+
   # removePrivateFields  -- ported as the fields of `config` that `_serialize_report/2` takes
   # serializePatterns  -- not ported: testIgnore, testMatch
 

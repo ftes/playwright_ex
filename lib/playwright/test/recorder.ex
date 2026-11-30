@@ -126,6 +126,12 @@ defmodule Playwright.Test.Recorder do
   def server_call(pid, message), do: call(pid, {:server, message})
 
   @doc """
+  `append_trace_event/2` without waiting, for the test's stdout (`Playwright.Test.Stdio`), which
+  must not hold the writer up while the recorder is busy.
+  """
+  def cast_trace_event(pid, event), do: GenServer.cast(pid, {:append_trace_event, event})
+
+  @doc """
   The listener each driver of `Playwright.Test.BrowserPool` gets when it starts (upstream's
   `_setupArtifacts` `csiListener`, `ArtifactsRecorder`'s and `_contextFactory`'s parts). Its
   context hooks run in the process that creates or closes a context, for every context of the
@@ -531,6 +537,9 @@ defmodule Playwright.Test.Recorder do
   end
 
   @impl true
+  def handle_cast({:append_trace_event, event}, state),
+    do: {:noreply, %{state | tracing: %{state.tracing | trace_events: [event | state.tracing.trace_events]}}}
+
   def handle_cast({:finisher, pid}, state) do
     Process.monitor(pid)
     {:noreply, %{state | finisher: pid}}
@@ -988,6 +997,20 @@ defmodule Playwright.Test.Recorder do
         Task.start(fn -> abandon(pid) end)
         :abandoned
     end
+  end
+
+  @doc """
+  Abandons the recorder `pid` of a test whose finish exited before it took the recording (the
+  pool's cleanup of the finisher's exit): in the background, its contexts left closed, then it
+  stops (its temporary files removed), or is killed if it doesn't answer.
+  """
+  def abandon_async(pid) do
+    Task.start(fn ->
+      forget_rows(pid)
+      abandon(pid)
+    end)
+
+    :ok
   end
 
   # The contexts left closed, and the recorder stopped; killed if it doesn't answer in time (its
