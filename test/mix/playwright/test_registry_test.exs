@@ -33,17 +33,16 @@ defmodule Mix.Playwright.TestRegistryTest do
   setup %{tmp_dir: tmp_dir} do
     File.write!(Path.join(tmp_dir, "registry.md"), @registry)
     File.write!(Path.join(tmp_dir, "rules.txt"), @rules)
-    {rows, subsystems} = TestRegistry.read_registry(Path.join(tmp_dir, "registry.md"))
+    rows = TestRegistry.read_registry(Path.join(tmp_dir, "registry.md"))
     {rules, problems} = TestRegistry.read_rules(Path.join(tmp_dir, "rules.txt"))
-    %{rows: rows, subsystems: subsystems, rules: rules, problems: problems}
+    %{rows: rows, rules: rules, problems: problems}
   end
 
-  test "read_registry/1: rows, subsystems", %{rows: rows, subsystems: subsystems} do
-    assert subsystems == [{"CC", "Client certificates"}]
+  test "read_registry/1: rows", %{rows: rows} do
     assert Enum.map(rows, & &1.id) == ~w(CC-001 CC-013 CC-040 CC-041 BC-073)
     assert Enum.at(rows, 3).title == "should escape `a`"
 
-    assert %{file: "library/browsercontext-reuse", copies: 2, title: "reuse {launch, connect} › should reset"} =
+    assert %{file: "library/browsercontext-reuse", title: "reuse {launch, connect} › should reset"} =
              List.last(rows)
   end
 
