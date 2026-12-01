@@ -38,7 +38,7 @@ jobs:
       trusted: ${{ steps.guard.outputs.trusted }}
     steps:
       - id: gate
-        uses: ftes/ci/opencode@1e9e77e2fba23989bc71e869e8e22f9a28eed3be # v1.0.22
+        uses: ftes/ci/opencode@166cc445ee65cad8e1c76901b2c5a1c10615d66e # v1.0.23
         with:
           mode: gate
       - if: steps.gate.outputs.run == 'true'
@@ -95,9 +95,9 @@ jobs:
           ref: ${{ needs.gate.outputs.trusted }}
           persist-credentials: false
           fetch-depth: 0
-      - uses: ftes/ci/opencode-install@1e9e77e2fba23989bc71e869e8e22f9a28eed3be # v1.0.22
+      - uses: ftes/ci/opencode-install@166cc445ee65cad8e1c76901b2c5a1c10615d66e # v1.0.23
       - id: auth
-        uses: ftes/ci/opencode-auth@1e9e77e2fba23989bc71e869e8e22f9a28eed3be # v1.0.22
+        uses: ftes/ci/opencode-auth@166cc445ee65cad8e1c76901b2c5a1c10615d66e # v1.0.23
         with:
           client-id: ${{ vars.OPENCODE_CLIENT_ID }}
       - name: Switch to the authorized worktree
@@ -117,7 +117,7 @@ jobs:
           fi
       - name: Set up toolchain and deps
         continue-on-error: true
-        uses: ftes/ci/setup@1e9e77e2fba23989bc71e869e8e22f9a28eed3be # v1.0.22
+        uses: ftes/ci/setup@166cc445ee65cad8e1c76901b2c5a1c10615d66e # v1.0.23
       - name: Restore the committed lockfile before running the command
         run: |
           if git cat-file -e HEAD:mix.lock 2>/dev/null; then
@@ -131,7 +131,7 @@ jobs:
           PW_CACHE_DIR: ${{ github.workspace }}/tmp/playwright-upstream
         run: mix playwright.upstream
       - name: Run command and publish
-        uses: ftes/ci/opencode@1e9e77e2fba23989bc71e869e8e22f9a28eed3be # v1.0.22
+        uses: ftes/ci/opencode@166cc445ee65cad8e1c76901b2c5a1c10615d66e # v1.0.23
         with:
           mode: command
           branch: ${{ needs.gate.outputs.branch }}
