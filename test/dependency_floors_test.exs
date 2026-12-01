@@ -7,7 +7,9 @@ defmodule Playwright.DependencyFloorsTest do
   # CI's oldest lane runs mix.lock.oldest, so it tests a floor only when the lock holds it. There
   # are no runtime dependencies yet, so this holds trivially; it keeps a new one at its floor.
   test "mix.lock.oldest locks every runtime dependency at its floor" do
-    {lock, _binding} = Code.eval_file(@oldest_lock)
+    # As Mix.Dep.Lock.read/1 reads it: without warnings (since Elixir 1.20, on the quoted keys).
+    opts = [file: @oldest_lock, emit_warnings: false]
+    {lock, _binding} = @oldest_lock |> File.read!() |> Code.string_to_quoted!(opts) |> Code.eval_quoted([], opts)
 
     floors =
       for dep <- Mix.Project.config()[:deps],
