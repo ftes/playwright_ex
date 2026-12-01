@@ -364,7 +364,7 @@ driver doesn't ship: `mix playwright.cli show-report` is an unknown command.
 | Feature | | Elixir / note |
 |---|---|---|
 | trace viewer | ✓ | `mix playwright.cli show-trace`, [trace.playwright.dev](https://trace.playwright.dev) |
-| UI mode, watch mode | ✗ | not planned: they run in Playwright Test's runner (`runner/testServer.ts`, `watchMode.ts`), and are JS-only, as the other clients have none; a failed test's trace opens in the trace viewer |
+| UI mode, watch mode | ✗ | not planned: JS-only (no other client has them). `mix test --stale` runs only what a change affects, the `mix_test_watch` package reruns on save, and a failed test's trace opens in the trace viewer |
 | VS Code extension | ✗ | not planned: it lists, runs and debugs the tests of `@playwright/test`; ExUnit's tests are an Elixir extension's (ElixirLS, Expert) |
 
 ### Agents and MCP

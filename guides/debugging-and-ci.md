@@ -92,6 +92,29 @@ PWDEBUG=1 mix test --trace test/my_app/sign_up_test.exs:12
 sets no timeout and one worker. Without it, ExUnit's timeout ends the test mid-inspection, and its
 contexts close.
 
+To drive the page from IEx, run the test under `iex -S mix test --trace`: `require IEx` and
+`IEx.pry()` in the test stop there with `page` bound (`--breakpoints` needs `--trace` too). To
+stop at a failure with the page still open, pry in an `on_exit` callback, which runs before
+`Playwright.Test` closes the test's contexts:
+
+```elixir
+setup %{test_pid: test_pid} do
+  if IEx.started?() do
+    on_exit(fn ->
+      if Playwright.Test.info(test_pid).status == :failed do
+        require IEx
+        IEx.pry()
+      end
+    end)
+  end
+
+  :ok
+end
+```
+
+`Page.pause!(page)` at the prompt opens the Inspector in a headed browser (`headless: false`);
+headless, it returns at once.
+
 The driver's own logs go to stderr with `DEBUG=pw:api` in its environment:
 
 ```elixir
