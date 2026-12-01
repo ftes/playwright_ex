@@ -552,7 +552,9 @@ defmodule Playwright.Test.ContextOptionsTest.TagsTest do
     assert language(page) == "fr-FR"
   end
 
-  for {name, locale} <- [{"german", "de-AT"}, {"french", "fr-CA"}] do
+  # Locales macOS has a localization for: WebKit on macOS reports the nearest one's
+  # (de-AT as de-DE).
+  for {name, locale} <- [{"portuguese", "pt-BR"}, {"french", "fr-CA"}] do
     @tag Playwright.Test.use(locale: locale)
     test "a generated test's own options: #{name}", %{page: page} do
       assert language(page) == unquote(locale)
