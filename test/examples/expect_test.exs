@@ -10,8 +10,6 @@ defmodule Playwright.Examples.ExpectTest do
   alias Playwright.APIResponse
   alias Playwright.TestServer
 
-  @list "<ul><li>Text 1</li><li>Text 2</li><li>Text 3</li></ul>"
-
   example "LocatorAssertions",
     js: ~S"""
     import { test, expect } from '@playwright/test';
@@ -357,38 +355,6 @@ defmodule Playwright.Examples.ExpectTest do
     Expect.to_contain_text!(locator, ~r/\d messages/)
   end
 
-  # Each failing assertion takes the expect timeout (10 s in the tests). Upstream marks the last
-  # one failing, but the driver passes it (one element, whose text contains "Text 3").
-  @tag timeout: 60_000
-  example "LocatorAssertions.toContainText",
-    js: ~S"""
-    // ✓ Contains the right items in the right order
-    await expect(page.locator('ul > li')).toContainText(['Text 1', 'Text 3']);
-
-    // ✖ Wrong order
-    await expect(page.locator('ul > li')).toContainText(['Text 3', 'Text 2']);
-
-    // ✖ No item contains this text
-    await expect(page.locator('ul > li')).toContainText(['Some 33']);
-
-    // ✖ Locator points to the outer list element, not to the list items
-    await expect(page.locator('ul')).toContainText(['Text 3']);
-    """,
-    html: @list do
-    # ✓ Contains the right items in the right order
-    Page.locator(page, "ul > li") |> Expect.to_contain_text!(["Text 1", "Text 3"])
-
-    # ✖ Wrong order
-    {:error, _} = Page.locator(page, "ul > li") |> Expect.to_contain_text(["Text 3", "Text 2"])
-
-    # ✖ No item contains this text
-    {:error, _} = Page.locator(page, "ul > li") |> Expect.to_contain_text(["Some 33"])
-
-    # ✖ Locator points to the outer list element, not to the list items
-    # (in fact it passes: the list's text contains "Text 3")
-    :ok = Page.locator(page, "ul") |> Expect.to_contain_text(["Text 3"])
-  end
-
   example "LocatorAssertions.toHaveAccessibleDescription",
     js: ~S"""
     const locator = page.getByTestId('save-button');
@@ -544,36 +510,6 @@ defmodule Playwright.Examples.ExpectTest do
     Expect.to_have_text!(locator, ~r/Welcome, .*/)
   end
 
-  # Each failing assertion takes the expect timeout (10 s in the tests).
-  @tag timeout: 60_000
-  example "LocatorAssertions.toHaveText",
-    js: ~S"""
-    // ✓ Has the right items in the right order
-    await expect(page.locator('ul > li')).toHaveText(['Text 1', 'Text 2', 'Text 3']);
-
-    // ✖ Wrong order
-    await expect(page.locator('ul > li')).toHaveText(['Text 3', 'Text 2', 'Text 1']);
-
-    // ✖ Last item does not match
-    await expect(page.locator('ul > li')).toHaveText(['Text 1', 'Text 2', 'Text']);
-
-    // ✖ Locator points to the outer list element, not to the list items
-    await expect(page.locator('ul')).toHaveText(['Text 1', 'Text 2', 'Text 3']);
-    """,
-    html: @list do
-    # ✓ Has the right items in the right order
-    Page.locator(page, "ul > li") |> Expect.to_have_text!(["Text 1", "Text 2", "Text 3"])
-
-    # ✖ Wrong order
-    {:error, _} = Page.locator(page, "ul > li") |> Expect.to_have_text(["Text 3", "Text 2", "Text 1"])
-
-    # ✖ Last item does not match
-    {:error, _} = Page.locator(page, "ul > li") |> Expect.to_have_text(["Text 1", "Text 2", "Text"])
-
-    # ✖ Locator points to the outer list element, not to the list items
-    {:error, _} = Page.locator(page, "ul") |> Expect.to_have_text(["Text 1", "Text 2", "Text 3"])
-  end
-
   example "LocatorAssertions.toHaveValue",
     js: ~S"""
     const locator = page.locator('input[type=number]');
@@ -676,5 +612,83 @@ defmodule Playwright.Examples.ExpectTest do
       params = URI.decode_query(url.query || "")
       Map.has_key?(params, "search") and Map.has_key?(params, "options") and params["id"] == "5"
     end)
+  end
+end
+
+# Its own module, so ExUnit runs it alongside the others: its failing assertions wait out the
+# expect timeout.
+defmodule Playwright.Examples.ExpectToContainTextTest do
+  use Playwright.ExampleCase, async: true
+
+  @list "<ul><li>Text 1</li><li>Text 2</li><li>Text 3</li></ul>"
+
+  # Each failing assertion takes the expect timeout (10 s in the tests). Upstream marks the last
+  # one failing, but the driver passes it (one element, whose text contains "Text 3").
+  @tag timeout: 60_000
+  example "LocatorAssertions.toContainText",
+    js: ~S"""
+    // ✓ Contains the right items in the right order
+    await expect(page.locator('ul > li')).toContainText(['Text 1', 'Text 3']);
+
+    // ✖ Wrong order
+    await expect(page.locator('ul > li')).toContainText(['Text 3', 'Text 2']);
+
+    // ✖ No item contains this text
+    await expect(page.locator('ul > li')).toContainText(['Some 33']);
+
+    // ✖ Locator points to the outer list element, not to the list items
+    await expect(page.locator('ul')).toContainText(['Text 3']);
+    """,
+    html: @list do
+    # ✓ Contains the right items in the right order
+    Page.locator(page, "ul > li") |> Expect.to_contain_text!(["Text 1", "Text 3"])
+
+    # ✖ Wrong order
+    {:error, _} = Page.locator(page, "ul > li") |> Expect.to_contain_text(["Text 3", "Text 2"])
+
+    # ✖ No item contains this text
+    {:error, _} = Page.locator(page, "ul > li") |> Expect.to_contain_text(["Some 33"])
+
+    # ✖ Locator points to the outer list element, not to the list items
+    # (in fact it passes: the list's text contains "Text 3")
+    :ok = Page.locator(page, "ul") |> Expect.to_contain_text(["Text 3"])
+  end
+end
+
+# Its own module, so ExUnit runs it alongside the others: its failing assertions wait out the
+# expect timeout.
+defmodule Playwright.Examples.ExpectToHaveTextTest do
+  use Playwright.ExampleCase, async: true
+
+  @list "<ul><li>Text 1</li><li>Text 2</li><li>Text 3</li></ul>"
+
+  # Each failing assertion takes the expect timeout (10 s in the tests).
+  @tag timeout: 60_000
+  example "LocatorAssertions.toHaveText",
+    js: ~S"""
+    // ✓ Has the right items in the right order
+    await expect(page.locator('ul > li')).toHaveText(['Text 1', 'Text 2', 'Text 3']);
+
+    // ✖ Wrong order
+    await expect(page.locator('ul > li')).toHaveText(['Text 3', 'Text 2', 'Text 1']);
+
+    // ✖ Last item does not match
+    await expect(page.locator('ul > li')).toHaveText(['Text 1', 'Text 2', 'Text']);
+
+    // ✖ Locator points to the outer list element, not to the list items
+    await expect(page.locator('ul')).toHaveText(['Text 1', 'Text 2', 'Text 3']);
+    """,
+    html: @list do
+    # ✓ Has the right items in the right order
+    Page.locator(page, "ul > li") |> Expect.to_have_text!(["Text 1", "Text 2", "Text 3"])
+
+    # ✖ Wrong order
+    {:error, _} = Page.locator(page, "ul > li") |> Expect.to_have_text(["Text 3", "Text 2", "Text 1"])
+
+    # ✖ Last item does not match
+    {:error, _} = Page.locator(page, "ul > li") |> Expect.to_have_text(["Text 1", "Text 2", "Text"])
+
+    # ✖ Locator points to the outer list element, not to the list items
+    {:error, _} = Page.locator(page, "ul") |> Expect.to_have_text(["Text 1", "Text 2", "Text 3"])
   end
 end

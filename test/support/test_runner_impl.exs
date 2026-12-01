@@ -348,20 +348,21 @@ case mode do
     defmodule SoftErrorsTest do
       use Playwright.Case, async: true
 
+      # A missing aria snapshot is written past the matcher's timeout: a short one.
       test "writes a snapshot", %{page: page} do
         Page.set_content!(page, "<h1>One</h1>")
-        Expect.to_match_aria_snapshot!(page)
+        Expect.to_match_aria_snapshot!(page, timeout: 500)
       end
 
       test "writes two", %{page: page} do
         Page.set_content!(page, "<h1>Two</h1>")
-        Expect.to_match_aria_snapshot!(page, name: "two.aria.yml")
+        Expect.to_match_aria_snapshot!(page, name: "two.aria.yml", timeout: 500)
         Task.await(Task.async(fn -> Expect.to_have_screenshot!(page, name: "two.png") end))
       end
 
       test "fails after writing one", %{page: page} do
         Page.set_content!(page, "<h1>Three</h1>")
-        Expect.to_match_aria_snapshot!(page)
+        Expect.to_match_aria_snapshot!(page, timeout: 500)
         flunk("on purpose")
       end
 
