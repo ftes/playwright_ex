@@ -6,7 +6,7 @@
 
 defmodule Playwright.Expect do
   @moduledoc ~S"""
-  Web-first assertions: the methods of [`LocatorAssertions`](https://playwright.dev/docs/api/class-locatorassertions), [`PageAssertions`](https://playwright.dev/docs/api/class-pageassertions) and [`APIResponseAssertions`](https://playwright.dev/docs/api/class-apiresponseassertions), as functions of their receiver.
+  Web-first assertions: the methods of [`LocatorAssertions`](https://playwright.dev/docs/api/class-locatorassertions), [`PageAssertions`](https://playwright.dev/docs/api/class-pageassertions) and [`APIResponseAssertions`](https://playwright.dev/docs/api/class-apiresponseassertions), as functions of their receiver, and [`SnapshotAssertions`](https://playwright.dev/docs/api/class-snapshotassertions)' `to_match_snapshot/2` of a value.
 
   `expect(locator).toHaveText(expected)` is `to_have_text(locator, expected)`, `expect(locator).not.toHaveText(expected)` is `not_to_have_text(locator, expected)` or `locator |> not_() |> to_have_text(expected)`, and a soft assertion is `locator |> soft() |> to_have_text(expected)` (see `soft/1`). They retry until the expectation is met or the timeout (5 seconds by default, see Configuration below) passes, then return `:ok` or `{:error, %Playwright.ExpectError{}}` whose `matcherResult` mirrors JS; the bang forms raise the `Playwright.ExpectError` ([Testing with ExUnit](testing-with-exunit.md) shows how to wrap it in an `ExUnit.AssertionError`).
 
@@ -44,14 +44,17 @@ defmodule Playwright.Expect do
       `:scale`, `:style_path`, `:threshold` and `:timeout` (over the expect `:timeout`, under a
       call's), as in `[max_diff_pixels: 10]`, and the config's own `:type` (`:png` or `:webp`, of
       an unnamed snapshot) and `:path_template` (see "Snapshots" in `Playwright.Test`).
+    * `:to_match_snapshot` - Defaults of `Playwright.Expect.to_match_snapshot/2`'s options:
+      `:max_diff_pixels`, `:max_diff_pixel_ratio` and `:threshold`.
     * `:to_match_aria_snapshot` - `:children` (`:contain`, `:equal` or `:deep_equal`: the
       `/children` mode of a snapshot that sets none) and `:path_template`.
 
   The snapshot keys:
 
-    * `:update_snapshots` - When `to_have_screenshot` and `to_match_aria_snapshot` write snapshots:
-      `:all`, `:changed`, `:missing`, `:none` or `:default` (the default: write missing ones,
-      which fails a `Playwright.Test` test at its end, as upstream's). A snapshot is written to
+    * `:update_snapshots` - When `to_have_screenshot`, `to_match_snapshot` and
+      `to_match_aria_snapshot` write snapshots: `:all`, `:changed`, `:missing`, `:none` or
+      `:default` (the default: write missing ones, which fails a `Playwright.Test` test at its
+      end, as upstream's). A snapshot is written to
       the file its `name:` resolves to in a `Playwright.Test` test, or to its `path:`. An
       inline aria snapshot is not written into the test source, so where upstream suggests a
       rebaseline (an empty snapshot, or any under `:all` or a mismatch under `:changed`) the
@@ -74,7 +77,15 @@ defmodule Playwright.Expect do
   @typedoc "A negated (`not_/1`), soft (`soft/1`) or messaged (`message/2`) receiver: `expect(actual).not`, `expect.soft(actual)`, `expect(actual, message)` in JS."
   @type t(actual) :: %__MODULE__{actual: actual, isNot: boolean(), isSoft: boolean(), message: String.t() | nil}
   @typedoc "A negated, soft or messaged receiver of any matcher."
-  @type t :: t(Playwright.Locator.t() | Playwright.Page.t() | Playwright.APIResponse.t() | (-> term()))
+  @type t ::
+          t(
+            Playwright.Locator.t()
+            | Playwright.Page.t()
+            | Playwright.APIResponse.t()
+            | String.t()
+            | {:binary, binary()}
+            | (-> term())
+          )
 
   defstruct [:actual, isNot: false, isSoft: false, message: nil]
 
@@ -94,7 +105,13 @@ defmodule Playwright.Expect do
   *Since Playwright 1.20.*
   """
   @spec not_(actual | t(actual)) :: t(actual)
-        when actual: Playwright.Locator.t() | Playwright.Page.t() | Playwright.APIResponse.t() | (-> term())
+        when actual:
+               Playwright.Locator.t()
+               | Playwright.Page.t()
+               | Playwright.APIResponse.t()
+               | String.t()
+               | {:binary, binary()}
+               | (-> term())
   def not_(%__MODULE__{isNot: true}),
     do: raise(ArgumentError, "expect.not: the receiver is negated already (JS has no expect(x).not.not)")
 
@@ -119,7 +136,13 @@ defmodule Playwright.Expect do
   In Elixir, `soft/1` wraps the receiver as `not_/1` does, in either order: `locator |> Expect.soft() |> Expect.not_()` is `expect.soft(locator).not`, and the `not_to_*` matchers take a soft receiver too. In a `Playwright.Test` test, a failed soft matcher returns `:ok` (the bang form too) and the test fails at the end of its body with all its errors. Outside such a test it fails as any matcher.
   """
   @spec soft(actual | t(actual)) :: t(actual)
-        when actual: Playwright.Locator.t() | Playwright.Page.t() | Playwright.APIResponse.t() | (-> term())
+        when actual:
+               Playwright.Locator.t()
+               | Playwright.Page.t()
+               | Playwright.APIResponse.t()
+               | String.t()
+               | {:binary, binary()}
+               | (-> term())
   def soft(%__MODULE__{} = expect), do: %{expect | isSoft: true}
   def soft(actual), do: %__MODULE__{actual: actual, isSoft: true}
 
@@ -135,7 +158,13 @@ defmodule Playwright.Expect do
   In Elixir, `message/2` wraps the receiver as `not_/1` and `soft/1` do, in any order with them: `locator |> Expect.soft() |> Expect.message("my soft assertion")` is a soft assertion with a custom message. The message is the matcher's step title in a `Playwright.Test` test and the first paragraph of its `Playwright.ExpectError`. A `:message` option of `poll/3` wins over it.
   """
   @spec message(actual | t(actual), String.t()) :: t(actual)
-        when actual: Playwright.Locator.t() | Playwright.Page.t() | Playwright.APIResponse.t() | (-> term())
+        when actual:
+               Playwright.Locator.t()
+               | Playwright.Page.t()
+               | Playwright.APIResponse.t()
+               | String.t()
+               | {:binary, binary()}
+               | (-> term())
   def message(%__MODULE__{} = expect, message) when is_binary(message), do: %{expect | message: message}
   def message(actual, message) when is_binary(message), do: %__MODULE__{actual: actual, message: message}
 
@@ -5280,6 +5309,189 @@ defmodule Playwright.Expect do
     end)
   end
 
+  @to_match_snapshot_options {:object,
+                              %{
+                                name: {:name, nil},
+                                path: {:path, nil},
+                                max_diff_pixel_ratio: {:maxDiffPixelRatio, nil},
+                                max_diff_pixels: {:maxDiffPixels, nil},
+                                threshold: {:threshold, nil}
+                              }}
+
+  @typedoc "Options of `to_match_snapshot/2`, see its docs."
+  @type to_match_snapshot_options ::
+          [
+            name: String.t() | [String.t()],
+            path: String.t(),
+            max_diff_pixel_ratio: number(),
+            max_diff_pixels: integer(),
+            threshold: number()
+          ]
+          | %{
+              optional(:name) => String.t() | [String.t()],
+              optional(:path) => String.t(),
+              optional(:max_diff_pixel_ratio) => number(),
+              optional(:max_diff_pixels) => integer(),
+              optional(:threshold) => number()
+            }
+
+  @doc ~S"""
+  > #### Caution {: .warning}
+  >
+  > To compare screenshots, use `Playwright.Expect.to_have_screenshot/2` instead.
+
+  Ensures that passed value, either a `string` or a `Buffer`, matches the expected snapshot stored in the test snapshots directory.
+
+  **Usage**
+
+  ```elixir
+  Expect.to_match_snapshot!(Page.content!(page), name: "page.txt")
+
+  # A Buffer is {:binary, bytes}: an image is compared pixel by pixel.
+  Expect.to_match_snapshot!({:binary, Page.screenshot!(page)}, name: "landing-page.png", max_diff_pixels: 27)
+
+  # Path segments
+  Expect.to_match_snapshot!({:binary, Page.screenshot!(page)}, name: ["landing", "step2.png"])
+
+  # Outside a Playwright.Test test
+  Expect.to_match_snapshot!(Page.content!(page), path: "test/snapshots/page.txt")
+  ```
+
+  Learn more about [visual comparisons](https://playwright.dev/docs/test-snapshots).
+
+  In Elixir, the value is a string, or `{:binary, bytes}` for a Buffer: wrap binary data such as `Page.screenshot!/2`'s, as a plain binary is a string, compared as text.
+
+  *Since Playwright 1.22.*
+
+  ## Options
+
+  * `:name` (`t:String.t/0` | list of `t:String.t/0`) - Snapshot name.
+
+    In Elixir, a test of `Playwright.Test` resolves it to a file (see "Snapshots" in its docs).
+  * `:path` (`t:String.t/0`) - The snapshot file, in place of `:name`, required outside a `Playwright.Test` test.
+  * `:max_diff_pixel_ratio` (`t:number/0`) - An acceptable ratio of pixels that are different to the total amount of pixels, between `0` and `1`. Default is configurable with `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Note that `:threshold` defines which pixels are considered different.
+  * `:max_diff_pixels` (`t:integer/0`) - An acceptable amount of pixels that could be different. Default is configurable with `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Note that `:threshold` defines which pixels are considered different.
+  * `:threshold` (`t:number/0`) - An acceptable perceived color difference in the [YIQ color space](https://en.wikipedia.org/wiki/YIQ)
+    between the same pixel in compared images, between zero (strict) and one (lax), default is configurable with
+    `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Defaults to `0.2`.
+  """
+  @spec to_match_snapshot(
+          String.t() | {:binary, binary()} | t(String.t() | {:binary, binary()}),
+          to_match_snapshot_options()
+        ) :: :ok | {:error, Playwright.error()}
+  def to_match_snapshot(value, options \\ []) do
+    {value, info} = Facade.matcher_info(value, false, "expect.toMatchSnapshot")
+    options = Facade.options!(options, @to_match_snapshot_options, "expect.toMatchSnapshot", __ENV__.function)
+
+    Facade.matcher(fn ->
+      Playwright.Matchers.Expect.create_matcher(
+        "toMatchSnapshot",
+        info,
+        value,
+        &Playwright.Matchers.ToMatchSnapshot.to_match_snapshot/3
+      ).([options])
+    end)
+  end
+
+  @doc "Like `to_match_snapshot/2`, but raises `Playwright.ExpectError` when the expectation is not met."
+  @spec to_match_snapshot!(
+          String.t() | {:binary, binary()} | t(String.t() | {:binary, binary()}),
+          to_match_snapshot_options()
+        ) :: :ok
+  def to_match_snapshot!(value, options \\ []) do
+    {value, info} = Facade.matcher_info(value, false, "expect.toMatchSnapshot")
+    options = Facade.options!(options, @to_match_snapshot_options, "expect.toMatchSnapshot", __ENV__.function)
+
+    Facade.matcher!(fn ->
+      Playwright.Matchers.Expect.create_matcher(
+        "toMatchSnapshot",
+        info,
+        value,
+        &Playwright.Matchers.ToMatchSnapshot.to_match_snapshot/3
+      ).([options])
+    end)
+  end
+
+  @not_to_match_snapshot_options {:object,
+                                  %{
+                                    name: {:name, nil},
+                                    path: {:path, nil},
+                                    max_diff_pixel_ratio: {:maxDiffPixelRatio, nil},
+                                    max_diff_pixels: {:maxDiffPixels, nil},
+                                    threshold: {:threshold, nil}
+                                  }}
+
+  @typedoc "Options of `not_to_match_snapshot/2`, see its docs."
+  @type not_to_match_snapshot_options ::
+          [
+            name: String.t() | [String.t()],
+            path: String.t(),
+            max_diff_pixel_ratio: number(),
+            max_diff_pixels: integer(),
+            threshold: number()
+          ]
+          | %{
+              optional(:name) => String.t() | [String.t()],
+              optional(:path) => String.t(),
+              optional(:max_diff_pixel_ratio) => number(),
+              optional(:max_diff_pixels) => integer(),
+              optional(:threshold) => number()
+            }
+
+  @doc ~S"""
+  The opposite of `to_match_snapshot/2`: `expect(x).not.toMatchSnapshot(...)` in JS.
+
+  *Since Playwright 1.22.*
+
+  ## Options
+
+  * `:name` (`t:String.t/0` | list of `t:String.t/0`) - Snapshot name.
+
+    In Elixir, a test of `Playwright.Test` resolves it to a file (see "Snapshots" in its docs).
+  * `:path` (`t:String.t/0`) - The snapshot file, in place of `:name`, required outside a `Playwright.Test` test.
+  * `:max_diff_pixel_ratio` (`t:number/0`) - An acceptable ratio of pixels that are different to the total amount of pixels, between `0` and `1`. Default is configurable with `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Note that `:threshold` defines which pixels are considered different.
+  * `:max_diff_pixels` (`t:integer/0`) - An acceptable amount of pixels that could be different. Default is configurable with `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Note that `:threshold` defines which pixels are considered different.
+  * `:threshold` (`t:number/0`) - An acceptable perceived color difference in the [YIQ color space](https://en.wikipedia.org/wiki/YIQ)
+    between the same pixel in compared images, between zero (strict) and one (lax), default is configurable with
+    `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Defaults to `0.2`.
+  """
+  @spec not_to_match_snapshot(
+          String.t() | {:binary, binary()} | t(String.t() | {:binary, binary()}),
+          not_to_match_snapshot_options()
+        ) :: :ok | {:error, Playwright.error()}
+  def not_to_match_snapshot(value, options \\ []) do
+    {value, info} = Facade.matcher_info(value, true, "expect.notToMatchSnapshot")
+    options = Facade.options!(options, @not_to_match_snapshot_options, "expect.notToMatchSnapshot", __ENV__.function)
+
+    Facade.matcher(fn ->
+      Playwright.Matchers.Expect.create_matcher(
+        "toMatchSnapshot",
+        info,
+        value,
+        &Playwright.Matchers.ToMatchSnapshot.to_match_snapshot/3
+      ).([options])
+    end)
+  end
+
+  @doc "Like `not_to_match_snapshot/2`, but raises `Playwright.ExpectError` when the expectation is not met."
+  @spec not_to_match_snapshot!(
+          String.t() | {:binary, binary()} | t(String.t() | {:binary, binary()}),
+          not_to_match_snapshot_options()
+        ) :: :ok
+  def not_to_match_snapshot!(value, options \\ []) do
+    {value, info} = Facade.matcher_info(value, true, "expect.notToMatchSnapshot")
+    options = Facade.options!(options, @not_to_match_snapshot_options, "expect.notToMatchSnapshot", __ENV__.function)
+
+    Facade.matcher!(fn ->
+      Playwright.Matchers.Expect.create_matcher(
+        "toMatchSnapshot",
+        info,
+        value,
+        &Playwright.Matchers.ToMatchSnapshot.to_match_snapshot/3
+      ).([options])
+    end)
+  end
+
   @to_pass_options {:object, %{intervals: {:intervals, nil}, timeout: {:timeout, nil}}}
 
   @typedoc "Options of `to_pass/2`, see its docs."
@@ -7015,6 +7227,82 @@ defmodule Playwright.Expect do
     ]
   end
 
+  def __options__(:to_match_snapshot) do
+    [
+      name: %{
+        type_doc: "`t:String.t/0` | list of `t:String.t/0`",
+        doc: "Snapshot name.",
+        since: nil,
+        spec: quote(do: String.t() | [String.t()])
+      },
+      path: %{
+        type_doc: "`t:String.t/0`",
+        doc: "The snapshot file, in place of `:name`, required outside a `Playwright.Test` test.",
+        since: nil,
+        spec: quote(do: String.t())
+      },
+      max_diff_pixel_ratio: %{
+        type_doc: "`t:number/0`",
+        doc:
+          "An acceptable ratio of pixels that are different to the total amount of pixels, between `0` and `1`. Default is configurable with `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Note that `:threshold` defines which pixels are considered different.",
+        since: nil,
+        spec: quote(do: number())
+      },
+      max_diff_pixels: %{
+        type_doc: "`t:integer/0`",
+        doc:
+          "An acceptable amount of pixels that could be different. Default is configurable with `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Note that `:threshold` defines which pixels are considered different.",
+        since: nil,
+        spec: quote(do: integer())
+      },
+      threshold: %{
+        type_doc: "`t:number/0`",
+        doc:
+          "An acceptable perceived color difference in the [YIQ color space](https://en.wikipedia.org/wiki/YIQ) between the same pixel in compared images, between zero (strict) and one (lax), default is configurable with `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Defaults to `0.2`.",
+        since: nil,
+        spec: quote(do: number())
+      }
+    ]
+  end
+
+  def __options__(:not_to_match_snapshot) do
+    [
+      name: %{
+        type_doc: "`t:String.t/0` | list of `t:String.t/0`",
+        doc: "Snapshot name.",
+        since: nil,
+        spec: quote(do: String.t() | [String.t()])
+      },
+      path: %{
+        type_doc: "`t:String.t/0`",
+        doc: "The snapshot file, in place of `:name`, required outside a `Playwright.Test` test.",
+        since: nil,
+        spec: quote(do: String.t())
+      },
+      max_diff_pixel_ratio: %{
+        type_doc: "`t:number/0`",
+        doc:
+          "An acceptable ratio of pixels that are different to the total amount of pixels, between `0` and `1`. Default is configurable with `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Note that `:threshold` defines which pixels are considered different.",
+        since: nil,
+        spec: quote(do: number())
+      },
+      max_diff_pixels: %{
+        type_doc: "`t:integer/0`",
+        doc:
+          "An acceptable amount of pixels that could be different. Default is configurable with `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Note that `:threshold` defines which pixels are considered different.",
+        since: nil,
+        spec: quote(do: integer())
+      },
+      threshold: %{
+        type_doc: "`t:number/0`",
+        doc:
+          "An acceptable perceived color difference in the [YIQ color space](https://en.wikipedia.org/wiki/YIQ) between the same pixel in compared images, between zero (strict) and one (lax), default is configurable with `expect` in `config :playwright, :test` (see the configuration in `Playwright.Expect`). Defaults to `0.2`.",
+        since: nil,
+        spec: quote(do: number())
+      }
+    ]
+  end
+
   def __options__(:to_pass) do
     [
       intervals: %{
@@ -7140,6 +7428,8 @@ defmodule Playwright.Expect do
   def __options_type__(:not_to_have_title), do: @not_to_have_title_options
   def __options_type__(:to_have_url), do: @to_have_url_options
   def __options_type__(:not_to_have_url), do: @not_to_have_url_options
+  def __options_type__(:to_match_snapshot), do: @to_match_snapshot_options
+  def __options_type__(:not_to_match_snapshot), do: @not_to_match_snapshot_options
   def __options_type__(:to_pass), do: @to_pass_options
   def __options_type__(:not_to_pass), do: @not_to_pass_options
   def __options_type__(:poll), do: @poll_options

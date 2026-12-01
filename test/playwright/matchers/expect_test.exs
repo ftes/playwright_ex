@@ -112,7 +112,7 @@ defmodule Playwright.Matchers.ExpectTest do
 
     assert_raise ArgumentError,
                  ~s(config :playwright, :test: unknown option expect."timeout", expected one of timeout, ) <>
-                   "to_have_screenshot, to_match_aria_snapshot, to_pass",
+                   "to_have_screenshot, to_match_snapshot, to_match_aria_snapshot, to_pass",
                  fn -> Expect.app_env_expect_config(expect: [{"timeout", 1}]) end
   end
 

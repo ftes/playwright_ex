@@ -496,9 +496,10 @@ defmodule Playwright.Test.TestInfo do
     if row == nil and result[:softError],
       do: _fail_with_error(this, soft_error(result.softError))
 
-    with %{endWallTime: nil} = row <- row do
-      row = %{row | endWallTime: System.os_time(:millisecond)}
-      # if (result.attachments) ...  -- not ported: no matcher attaches
+    with %{endWallTime: nil} <- row do
+      # deviation: `endWallTime` after the attachments, which write the step's row.
+      for attachment <- result[:attachments] || [], do: _attach(this, attachment, step)
+      row = %{(step_row(step) || row) | endWallTime: System.os_time(:millisecond)}
 
       row =
         if error = result[:error] do

@@ -19,7 +19,8 @@ defmodule Playwright.Driver do
   Overrides:
 
     * `executable: path` - an npm-managed `playwright` CLI (e.g. `node_modules/.bin/playwright`),
-      run as `path run-driver`. Nothing is downloaded.
+      run as `path run-driver`. Nothing is downloaded. `Playwright.Expect.to_match_snapshot/2`
+      can't compare images or differing text then: it runs the cached package's code on its Node.js.
     * `node: path` - like Python: use this Node binary with the cached `package/cli.js`. Only the
       package is downloaded.
 

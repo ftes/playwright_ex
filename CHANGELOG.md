@@ -47,6 +47,9 @@ Node 26.13.1.
 
 ### Added
 
+- `Playwright.Expect.to_match_snapshot/2`, upstream's `expect(value).toMatchSnapshot()`: a
+  string, or `{:binary, bytes}` for a Buffer, against a snapshot file named by `name:` in a
+  `Playwright.Test` test or by `path:`.
 - `Playwright.Test.JSONFormatter`, Playwright Test's `json` reporter as an ExUnit formatter: the
   run's report in upstream's `JSONReport` shape, with each test's status, errors, steps and
   attachments, written to `config :playwright, :test, json_output_file:` or
@@ -310,6 +313,8 @@ Node 26.13.1.
 - **RC only:** with `node:`, the driver downloads only `playwright-core`, not Node; with
   `executable:`, `mix playwright.install` downloads nothing and installs the browsers with that
   CLI. Neither is checked against the pins.
+- A failed `to_match_snapshot` or `to_have_screenshot` attaches its
+  `-expected`, `-actual` and `-diff` files to the test, as upstream's.
 
 ### Fixed
 

@@ -15,30 +15,23 @@ defmodule Playwright.UpstreamSnapshot do
   `tests/page/page-screenshot.spec.ts` compares against upstream's
   `tests/page/page-screenshot.spec.ts-snapshots/grid-cell-1-chromium.png` (no platform suffix).
 
-  The comparison is upstream's own: `utils.getComparator(mimeType)` of the driver package's
-  `lib/coreBundle.js` (as upstream's `tests/config/comparator.ts` requires it), run by the
-  driver's node (`Playwright.Driver.executable/0`), so `threshold`, `maxDiffPixels`,
+  The comparison is the library's `Playwright.Utils.Comparators.get_comparator/1`, whose image
+  comparison is upstream's own (`utils.getComparator(mimeType)` of the driver package, as
+  upstream's `tests/config/comparator.ts` requires it), so `threshold`, `maxDiffPixels`,
   `maxDiffPixelRatio` and `comparator` (options with the JS keys) behave as upstream's.
 
   Deviations: there is no `updateSnapshots`, a missing snapshot fails (the runner's `"none"`
   mode). On a mismatch the `-actual` and `-diff` files are written to a temp dir named in the
   failure. `.not`, string snapshots and anonymous (index-named) snapshots are not ported (unused).
 
-  The same node bridge serves the specs' other image helpers: `compare_pngs/3`
-  (`tests/config/comparator.ts`), `compare/2` (`utils.compare`) and `decode_image/2`
-  (`utils.decodeWebp`, `PNG.sync.read`).
+  The specs' other image helpers: `compare_pngs/3` (`tests/config/comparator.ts`), and on the
+  library's Node bridge (`Playwright.Utils.Comparators.eval!/2`) `compare/2` (`utils.compare`) and
+  `decode_image/2` (`utils.decodeWebp`, `PNG.sync.read`).
   """
 
   import ExUnit.Assertions
 
-  # Prints the comparator's `{ errorMessage }` (or `null`) and writes its diff (a PNG Buffer).
-  @compare_js """
-  const [mimeType, actualPath, expectedPath, options, diffPath] = args;
-  const result = utils.getComparator(mimeType)(fs.readFileSync(actualPath), fs.readFileSync(expectedPath), JSON.parse(options));
-  if (result && result.diff && diffPath)
-    fs.writeFileSync(diffPath, result.diff);
-  out(result ? { errorMessage: result.errorMessage } : null);
-  """
+  alias Playwright.Utils.Comparators
 
   @decode_js """
   const [type, path] = args;
@@ -76,20 +69,25 @@ defmodule Playwright.UpstreamSnapshot do
 
     if !File.exists?(expected_path), do: flunk("A snapshot doesn't exist at #{expected_path}.")
 
-    output_dir = tmp_dir()
     ext = Path.extname(expected_path)
-    actual_path = Path.join(output_dir, Path.basename(expected_path, ext) <> "-actual" <> ext)
-    diff_path = Path.join(output_dir, Path.basename(expected_path, ext) <> "-diff.png")
-    File.write!(actual_path, received)
 
-    case node!(@compare_js, [mime_type(ext), actual_path, expected_path, JSON.encode!(options), diff_path]) do
+    case Comparators.get_comparator(mime_type(ext)).({:binary, received}, File.read!(expected_path), options) do
       nil ->
-        File.rm_rf!(output_dir)
         true
 
-      %{"errorMessage" => error_message} ->
+      %{errorMessage: error_message} = result ->
+        output_dir = write_outputs(expected_path, received, result[:diff])
         flunk("#{Path.basename(expected_path)}: #{error_message}\n\nOutput: #{output_dir}")
     end
+  end
+
+  # The `-actual` and `-diff` files of a mismatch, in a temp dir of their own.
+  defp write_outputs(expected_path, received, diff) do
+    output_dir = tmp_dir()
+    base = Path.join(output_dir, Path.basename(expected_path, Path.extname(expected_path)))
+    File.write!(base <> "-actual" <> Path.extname(expected_path), received)
+    if diff, do: File.write!(base <> "-diff.png", diff)
+    output_dir
   end
 
   @doc "`testInfo.snapshotPath(name)`: the upstream golden file for the current `BROWSER`."
@@ -106,19 +104,12 @@ defmodule Playwright.UpstreamSnapshot do
 
   @doc """
   `comparePNGs(actual, expected, options)` of upstream `tests/config/comparator.ts`: `nil` when
-  the images match, else `%{"errorMessage" => _}`.
+  the images match, else `%{errorMessage: _, diff: _}`.
   """
   def compare_pngs(actual, expected, options \\ %{}) do
     # Strict threshold by default in our tests.
     options = Map.merge(%{comparator: "ssim-cie94", threshold: 0}, Map.new(options))
-    dir = tmp_dir()
-    [actual_path, expected_path] = for {b, n} <- [{actual, "actual"}, {expected, "expected"}], do: write!(dir, n, b)
-
-    try do
-      node!(@compare_js, ["image/png", actual_path, expected_path, JSON.encode!(options), ""])
-    after
-      File.rm_rf!(dir)
-    end
+    Comparators.get_comparator("image/png").({:binary, actual}, expected, options)
   end
 
   @doc """
@@ -167,21 +158,5 @@ defmodule Playwright.UpstreamSnapshot do
     path
   end
 
-  # Runs `script` with `args`, `fs`, the driver package's `utils` (`lib/coreBundle.js`), the
-  # `utilsBundle` path and `out(value)` (prints JSON) in scope; returns the decoded output.
-  defp node!(script, args) do
-    {node, [cli | _]} = Playwright.Driver.executable()
-    lib = Path.join(Path.dirname(cli), "lib")
-
-    prelude = """
-    const fs = require('fs');
-    const [coreBundle, utilsBundle, ...args] = process.argv.slice(1);
-    const { utils } = require(coreBundle);
-    const out = value => process.stdout.write(JSON.stringify(value));
-    """
-
-    argv = [Path.join(lib, "coreBundle.js"), Path.join(lib, "utilsBundle.js") | Enum.map(args, &to_string/1)]
-    {output, 0} = System.cmd(node, ["-e", prelude <> script | argv])
-    JSON.decode!(output)
-  end
+  defp node!(script, args), do: Comparators.eval!(script, args)
 end

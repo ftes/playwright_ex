@@ -149,20 +149,22 @@ assert_expect(fn -> Expect.to_have_text!(Page.get_by_role(page, :status), "Saved
 
 ## Snapshots
 
-In a test, `Expect.to_have_screenshot!/2` and `Expect.to_match_aria_snapshot!/3` take a `name:`
-that resolves next to the test file, as in Playwright Test:
+In a test, `Expect.to_have_screenshot!/2`, `Expect.to_match_aria_snapshot!/3` and
+`Expect.to_match_snapshot!/2`, for any other value, take a `name:` that resolves next to the test
+file, as in Playwright Test:
 
 ```elixir
 Expect.to_have_screenshot!(page, name: "home.png")
 # test/sign_up_test.exs-snapshots/home-linux.png (the suffix is the platform)
 Expect.to_match_aria_snapshot!(Page.locator(page, "body"))
 # test/sign_up_test.exs-snapshots/signs-up-1.aria.yml (no name: the test's name and count)
+Expect.to_match_snapshot!(csv, name: "export.csv")  # a string; {:binary, bytes} for a Buffer
 ```
 
 A missing snapshot is written, and fails the test once its body has run, so CI catches a
 snapshot nobody committed. `update_snapshots` in `config :playwright, :test` (`:all`,
 `:changed`, `:missing`, `:none`) rewrites them. A failed comparison leaves `-actual`,
-`-expected`, `-previous` and `-diff` images in the test's dir under `test-results/`. Paths and
+`-expected`, `-previous` and `-diff` files in the test's dir under `test-results/`. Paths and
 templates: [Snapshots](Playwright.Test.html#module-snapshots).
 
 ## Steps
