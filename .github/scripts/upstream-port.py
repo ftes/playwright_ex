@@ -32,7 +32,10 @@ def require(condition, message):
 
 
 def model():
-    """vars.OPENCODE_MODEL for a job without OIDC, as ftes/ci's run.model(claude_only=True)."""
+    """vars.OPENCODE_MODEL for a job without OIDC, as ftes/ci's run.model(claude_only=True).
+
+    A #variant stays in --model: OpenCode's selector is claude-agent/<model>#<effort>, and only the
+    configured modelID drops it."""
     name = os.environ.get("OPENCODE_MODEL", "") or DEFAULT_MODEL
     require(re.fullmatch(r"(?:claude-agent|opencode-go)/[A-Za-z0-9][A-Za-z0-9._-]*(?:#[A-Za-z0-9_-]+)?", name),
             "OPENCODE_MODEL must be claude-agent/<model>[#variant] or opencode-go/<model>[#variant]")
