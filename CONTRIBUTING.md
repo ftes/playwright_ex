@@ -3,6 +3,9 @@
 1. `mix setup` installs dependencies, the pinned Playwright driver and Chromium.
 2. `mix test`, or `mix check` for CI's lint and one browser's tests (`BROWSER`); CI also runs the
    other browsers, partitioned, and the Selenium and headed tests.
+   With access to the `ftes` org on [RWX](https://www.rwx.com), `rwx run .rwx/ci.yml` runs that CI
+   without pushing (CLI: `brew install rwx-cloud/tap/rwx`, then `rwx login`; agent skill:
+   `rwx skill install`, for your user).
 3. Porting rules: [`PORTING.md`](PORTING.md); the why behind the design:
    [`docs/architecture.md`](docs/architecture.md); agent instructions: [`AGENTS.md`](AGENTS.md).
 
