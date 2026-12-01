@@ -101,7 +101,7 @@ defmodule Playwright.Test.PartitionFormatterTest do
     data =
       Map.merge(
         %{
-          version: 1,
+          version: 2,
           test_cases: [],
           attachments: [],
           partition: "",
@@ -120,7 +120,7 @@ defmodule Playwright.Test.PartitionFormatterTest do
   test "a report of another format version is refused", %{tmp_dir: tmp_dir} do
     write_zip(tmp_dir, "report-1.zip", %{version: 0})
 
-    assert_raise RuntimeError, ~r"report-1\.zip is a partition report of format version 0, .* reads version 1", fn ->
+    assert_raise RuntimeError, ~r"report-1\.zip is a partition report of format version 0, .* reads version 2", fn ->
       PartitionFormatter.merge!(tmp_dir, ["json"])
     end
   end

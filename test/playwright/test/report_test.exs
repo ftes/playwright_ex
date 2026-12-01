@@ -76,7 +76,8 @@ defmodule Playwright.Test.ReportTest do
   end
 
   test "two modules' tests of one title and file get distinct ids of upstream's shape" do
-    id = Report.test_id("a_test.exs", ["passes"], "")
+    test = %ExUnit.Test{name: :"test passes", module: __MODULE__, time: 0, tags: %{file: "/t/a_test.exs", line: 1}}
+    %{id: id} = Report.test_case(%{retry: 0, deps: []}, test, nil, 0)
     [%{suites: [%{entries: entries}]}] = Report.project_suites([test_case(id, 3), test_case(id, 9), test_case(id, 15)])
     ids = Enum.map(entries, & &1.id)
 
@@ -93,11 +94,14 @@ defmodule Playwright.Test.ReportTest do
     body = {:error, %ExUnit.AssertionError{message: "expected"}, []}
     teardown = {:error, %RuntimeError{message: "teardown"}, []}
     tags = Map.merge(%{file: "/t/a_test.exs", line: 1}, Map.new(Playwright.Test.fail()))
-    test = %ExUnit.Test{name: :"test t", module: __MODULE__, tags: tags, state: {:failed, [teardown]}}
+    test = %ExUnit.Test{name: :"test t", module: __MODULE__, time: 0, tags: tags, state: {:failed, [teardown]}}
+    result = &%{status: &1, failures: &2, timeout: 1000, attachments: []}
+    result_of = &(Report.test_case(%{retry: 0, deps: []}, test, &1, 0).results |> hd())
 
-    assert %{state: {:failed, [^body, ^teardown]}} =
-             Report.body_result(test, %{status: :failed, failures: [body, teardown]})
+    assert %{status: "failed", errors: [%{message: expected}, %{message: teardown_message}]} =
+             result_of.(result.(:failed, [body, teardown]))
 
-    assert %{state: nil} = Report.body_result(test, %{status: :passed, failures: []})
+    assert expected =~ "expected" and teardown_message =~ "teardown"
+    assert %{status: "passed", errors: [], error: nil} = result_of.(result.(:passed, []))
   end
 end
