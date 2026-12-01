@@ -38,5 +38,6 @@ Read them before changing ported code. When reviewing a change or fixing review 
   (`mix playwright.gen.protocol` for the protocol) instead of editing them.
 - `.agents/skills` (linked from `.claude/skills`) is generated: after updating deps run
   `mix usage_rules.sync --yes`; `mix check` fails when it's stale. On Renovate's PRs a workflow
-  commits it.
+  commits it. Except `rwx` (RWX CI, `.rwx/ci.yml`), from `rwx skill install`: update it with
+  `rwx skill update`.
 - No attribution anywhere: no `Co-Authored-By` trailers or "Generated with" lines.
