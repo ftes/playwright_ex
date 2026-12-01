@@ -125,6 +125,17 @@ defmodule Playwright.Test.PartitionFormatterTest do
     end
   end
 
+  test "the HTML report's output folder must not hold the reports to merge" do
+    for dir <- ["playwright-report", "playwright-report/partitions"] do
+      assert_raise RuntimeError, ~r"holds the partition reports of #{dir} and is removed", fn ->
+        PartitionFormatter.check_html_folder!(Path.expand("playwright-report"), dir)
+      end
+    end
+
+    assert PartitionFormatter.check_html_folder!(Path.expand("playwright-report"), "partition-report") == nil
+    assert PartitionFormatter.check_html_folder!(Path.expand("playwright-report/html"), "playwright-report") == nil
+  end
+
   # A leftover report of an earlier run: it repeats a test, without `--partitions` in the command
   # line (an alias), or with it a partition or another count. The task's error has no stacktrace.
   test "reports of different runs are refused, a missing partition warned about", %{tmp_dir: tmp_dir} do

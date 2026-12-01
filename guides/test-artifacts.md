@@ -162,7 +162,9 @@ can tell the folder holds reports of different runs (a partition there twice, di
 counts, or a test in two reports), but not for an old zip that happens to fit. A partition without
 test files has no report (Mix runs it without formatters): the merge warns and goes on without it.
 It knows the partition count from `mix test --partitions N` on the command line, not when an alias
-adds `--partitions`; then only a test in two reports fails it. A CI workflow:
+adds `--partitions`; then only a test in two reports fails it. Keep the zips out of the HTML
+report's output folder, which is removed before the report is written: the merge refuses that. A CI
+workflow:
 [Debugging and CI](debugging-and-ci.md#one-report-of-all-partitions).
 
 ## Retries

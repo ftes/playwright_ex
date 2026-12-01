@@ -134,11 +134,21 @@ defmodule Playwright.Test.PartitionFormatter do
         end
 
       {:ok, this} = formatter.init(opts)
+      if reporter == "html", do: check_html_folder!(HTMLFormatter._resolve_options(this).outputFolder, dir)
       this = %{this | tests: Enum.reverse(tests), start_time: start_time} |> Map.replace!(errors_key, errors)
       formatter.handle_cast({:suite_finished, times_us}, this)
     end
 
     :ok
+  end
+
+  @doc false
+  # The HTML formatter removes its output folder first: the reports to merge must not be in it.
+  def check_html_folder!(output_folder, dir) do
+    if Path.expand(output_folder) == Path.expand(dir) or HTMLFormatter._is_subdirectory(output_folder, dir) do
+      raise "The HTML report's output folder #{output_folder} holds the partition reports of #{dir} and is " <>
+              "removed before the report is written: keep the partition reports in a folder of their own"
+    end
   end
 
   defp read!(dir) do
