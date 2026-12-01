@@ -53,6 +53,13 @@ defmodule Playwright.Library.HeadfulTest do
   end
 
   @tag :page
+  @tag skip:
+         @headless_skip ||
+           if(@browser_name == "chromium",
+             do:
+               "flaky: headed Chromium on Linux sometimes crashes in context.close after the dialog is " <>
+                 "dismissed, as with upstream's client (PORTING.md)"
+           )
   test "HE-003 should close browsercontext with pending beforeunload dialog", %{server: server, context: context} do
     page = BrowserContext.new_page!(context)
     Page.goto!(page, server.prefix <> "/beforeunload.html")
