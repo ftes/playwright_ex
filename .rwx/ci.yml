@@ -6,7 +6,7 @@ on:
   cli:
     init:
       ref: ${{ event.git.sha }}
-      branch: cli
+      pr: ""
       fresh: "false"
   github:
     # Draft PRs skip CI until marked ready. Not yet as ci.yml: in a stack only the top PR. The
@@ -17,13 +17,13 @@ on:
       if: ${{ !event.github.pull_request.pull_request.draft }}
       init:
         ref: ${{ event.git.sha }}
-        branch: ${{ event.git.branch }}
+        pr: ${{ event.github.pull_request.number }}
         fresh: "false"
     push:
       if: ${{ event.git.branch == 'main' }}
       init:
         ref: ${{ event.git.sha }}
-        branch: main
+        pr: ""
         fresh: "false"
   # Nightly, so browser regressions show up without a push: `fresh` reruns the tests, which would
   # otherwise be cache hits on an unchanged commit.
@@ -32,13 +32,14 @@ on:
       schedule: "0 3 * * *"
       init:
         ref: main
-        branch: main
+        pr: ""
         fresh: "true"
 
-# A new push to a PR cancels its running CI; main queues, so every push gets a result.
+# A new push to a PR cancels its running CI (keyed on the PR number: forks can share a branch
+# name); main, cron and cli runs stay outside, so every push gets a result.
 concurrency-pools:
-  - id: ftes/playwright_ex:ci-${{ init.branch }}
-    if: ${{ init.branch != 'main' && init.branch != 'cli' }}
+  - id: ftes/playwright_ex:pr-${{ init.pr }}
+    if: ${{ init.pr != '' }}
     capacity: 1
     on-overflow: cancel-running
 
@@ -90,10 +91,10 @@ aliases:
     # results uploaded from RWX); RWX gives it the partition's index and total. Our JSON report's
     # paths are relative to test/ (upstream's rootDir), hence the trim. A partition whose tests
     # failed (mix test exit 2) reruns its failures once (`mix test --failed`), as on GitHub
-    # Actions. Captain's exit status can't tell: it is 1 when it can't parse the report, and 0 when
-    # all failures are quarantined. So mix test's own status goes to /tmp/test-rc, through a
-    # wrapper script (Captain single-quotes each substituted path, which breaks `sh -c '...'`).
-    # Anything else (warnings as errors, a crash, a Captain error) fails the task.
+    # Actions. Captain passes mix test's status through, but also exits 1 when it can't parse the
+    # report and 0 when all failures are quarantined. So the retry needs both Captain's status and
+    # mix test's own (in /tmp/test-rc, via a wrapper script: Captain single-quotes each substituted
+    # path, which breaks `sh -c '...'`) to be 2. Anything else fails with Captain's status.
     run: |
       export PLAYWRIGHT_JSON_OUTPUT_DIR=results
       # Playwright.ModuleTimesFormatter's wall ms per module (setup_all included): the floor of a
@@ -110,8 +111,9 @@ aliases:
         --partition-globs 'test/**/*_test.exs' --partition-trim-prefix test/ \
         --partition-command "sh /tmp/mix-test.sh ${WARNINGS_AS_ERRORS:+--warnings-as-errors} --exclude module:$CONNECT_TEST $formatters {{ testFiles }}" \
         --print-summary || {
-        [ "$(cat /tmp/test-rc 2>/dev/null)" = 2 ] &&
-          PW_MODULE_TIMES_FILE= PLAYWRIGHT_JSON_OUTPUT_NAME=retry.json mix test --failed $formatters
+        rc=$?
+        [ "$rc" = 2 ] && [ "$(cat /tmp/test-rc 2>/dev/null)" = 2 ] || exit "$rc"
+        PW_MODULE_TIMES_FILE= PLAYWRIGHT_JSON_OUTPUT_NAME=retry.json mix test --failed $formatters
       }
     outputs:
       test-results:
