@@ -40,7 +40,7 @@ jobs:
         with:
           persist-credentials: false
       - &publisher
-        uses: ftes/ci/trusted-publication@f08c12b8524b3d47190a07cefb48a39f98b40338 # v1.0.27
+        uses: ftes/ci/trusted-publication@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,12 +117,12 @@ jobs:
           artifact-ids: ${{ needs.prepare.outputs.artifact }}
           path: ${{ runner.temp }}/port-prepared
           merge-multiple: true
-      - uses: ftes/ci/opencode-install@f08c12b8524b3d47190a07cefb48a39f98b40338 # v1.0.27
-      - name: Install the pinned Claude Code CLI
-        run: npm install --global @anthropic-ai/claude-code@2.1.332 # zizmor: ignore[adhoc-packages]
+      - uses: ftes/ci/opencode-install@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
       - name: Edit the scaffold without shell access
         working-directory: port
         env:
+          # No OIDC here: a Go selection falls back to the default Claude model.
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           test -n "$CLAUDE_CODE_OAUTH_TOKEN"
