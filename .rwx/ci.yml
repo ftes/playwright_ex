@@ -189,12 +189,12 @@ aliases:
     DISPLAY: ":99"
 
 tasks:
+  # A public repo: no `github-token` (the `github` context isn't available to pull_request runs).
   - key: code
     call: git/clone 2.4.1
     with:
       repository: https://github.com/ftes/playwright_ex.git
       ref: ${{ init.ref }}
-      github-token: ${{ github.token }}
 
   # Toolchains. elixir-lang/install picks the build for the installed OTP major itself, and its
   # version check fails on an "-otp-N" suffix.
