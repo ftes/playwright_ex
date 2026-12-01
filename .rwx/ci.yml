@@ -88,10 +88,12 @@ aliases:
         ready-check: test -S /tmp/.X11-unix/X99
     # Captain picks each partition's test files, balanced by their recorded durations (free for
     # results uploaded from RWX); RWX gives it the partition's index and total. Our JSON report's
-    # paths are relative to test/ (upstream's rootDir), hence the trim. A failed partition reruns
-    # its failures once (`mix test --failed`), as on GitHub Actions; Captain has moved the report
-    # away by then, so its existence can't tell a test failure from a compile error (which fails
-    # the rerun too).
+    # paths are relative to test/ (upstream's rootDir), hence the trim. A partition whose tests
+    # failed (mix test exit 2) reruns its failures once (`mix test --failed`), as on GitHub
+    # Actions. Captain's exit status can't tell: it is 1 when it can't parse the report, and 0 when
+    # all failures are quarantined. So mix test's own status goes to /tmp/test-rc, through a
+    # wrapper script (Captain single-quotes each substituted path, which breaks `sh -c '...'`).
+    # Anything else (warnings as errors, a crash, a Captain error) fails the task.
     run: |
       export PLAYWRIGHT_JSON_OUTPUT_DIR=results
       # Playwright.ModuleTimesFormatter's wall ms per module (setup_all included): the floor of a
@@ -101,16 +103,16 @@ aliases:
       trap 'rc=$?; echo "Slowest modules:"; sort -rn /tmp/module-times.txt 2>/dev/null | head -n 5 || true; exit $rc' EXIT
       formatters="--formatter ExUnit.CLIFormatter --formatter Playwright.Test.JSONFormatter --formatter Playwright.ModuleTimesFormatter"
       export PLAYWRIGHT_JSON_OUTPUT_NAME=first.json
-      # On RWX, Captain looks the timings up by the parallel group's cache key (new on every code
-      # change); for one, it matched only one partition's files (29 of 385), by commit nearly all
-      # (350). So by commit off main; on main with the key, to see whether it matches there.
-      if [ "$BRANCH" != main ]; then unset RWX_PARALLEL_GROUP_CACHE_KEY; fi
+      rm -f /tmp/test-rc
+      printf '%s\n' 'mix test "$@"; rc=$?; echo $rc > /tmp/test-rc; exit $rc' > /tmp/mix-test.sh
       captain run "$CAPTAIN_SUITE_ID" \
         --language JavaScript --framework Playwright --test-results results/first.json \
         --partition-globs 'test/**/*_test.exs' --partition-trim-prefix test/ \
-        --partition-command "mix test ${WARNINGS_AS_ERRORS:+--warnings-as-errors} --exclude module:$CONNECT_TEST $formatters {{ testFiles }}" \
-        --print-summary ||
-        PW_MODULE_TIMES_FILE= PLAYWRIGHT_JSON_OUTPUT_NAME=retry.json mix test --failed $formatters
+        --partition-command "sh /tmp/mix-test.sh ${WARNINGS_AS_ERRORS:+--warnings-as-errors} --exclude module:$CONNECT_TEST $formatters {{ testFiles }}" \
+        --print-summary || {
+        [ "$(cat /tmp/test-rc 2>/dev/null)" = 2 ] &&
+          PW_MODULE_TIMES_FILE= PLAYWRIGHT_JSON_OUTPUT_NAME=retry.json mix test --failed $formatters
+      }
     outputs:
       test-results:
         - path: results/*.json
@@ -182,7 +184,6 @@ aliases:
 
   test-env: &test-env
     MIX_ENV: test
-    BRANCH: ${{ init.branch }}
     CONNECT_TEST: Playwright.Library.BrowsertypeConnectTest
     # GitHub Actions' 4-CPU runners default to 2 (half the schedulers); 2 CPUs to 1.
     PW_MAX_CASES: "2"
