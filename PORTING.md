@@ -329,6 +329,11 @@ Problems upstream's own client has too; re-check on each bump, drop what's fixed
   of resource", which the server turns into the "navigated away" error, but sometimes with
   `{"body": ""}`, so `text()` resolves `""`. Upstream's client does too (1/910 alone, 2/708 under
   load). microsoft/playwright#43508's fix covers Chromium only. GH #245.
+- **Headed Chromium crash closing a context with a pending beforeunload dialog** (HE-003, tagged
+  flaky on Chromium): on Linux under Xvfb, `context.close()` after the server dismisses the dialog
+  sometimes crashes the browser (crashpad lines in the browser log), so it raises
+  `TargetClosedError` and the next tests on that browser fail too. Upstream's client crashes too
+  (4/20 on a 2-CPU RWX runner, this client 1/20; 5 of 74 GHA runs). Not seen on macOS.
 - **`toMatchAriaSnapshot` with `.not` and a missing file**: with `updateSnapshots` `none`, `all` or
   `changed` the matcher compares an empty template, which never matches, so it passes.
   `toHaveScreenshot` rejects this case with `handleMissingNegated`.
