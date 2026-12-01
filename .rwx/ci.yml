@@ -9,11 +9,12 @@ on:
       branch: cli
       fresh: "false"
   github:
-    # Draft PRs skip CI until marked ready, and in a stack only the top PR runs it: it holds every
-    # change below it (as ci.yml; `stack` is absent outside a stack).
+    # Draft PRs skip CI until marked ready. Not yet as ci.yml: in a stack only the top PR. The
+    # webhook has `pull_request.stack` only in a stack, and an expression referencing a missing
+    # field fails the trigger.
     pull_request:
       actions: [opened, reopened, synchronize, ready_for_review]
-      if: ${{ !event.github.pull_request.pull_request.draft && (event.github.pull_request.pull_request.stack == null || event.github.pull_request.pull_request.stack.position == event.github.pull_request.pull_request.stack.size) }}
+      if: ${{ !event.github.pull_request.pull_request.draft }}
       init:
         ref: ${{ event.git.sha }}
         branch: ${{ event.git.branch }}
