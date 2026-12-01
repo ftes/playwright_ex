@@ -8,8 +8,8 @@ own. On the test side,
 `Playwright.Test` brings Playwright Test's browsers, options, projects, web-first assertions,
 snapshots, traces, screenshots, videos and steps to ExUnit ([Testing with
 ExUnit](../testing-with-exunit.md)). What's missing is mostly what ExUnit can't host (skipping a
-running test, retries in a run, serial mode) and the tooling around Playwright Test (the HTML
-report, UI mode, test agents), gathered under [Ecosystem](#ecosystem).
+running test, retries in a run, serial mode) and the tooling around Playwright Test (UI mode,
+the VS Code extension, test agents), gathered under [Ecosystem](#ecosystem).
 
 ✓ ported, ◐ partly, ✗ not ported, n/a: ExUnit or Mix has its own, named in the row. The client
 is a port of the JS client, file by file, and the `playwright.parity` Mix task checks in CI that
@@ -51,9 +51,9 @@ Each area's row lists its main features, each feature's row its main gaps.
 | [Running tests](#running-tests) | n/a | `mix test` |
 | **[Other platforms](#other-platforms)** | | Electron ✗ · Android ✗ |
 | [Electron and Android](#electron-and-android) | ✗ | experimental in JS |
-| **[Ecosystem](#ecosystem)** | | browser MCP server ✓ · trace viewer ✓ · codegen ✓ · HTML report ✗ · `blob` and `merge-reports` ✗ · UI and watch mode ✗ · VS Code extension ✗ · test agents ✗ · component testing ✗ |
+| **[Ecosystem](#ecosystem)** | | browser MCP server ✓ · trace viewer ✓ · codegen ✓ · HTML report ✓ · `blob` and `merge-reports` ✗ · UI and watch mode ✗ · VS Code extension ✗ · test agents ✗ · component testing ✗ |
 | [Recording tests](#recording-tests) | ✓ | codegen writes Elixir |
-| [Reports](#reports) | ✗ | no `html`, `blob`, `merge-reports`, `perfetto` or `coverage` |
+| [Reports](#reports) | ◐ | no `blob`, `merge-reports`, `perfetto` or `coverage` |
 | [UI mode and editors](#ui-mode-and-editors) | ◐ | the trace viewer; no UI mode, watch mode or VS Code extension |
 | [Agents and MCP](#agents-and-mcp) | ◐ | the driver's MCP server, `cli` and skills; no test agents |
 | [Add-on packages](#add-on-packages) | ✗ | no component testing or `@axe-core/playwright` |
@@ -338,7 +338,7 @@ Each area's row lists its main features, each feature's row its main gaps.
 ## Ecosystem
 
 The tools around the client and the runner. Most are commands of `@playwright/test`, which the
-driver doesn't ship: `mix playwright.cli show-report` is an unknown command.
+driver doesn't ship; `show-report` is `mix playwright.show_report`.
 
 ### Recording tests
 
@@ -352,7 +352,7 @@ driver doesn't ship: `mix playwright.cli show-report` is an unknown command.
 
 | Feature | | Elixir / note |
 |---|---|---|
-| `html`, `show-report` | ✗ | not ported yet; the report's web app is in the driver (`lib/vite/htmlReport`), the reporter that writes its data is not |
+| `html`, `show-report` | ✓ | `Playwright.Test.HTMLFormatter` writes the report for the driver's report app, `mix playwright.show_report` serves it ([A report of the run](../test-artifacts.md#a-report-of-the-run)); the results have no worker, the errors and snippets no caret or highlighting |
 | `blob`, `merge-reports` | ✗ | not ported yet: the partitions of `mix test --partitions` are runs of their own, each with its own `json` report at best (a `json_output_file` per `MIX_TEST_PARTITION`, or the last one overwrites the others) |
 | `perfetto` | ✗ | not ported yet |
 | `coverage` | ✗ | not ported yet: `Playwright.Coverage` collects, your code reports |

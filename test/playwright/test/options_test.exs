@@ -51,6 +51,15 @@ defmodule Playwright.Test.OptionsTest do
   end
 
   describe "validation" do
+    test "html_report's open: an atom or upstream's string, normalized; another value raises" do
+      assert Options.validate_key!(:html_report, [open: :on_failure], "config") == [open: "on-failure"]
+      assert Options.validate_key!(:html_report, [open: "always"], "config") == [open: "always"]
+
+      assert_raise ArgumentError, ~r/config: invalid value :sometimes for html_report's open/, fn ->
+        Options.validate_key!(:html_report, [open: :sometimes], "config")
+      end
+    end
+
     test "options that are not a keyword list raise, naming the function" do
       for {label, fun} <- [
             {"Playwright.Supervisor.start_link/1", fn -> apply(Playwright.Supervisor, :start_link, [[:x]]) end},
@@ -628,6 +637,7 @@ defmodule Playwright.Test.ConfigTest do
              test_id_attribute: "data-testid",
              report_slow_tests: [max: 5, threshold: 300_000],
              json_output_file: nil,
+             html_report: [],
              assert_steps: true,
              expect: %{timeout: 5000},
              update_snapshots: :default,

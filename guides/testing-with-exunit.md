@@ -16,7 +16,8 @@ Snippets alias `Playwright.{Page, Locator, ...}`.
 
 ## Setup
 
-Configure the runner in `config/test.exs`:
+Configure the runner in `config/test.exs` (what to record: [What to turn
+on](test-artifacts.md#what-to-turn-on)):
 
 ```elixir
 # config/test.exs

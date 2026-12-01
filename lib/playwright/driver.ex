@@ -20,7 +20,8 @@ defmodule Playwright.Driver do
 
     * `executable: path` - an npm-managed `playwright` CLI (e.g. `node_modules/.bin/playwright`),
       run as `path run-driver`. Nothing is downloaded. `Playwright.Expect.to_match_snapshot/2`
-      can't compare images or differing text then: it runs the cached package's code on its Node.js.
+      can't compare images or differing text then, and `Playwright.Test.HTMLFormatter` and
+      `mix playwright.show_report` raise: they need the cached package.
     * `node: path` - like Python: use this Node binary with the cached `package/cli.js`. Only the
       package is downloaded.
 
@@ -124,6 +125,13 @@ defmodule Playwright.Driver do
   def installed?(opts \\ []) do
     option(opts, :executable) != nil or complete?(install_dir(opts), opts)
   end
+
+  @doc """
+  The `playwright-core` package of the driver (`require.resolve('playwright-core')`'s folder), for
+  its apps (`lib/vite/htmlReport`, `lib/vite/traceViewer`): the cached `package`.
+  """
+  @spec core_package_dir([option()]) :: String.t()
+  def core_package_dir(opts \\ []), do: Path.join(install_dir(opts), "package")
 
   @doc "Where the pinned driver is (or will be) installed: `<cache_dir>/<version>/<platform>`."
   @spec install_dir([option()]) :: String.t()

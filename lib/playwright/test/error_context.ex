@@ -22,7 +22,9 @@ defmodule Playwright.Test.ErrorContext do
 
   @doc """
   `testInfoError`: a failure as upstream's `TestInfoError`, `message` as `filterStackTrace`'s
-  (`name: message`), `error_context` a failed matcher's aria snapshot.
+  (`name: message`), `error_context` a failed matcher's aria snapshot. The `message` is text
+  (a JS string): bytes that aren't UTF-8 replaced (U+FFFD), as the reports, the trace and
+  `error-context.md` take it from here.
   """
   def error(message) when is_binary(message), do: %{message: message, stack: [], error_context: nil}
 
@@ -31,6 +33,8 @@ defmodule Playwright.Test.ErrorContext do
       if kind == :error and is_exception(reason),
         do: inspect(reason.__struct__) <> ": " <> String.trim(Exception.message(reason)),
         else: Exception.format_banner(kind, reason, stack)
+
+    message = String.replace_invalid(message)
 
     error_context =
       case reason do

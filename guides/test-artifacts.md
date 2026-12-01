@@ -5,6 +5,25 @@ reference is `Playwright.Test`'s [Artifacts](Playwright.Test.html#module-artifac
 `Playwright.Test.BrowserPool`. Snippets alias `Playwright.{Browser, BrowserContext, Test}` and
 `Playwright.Test.BrowserPool`.
 
+## What to turn on
+
+For most suites:
+
+```elixir
+# config/test.exs
+config :playwright, :test,
+  trace: :retain_on_failure,
+  screenshot: :only_on_failure
+
+# test/test_helper.exs
+github = if System.get_env("GITHUB_ACTIONS"), do: [Playwright.Test.GitHubFormatter], else: []
+ExUnit.start(formatters: [ExUnit.CLIFormatter, Playwright.Test.HTMLFormatter | github])
+```
+
+A failed test then keeps its trace, screenshot and `error-context.md` under `test-results/`, and
+`mix playwright.show_report` opens the run's report. On CI, upload `test-results` and
+`playwright-report`. To trace only reruns, which costs less, see [Retries](#retries).
+
 ## Traces, screenshots and videos
 
 Every context a test creates on a pooled browser is recorded, also in a `Task` of the test or a
@@ -80,10 +99,24 @@ use Playwright.Test
 
 ## A report of the run
 
-`Playwright.Test.JSONFormatter` is Playwright Test's `json` reporter: one JSON file of the run,
-in the reporter's shape, with each test's result (`status`, `duration`, `errors`, `steps`) and
-its `attachments`, the paths of its trace, screenshots and videos. A CI step or a script that
-builds a summary reads the paths from there, rather than guessing them from test names:
+`Playwright.Test.HTMLFormatter` writes Playwright Test's HTML report to `playwright-report/`:
+each test's errors, steps, attachments and trace, in the browser.
+
+```elixir
+# test/test_helper.exs
+ExUnit.start(formatters: [ExUnit.CLIFormatter, Playwright.Test.HTMLFormatter])
+```
+
+Open it with `mix playwright.show_report` (`mix playwright.show_report reports/html` for another
+`output_folder`). Each run replaces the report, so give a rerun its own folder:
+`PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report-retry mix test --failed`.
+`html_report: [open: :on_failure]` serves the report after a failed run and waits for Ctrl+C, as
+Playwright Test does by default. Options: `Playwright.Test.HTMLFormatter`.
+
+For a script or a CI summary, `Playwright.Test.JSONFormatter` writes the same results as JSON, in
+the `json` reporter's shape: each test's result (`status`, `duration`, `errors`, `steps`) and its
+`attachments`, the paths of its trace, screenshots and videos. Read the paths from there rather
+than guessing them from test names:
 
 ```elixir
 # test/test_helper.exs

@@ -10,9 +10,11 @@ defmodule Playwright.Upstream do
   alias Playwright.Driver
 
   # packages/injected/src for reading: the driver bundles the injected script as one escaped string.
+  # packages/html-reporter/src: the HTML report's types (`types.d.ts`), which the report's JSON
+  # follows (`Playwright.Test.HTMLFormatter`), and its app's source, for reading.
   @paths ~w(
     packages/playwright-core/src packages/playwright/src packages/playwright/types packages/protocol
-    packages/isomorphic packages/utils
+    packages/isomorphic packages/utils packages/html-reporter/src
     packages/injected/src utils docs/src/api tests/page tests/library tests/config tests/assets
   )
 

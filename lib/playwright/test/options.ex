@@ -64,6 +64,7 @@ defmodule Playwright.Test.Options do
     :test_id_attribute,
     :report_slow_tests,
     :json_output_file,
+    :html_report,
     :assert_steps
   ]
   # Upstream's config keys the matchers read (`expect`, `updateSnapshots`, `ignoreSnapshots`):
@@ -122,6 +123,18 @@ defmodule Playwright.Test.Options do
   }
 
   @config_label "config :playwright, :test"
+  @html_report_keys [
+    :output_folder,
+    :open,
+    :host,
+    :port,
+    :title,
+    :attachments_base_url,
+    :no_snippets,
+    :no_copy_prompt,
+    :do_not_inline_assets,
+    :merge_files
+  ]
   @doc """
   The pool options (`BrowserPool.browser/1`): the config, then `worker`, the calling scope's
   (`worker/3`), then `opts` (`launch_options` and `driver` one level deep).
@@ -737,6 +750,7 @@ defmodule Playwright.Test.Options do
       test_id_attribute: "data-testid",
       report_slow_tests: [max: 5, threshold: 300_000],
       json_output_file: nil,
+      html_report: [],
       assert_steps: true
     }
   end
@@ -796,6 +810,14 @@ defmodule Playwright.Test.Options do
 
   defp validate!(:output_dir, dir) when is_binary(dir), do: dir
   defp validate!(:json_output_file, file) when is_binary(file) or file == nil, do: file
+
+  # `Playwright.Test.HTMLFormatter`'s options, upstream's html reporter's; `open` normalized to
+  # upstream's string.
+  defp validate!(:html_report, options) do
+    options = to_keyword!(:html_report, options, @html_report_keys)
+    if Keyword.has_key?(options, :open), do: Keyword.update!(options, :open, &html_open!/1), else: options
+  end
+
   defp validate!(:preserve_output, value) when value in [:always, :never, :failures_only], do: value
   defp validate!(:preserve_output, "failures-only"), do: :failures_only
   defp validate!(:preserve_output, value) when value in ["always", "never"], do: String.to_existing_atom(value)
@@ -835,6 +857,18 @@ defmodule Playwright.Test.Options do
     do: raise(ArgumentError, "invalid value #{inspect(value)} for #{key}, expected #{Map.fetch!(@expected, key)}")
 
   defp validate!(_key, value), do: value
+
+  defp html_open!(open) when open in [:always, :never], do: Atom.to_string(open)
+  defp html_open!(:on_failure), do: "on-failure"
+  defp html_open!(open) when open in ["always", "never", "on-failure", nil], do: open
+
+  defp html_open!(open),
+    do:
+      raise(
+        ArgumentError,
+        "invalid value #{inspect(open)} for html_report's open, expected one of :always, :never, " <>
+          ~s|:on_failure or their strings ("on-failure")|
+      )
 
   @doc """
   Raises `ArgumentError` for the keys of `options` (the option `key`'s, a key path such as
