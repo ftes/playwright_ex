@@ -40,7 +40,7 @@ jobs:
         with:
           persist-credentials: false
       - &publisher
-        uses: ftes/ci/trusted-publication@20775c2efa4cc2279b0e222029fb0c4a53d41c2b # ftes/ci#30 (awaiting release)
+        uses: ftes/ci/trusted-publication@1e9e77e2fba23989bc71e869e8e22f9a28eed3be # v1.0.22
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
