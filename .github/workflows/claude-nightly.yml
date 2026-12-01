@@ -56,15 +56,19 @@ jobs:
         with:
           phase: select
           focus: ${{ steps.focus.outputs.area }}
-      - name: Build the trusted Mix formatter
+      - name: Set up the trusted Mix formatter
         if: steps.select.outputs.eligible == 'true'
-        run: docker build -f .github/nightly-formatter.Dockerfile -t nightly-formatter .
+        uses: ftes/ci/setup@c9e8b875904ddb3dc42614d04bc17fca83bbc87d # v1.0.21
+        env:
+          MIX_ENV: test
+        with:
+          cache: "false"
       - id: infer
         if: steps.select.outputs.eligible == 'true'
-        uses: ftes/ci/opencode-nightly@c9e8b875904ddb3dc42614d04bc17fca83bbc87d # v1.0.21
+        uses: ftes/ci/opencode-nightly@2b0524c6d4d38fa2592048d0f1bbc458f600fe31 # ftes/ci#31 (pending release)
         with:
           phase: infer
-          editor-tools: "true"
+          editor-tools: mise
           context-paths: AGENTS.md CONTRIBUTING.md PORTING.md mix.exs docs lib test
           edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
           exclude: ${{ env.NIGHTLY_EXCLUSIONS }}
