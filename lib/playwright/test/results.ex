@@ -313,6 +313,8 @@ defmodule Playwright.Test.Results do
       {kept, state} ->
         for test_pid <- kept do
           :ets.delete(table(), {:info, test_pid})
+          # Its stdout, if its finish exited before its `Playwright.Test.Stdio.take/1`.
+          :ets.delete(table(), {:stdio, test_pid})
           # Its attachments (`TestInfo._attach/3`) and steps (`TestInfo.ended/1`) left.
           :ets.match_delete(table(), {{:attachment, test_pid, :_}, :_})
           :ets.delete(table(), {:steps, test_pid})

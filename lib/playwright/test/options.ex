@@ -66,7 +66,8 @@ defmodule Playwright.Test.Options do
     :json_output_file,
     :html_report,
     :partition_report_dir,
-    :assert_steps
+    :assert_steps,
+    :capture_stdout
   ]
   # Upstream's config keys the matchers read (`expect`, `updateSnapshots`, `ignoreSnapshots`):
   # `Playwright.Matchers.Expect` validates them, as it reads them also without `Playwright.Test`
@@ -115,6 +116,7 @@ defmodule Playwright.Test.Options do
   # `preserve_output` gets upstream's error instead (`validate!/2`).
   @expected %{
     assert_steps: "a boolean",
+    capture_stdout: "a boolean",
     browser_name: "one of :chromium, :firefox, :webkit or their strings",
     on_start: "nil, a 1-arity function or an {m, f, a} tuple",
     output_dir: "a string",
@@ -754,7 +756,8 @@ defmodule Playwright.Test.Options do
       json_output_file: nil,
       html_report: [],
       partition_report_dir: "partition-report",
-      assert_steps: true
+      assert_steps: true,
+      capture_stdout: true
     }
   end
 
@@ -830,7 +833,7 @@ defmodule Playwright.Test.Options do
   defp validate!(:preserve_output, value) when is_binary(value),
     do: raise(ArgumentError, ~s|config.preserveOutput must be one of "always", "never" or "failures-only"|)
 
-  defp validate!(:assert_steps, value) when is_boolean(value), do: value
+  defp validate!(key, value) when key in [:assert_steps, :capture_stdout] and is_boolean(value), do: value
 
   # Upstream's `if (testIdAttribute)` (`_setupContextOptions`): an empty one sets none (`nil`),
   # so the selectors keep theirs.

@@ -55,8 +55,8 @@ defmodule Playwright.Test.HTMLFormatter do
   `Playwright.Test.JSONFormatter`; the results have no worker (`-1`: ExUnit runs modules, not
   workers); an error's source frame and a step's snippet have no caret (ExUnit's locations have
   no column) and no syntax highlighting (upstream highlights JS); the tests have no tags
-  (ExUnit's tags aren't Playwright's). Not ported: the test's stdout and stderr, `testFilter`
-  options (`mix test`'s filters choose the tests).
+  (ExUnit's tags aren't Playwright's), and stderr is never captured (see "Output" in
+  `Playwright.Test`). Not ported: `testFilter` options (`mix test`'s filters choose the tests).
 
   Ported from `#{@upstream}`.
   """

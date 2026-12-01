@@ -119,6 +119,12 @@ defmodule Playwright.Test.Recorder do
   def server_cast(pid, message), do: GenServer.cast(pid, {:server, message})
 
   @doc """
+  `append_trace_event/2` without waiting, for the test's stdout (`Playwright.Test.Stdio`), which
+  must not hold the writer up while the recorder is busy.
+  """
+  def cast_trace_event(pid, event), do: GenServer.cast(pid, {:append_trace_event, event})
+
+  @doc """
   The listener each driver of `Playwright.Test.BrowserPool` gets when it starts (upstream's
   `_setupArtifacts` `csiListener`, `ArtifactsRecorder`'s and `_contextFactory`'s parts). Its
   context hooks run in the process that creates or closes a context, for every context of the
@@ -515,6 +521,9 @@ defmodule Playwright.Test.Recorder do
 
   @impl true
   def handle_cast({:server, message}, state), do: {:noreply, elem(server(message, state), 1)}
+
+  def handle_cast({:append_trace_event, event}, state),
+    do: {:noreply, %{state | tracing: %{state.tracing | trace_events: [event | state.tracing.trace_events]}}}
 
   def handle_cast({:finisher, pid}, state) do
     Process.monitor(pid)

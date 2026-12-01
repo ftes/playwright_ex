@@ -212,8 +212,24 @@ defmodule Playwright.Test.TestTracing do
     Enum.join(parts, "\n")
   end
 
-  # appendStdioToTrace  -- not ported: the test's stdout would need a group leader of its own,
-  # which processes outliving the test inherit; stderr does not go through the group leader
+  @doc """
+  `appendStdioToTrace`: a chunk of the test's stdout (`Playwright.Test.Stdio`). deviation: a
+  binary chunk is its `text` when it is UTF-8, else its `base64` (JS's string or `Buffer`), and
+  the event is added without waiting (`Recorder.cast_trace_event/2`). stderr is never captured:
+  `:standard_error` is the VM's one device, which tests running at once share.
+  """
+  def append_stdio_to_trace(nil, _type, _chunk), do: :ok
+
+  def append_stdio_to_trace(this, type, chunk) do
+    utf8? = String.valid?(chunk)
+
+    Recorder.cast_trace_event(this, %{
+      type: type,
+      timestamp: monotonic_time(),
+      text: if(utf8?, do: chunk),
+      base64: if(!utf8?, do: Base.encode64(chunk))
+    })
+  end
 
   @doc "`appendBeforeActionForStep`."
   def append_before_action_for_step(this, options) do

@@ -36,8 +36,9 @@
 #     --failed` runs it (`only_test_ids`).
 #   * `retry_modes` - a test per retry mode (trace and video), failing on the first run (`retry`
 #     0) or always; with a further `failed` argument, only those, as `mix test --failed` runs them.
-#   * `json` - `Playwright.Test.JSONFormatter` writing `report.json` next to the output dir: a
-#     module with `trace: :on, screenshot: :on` (a passing test that attaches and steps, a failing
+#   * `json` - `Playwright.Test.JSONFormatter` writing `report.json` next to the output dir, with
+#     `capture_stdout: false`: a module with `trace: :on, screenshot: :on` (a passing test that
+#     prints, attaches and steps, a failing
 #     one in a describe, failing in a nested step), a plain ExUnit module (a passing and a
 #     skipped test) and one whose `setup_all` fails.
 #   * `late_reads` - a failing and a passing test, each with an `on_exit` callback registered
@@ -56,12 +57,18 @@
 #     one whose condition is false, each printing `info/1`'s `(info=>name=>%{...})`. With the JSON
 #     formatter, as `json`.
 #   * `html` - `Playwright.Test.HTMLFormatter` writing `playwright-report/` next to the output dir
-#     (`open: "never"`): the `json` mode's modules, and a test with an annotation and one of
-#     `Playwright.Test.fail/2`.
+#     (`open: "never"`): the `json` mode's modules, and a test with an
+#     annotation that prints and one of `Playwright.Test.fail/2`.
 #   * `partition` - `Playwright.Test.PartitionFormatter` writing `partition-report/` next to the
-#     output dir, the modules by `MIX_TEST_PARTITION`: in `1` a passing test that attaches (a body, a 3 MB file), one of
+#     output dir, the modules by `MIX_TEST_PARTITION`: in `1` a passing test that prints and attaches (a body, a 3 MB file), one of
 #     `Playwright.Test.fail/2` and a failing one in a describe (its trace and screenshot kept), in
 #     `2` a passing and a skipped test and a module whose `setup_all` fails.
+#   * `stdout` - a traced test with `@tag capture_log: true` writing to stdout (itself, from a
+#     `Task`, inside `capture_io`, `with_io` and `capture_log`, from a `start_supervised` process
+#     and a `Task.Supervisor` task) and starting an `Agent` and a process printing `tick` every ms
+#     that outlive it: an `on_exit` callback run after the test's end checks the agent is led by
+#     the former group leader again and can write (`(agent=>true)`), and stops the ticker
+#     (`(ticker=>normal)`). With the JSON formatter, as `json`.
 
 # credo:disable-for-this-file Credo.Check.Warning.WrongTestFilename
 
@@ -81,8 +88,10 @@ Application.put_env(:playwright, :test,
   # trims a warm worker when it comes before the failed ones'.
   workers: if(mode == "modules", do: 10, else: 8),
   assert_steps: mode != "assert_steps",
+  # The off path: printed, not captured.
+  capture_stdout: mode != "json",
   json_output_file:
-    if(mode in ["json", "on_exit", "annotations", "fail_table"],
+    if(mode in ["json", "on_exit", "annotations", "fail_table", "stdout"],
       do: Path.join(Path.dirname(output_dir), "report.json")
     ),
   html_report: [output_folder: Path.join(Path.dirname(output_dir), "playwright-report"), open: "never"],
@@ -118,7 +127,7 @@ ExUnit.start(
   only_test_ids: only_test_ids,
   formatters:
     [ExUnit.CLIFormatter] ++
-      if(mode in ["json", "on_exit", "annotations", "fail_table"],
+      if(mode in ["json", "on_exit", "annotations", "fail_table", "stdout"],
         do: [Playwright.Test.JSONFormatter],
         else: []
       ) ++
@@ -668,7 +677,8 @@ case mode do
         use Playwright.Case, async: true
 
         @tag Test.annotate(type: "issue", description: "https://example.com/1")
-        test "annotated", %{page: page} do
+        test "annotated and prints", %{page: page} do
+          IO.puts("hello from stdout")
           Page.set_content!(page, "<h1>Annotated</h1>")
         end
 
@@ -685,6 +695,7 @@ case mode do
       use Playwright.Case, async: true, trace: :on, screenshot: :on
 
       test "passes", %{page: page} do
+        IO.puts("(printed=>uncaptured)")
         Page.set_content!(page, "<h1>Passes</h1>")
         Test.attach("note", body: "hello")
 
@@ -728,6 +739,7 @@ case mode do
           use Playwright.Case, async: true
 
           test "passes in one", %{page: page} do
+            IO.puts("from partition one")
             Page.set_content!(page, "<h1>One</h1>")
             Test.attach("note", body: "hello")
             big = Playwright.Test.output_path("big.bin")
@@ -879,6 +891,91 @@ case mode do
 
       @tag Test.fail(false, "not on this browser")
       test "passes with a false condition", do: :ok
+    end
+
+  "stdout" ->
+    defmodule Printer do
+      use GenServer
+
+      def start_link(_arg), do: GenServer.start_link(__MODULE__, nil)
+
+      def init(nil) do
+        IO.puts("init")
+        Process.flag(:trap_exit, true)
+        {:ok, nil}
+      end
+
+      def terminate(_reason, nil), do: IO.puts("(terminate=>printed)")
+    end
+
+    defmodule StdoutTest do
+      use ExUnit.Case, async: true
+
+      import ExUnit.CaptureIO
+      import ExUnit.CaptureLog
+      require Logger
+
+      # Before `use Playwright.Test`: its `on_exit` callback runs after the test's end.
+      setup %{test: name} do
+        former = Process.group_leader()
+
+        on_exit(fn ->
+          agent = :persistent_term.get({__MODULE__, name})
+          # Given back after the test's end: its group leader exits once none is left.
+          {:group_leader, leader} = Process.info(agent, :group_leader)
+
+          if leader != former do
+            ref = Process.monitor(leader)
+            receive(do: ({:DOWN, ^ref, :process, _, _} -> :ok))
+          end
+
+          led? = Agent.get(agent, fn _ -> Process.group_leader() end) == former
+          Agent.get(agent, fn _ -> IO.puts("(late=>written)") end)
+          IO.puts("(agent=>#{led?})")
+
+          # Printed through the test's end and the hand-back, it stops normally.
+          ticker = :persistent_term.get({__MODULE__, :ticker})
+          ref = Process.monitor(ticker)
+          send(ticker, :stop)
+          receive(do: ({:DOWN, ^ref, :process, _, reason} -> IO.puts("(ticker=>#{reason})")))
+        end)
+      end
+
+      defp tick do
+        receive do
+          :stop -> :ok
+        after
+          1 ->
+            IO.puts("tick")
+            tick()
+        end
+      end
+
+      defp capture, do: :ets.lookup_element(Playwright.Test.Results.table(), {:stdio, self()}, 2)
+
+      use Playwright.Test, trace: :on
+
+      @tag capture_log: true
+      test "writes" do
+        IO.puts("hello")
+        IO.write(:stdio, "no newline")
+        Task.await(Task.async(fn -> IO.puts("from a task") end))
+        # Each swaps the group leader for its function, then puts the capture back.
+        assert capture_io(fn -> IO.puts("captured") end) == "captured\n"
+        assert Process.group_leader() == capture()
+        assert with_io(fn -> IO.puts("with_io") end) == {:ok, "with_io\n"}
+        assert Process.group_leader() == capture()
+        # Logger's output isn't the group leader's: `capture_log` and the tag work as without it.
+        assert capture_log(fn -> Logger.warning("logged") && IO.puts("in capture_log") end) =~ "logged"
+        Logger.warning("(tagged=>log)")
+        start_supervised!(Printer)
+        {:ok, tasks} = Task.Supervisor.start_link()
+        Task.await(Task.Supervisor.async_nolink(tasks, fn -> IO.puts("from a supervised task") end))
+        {:ok, agent} = Agent.start(fn -> nil end)
+        :persistent_term.put({__MODULE__, :"test writes"}, agent)
+        :persistent_term.put({__MODULE__, :ticker}, spawn(&tick/0))
+        IO.puts("ünïcode")
+      end
     end
 
   "late_reads" ->

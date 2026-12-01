@@ -145,6 +145,8 @@ defmodule Playwright.Test.EndToEndTest do
        %{tmp_dir: tmp_dir} do
     child = start("json", tmp_dir)
     assert ChildProcess.exit_code(child, 60_000) == 0
+    # `capture_stdout: false`: printed, and the result's `stdout` is empty.
+    assert ChildProcess.output(child) =~ "(printed=>uncaptured)"
     report = JSON.decode!(File.read!(Path.join(tmp_dir, "report.json")))
 
     assert %{"rootDir" => root_dir, "projects" => [%{"name" => "", "id" => "", "retries" => 0}]} = report["config"]
@@ -358,6 +360,57 @@ defmodule Playwright.Test.EndToEndTest do
            ]
 
     assert %{"tests" => [%{"status" => "expected", "expectedStatus" => "passed", "annotations" => [_feature]}]} = plain
+  end
+
+  test "the test's stdout: in its trace and its JSON result, still printed; capture_io and late writers work",
+       %{tmp_dir: tmp_dir} do
+    child = start("stdout", tmp_dir)
+    assert ChildProcess.exit_code(child, 60_000) == 0
+    output = ChildProcess.output(child)
+    assert output =~ ~r"1 test, 0 failures|Result: 1 passed"
+
+    chunks = [
+      "hello\n",
+      "no newline",
+      "from a task\n",
+      "in capture_log\n",
+      "init\n",
+      "from a supervised task\n",
+      "ünïcode\n"
+    ]
+
+    # Still printed where ExUnit prints, but not what `capture_io` and `with_io` captured, nor the
+    # log `capture_log` and the tag captured.
+    assert output |> String.replace("tick\n", "") =~ Enum.join(chunks)
+    refute output =~ "captured\n"
+    refute output =~ "with_io"
+    refute output =~ "logged"
+    refute output =~ "(tagged=>log)"
+    # Printed after the test's end: the supervised process's `terminate/2`, and the agent the test
+    # started, led by the former group leader again; the ticker printed throughout and stopped.
+    assert output =~ "(terminate=>printed)"
+    assert output =~ "(late=>written)"
+    assert output =~ "(agent=>true)"
+    assert output =~ "(ticker=>normal)"
+
+    report = JSON.decode!(File.read!(Path.join(tmp_dir, "report.json")))
+    [%{"specs" => [%{"tests" => [%{"results" => [result]}]}]}] = report["suites"]
+    # The ticker's chunks up to the test's end, among the test's.
+    {ticks, stdout} = Enum.split_with(result["stdout"], &(&1 == %{"text" => "tick\n"}))
+    assert stdout == Enum.map(chunks, &%{"text" => &1})
+    assert result["stderr"] == []
+
+    [%{"name" => "trace", "path" => trace}] = result["attachments"]
+
+    events =
+      for line <- String.split(trace_text(trace), "\n"),
+          event = JSON.decode!(line),
+          event["type"] == "stdout",
+          do: event
+
+    assert Enum.reject(Enum.map(events, & &1["text"]), &(&1 == "tick\n")) == chunks
+    assert length(Enum.filter(events, &(&1["text"] == "tick\n"))) == length(ticks)
+    assert Enum.all?(events, &is_number(&1["timestamp"]))
   end
 
   test "retry modes: a test under --failed is a retry, its trace, video and screenshot by its mode",
