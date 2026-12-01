@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Dismiss superseded verdicts
-        uses: ftes/ci/opencode@99664b52d50377eb84bf6dad01f7dd381dafac1f # v1.0.25
+        uses: ftes/ci/opencode@f08c12b8524b3d47190a07cefb48a39f98b40338 # v1.0.27
         with:
           mode: reconcile-reviews
       - name: Check the exact PR head against trusted default history
@@ -51,12 +51,13 @@ jobs:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         run: python3 -I -B .github/scripts/privileged-port-guard.py review
       - if: steps.guard.outputs.allowed == 'true'
-        uses: ftes/ci/opencode-install@99664b52d50377eb84bf6dad01f7dd381dafac1f # v1.0.25
+        uses: ftes/ci/opencode-install@f08c12b8524b3d47190a07cefb48a39f98b40338 # v1.0.27
       - id: auth
         if: steps.guard.outputs.allowed == 'true'
-        uses: ftes/ci/opencode-auth@99664b52d50377eb84bf6dad01f7dd381dafac1f # v1.0.25
+        uses: ftes/ci/opencode-auth@f08c12b8524b3d47190a07cefb48a39f98b40338 # v1.0.27
         with:
           client-id: ${{ vars.OPENCODE_CLIENT_ID }}
+          model: ${{ vars.OPENCODE_MODEL }}
       # Nightly review stays on the trusted checkout and gets the candidate via git diff.
       - name: Switch to the reviewed commit
         if: steps.guard.outputs.setup == 'true'
@@ -66,7 +67,7 @@ jobs:
       - name: Set up toolchain and deps
         if: steps.guard.outputs.setup == 'true'
         continue-on-error: true
-        uses: ftes/ci/setup@99664b52d50377eb84bf6dad01f7dd381dafac1f # v1.0.25
+        uses: ftes/ci/setup@f08c12b8524b3d47190a07cefb48a39f98b40338 # v1.0.27
       - name: Download upstream Playwright sources
         if: steps.guard.outputs.setup == 'true'
         continue-on-error: true
@@ -75,9 +76,11 @@ jobs:
         run: mix playwright.upstream
       - name: Review and publish
         if: steps.guard.outputs.allowed == 'true'
-        uses: ftes/ci/opencode@99664b52d50377eb84bf6dad01f7dd381dafac1f # v1.0.25
+        uses: ftes/ci/opencode@f08c12b8524b3d47190a07cefb48a39f98b40338 # v1.0.27
         with:
           mode: review
+          model: ${{ vars.OPENCODE_MODEL }}
+          claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           model-token: ${{ steps.auth.outputs.token }}
           guidance: |
             CI covers lint, compilation warnings, docs, Dialyzer, parity and browser tests.
