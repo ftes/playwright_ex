@@ -9,7 +9,8 @@ own. On the test side,
 snapshots, traces, screenshots, videos and steps to ExUnit ([Testing with
 ExUnit](../testing-with-exunit.md)). What's missing is mostly what ExUnit can't host (skipping a
 running test, retries in a run, serial mode), a few runner features not ported yet (`test.fail`,
-annotations, the HTML report) and JS tooling (UI mode, codegen for Elixir).
+annotations) and the tooling around Playwright Test (the HTML report, UI mode, codegen for
+Elixir, test agents), gathered under [Ecosystem](#ecosystem).
 
 ✓ ported, ◐ partly, ✗ not ported, n/a: ExUnit or Mix has its own, named in the row. The client
 is a port of the JS client, file by file, and the `playwright.parity` Mix task checks in CI that
@@ -21,7 +22,7 @@ Each area's row lists its main features, each feature's row its main gaps.
 
 | Feature | | Main features / gaps |
 |---|---|---|
-| **[Automating a browser (tests and scripts)](#automating-a-browser-tests-and-scripts)** | | apps and scripts ✓ · locators and actions ✓ · routing, HAR and WebSockets ✓ · `URLPattern` ✗ · API requests ✓ · devices ✓ · tracing and video ✓ · `launchServer` ✗ · codegen ◐ |
+| **[Automating a browser (tests and scripts)](#automating-a-browser-tests-and-scripts)** | | apps and scripts ✓ · locators and actions ✓ · routing, HAR and WebSockets ✓ · `URLPattern` ✗ · API requests ✓ · devices ✓ · tracing and video ✓ · `launchServer` ✗ |
 | [Without a test runner](#without-a-test-runner) | ✓ | |
 | [Browsers and contexts](#browsers-and-contexts) | ◐ | no `launchServer` (JS-only) |
 | [Pages, frames and handles](#pages-frames-and-handles) | ✓ | `evaluate` takes JS source |
@@ -31,7 +32,7 @@ Each area's row lists its main features, each feature's row its main gaps.
 | [API testing](#api-testing) | ✓ | |
 | [Emulation and devices](#emulation-and-devices) | ✓ | |
 | [Tracing, screenshots and video](#tracing-screenshots-and-video) | ✓ | |
-| [CLI and tooling](#cli-and-tooling) | ◐ | codegen writes no Elixir; no `@axe-core/playwright` |
+| [CLI and tooling](#cli-and-tooling) | ✓ | |
 | **[Writing tests](#writing-tests)** | | `test`, `describe` and hooks n/a · fixtures ◐ · nested `describe` and serial mode ✗ · runtime `test.skip` ✗ · `test.fail` and annotations ✗ |
 | [Tests, hooks and annotations](#tests-hooks-and-annotations) | ◐ | no nested `describe`, serial mode, runtime `test.skip`, `test.fail`, annotations or `test.abort` |
 | [Fixtures](#fixtures) | ◐ | option fixtures are tags; no function-valued options |
@@ -41,16 +42,22 @@ Each area's row lists its main features, each feature's row its main gaps.
 | **[Configuring tests](#configuring-tests)** | | `test.use` at every level ✓ · context options ✓ · projects ✓ · worker options ◐ · `reuseContext` ✗ · `webServer` and `globalSetup` n/a |
 | [Options and projects](#options-and-projects) | ◐ | a project is a name and `use` options; no `reuseContext` |
 | [Global setup and webServer](#global-setup-and-webserver) | n/a | |
-| **[Running in CI and at scale](#running-in-ci-and-at-scale)** | | workers ◐ · `fullyParallel` ✗ · sharding n/a · retries ◐ · test timeout ◐ · expect and action timeouts ✓ · `globalTimeout` ✗ · `github` reporter ✓ · HTML report ✗ |
+| **[Running in CI and at scale](#running-in-ci-and-at-scale)** | | workers ◐ · `fullyParallel` ✗ · sharding n/a · retries ◐ · test timeout ◐ · expect and action timeouts ✓ · `globalTimeout` ✗ · `github` and `json` reporters ✓ |
 | [Workers and parallelism](#workers-and-parallelism) | ◐ | no `fullyParallel`, no fresh worker after a failed test, no worker index |
 | [Retries and timeouts](#retries-and-timeouts) | ◐ | retries are `mix test --failed`; no global timeout; under heavy load a test timeout can be ExUnit's |
-| [Reporters](#reporters) | ◐ | no `html`, `blob`, `merge-reports`, `perfetto` or `coverage` |
-| **[Debugging and running tests](#debugging-and-running-tests)** | | traces, screenshots and videos ✓ · `error-context.md` ✓ · `test.step` ✓ · a step's `timeout` ✗ · testInfo ◐ · `setup_all` recording ✗ · UI and watch mode ✗ |
+| [Reporters](#reporters) | ◐ | the `json` report has no `stdout`, `stderr` or `annotations`; the HTML report is under [Reports](#reports) |
+| **[Debugging and running tests](#debugging-and-running-tests)** | | traces, screenshots and videos ✓ · `error-context.md` ✓ · `test.step` ✓ · a step's `timeout` ✗ · testInfo ◐ · `setup_all` recording ✗ |
 | [Artifacts](#artifacts) | ◐ | `setup_all` contexts unrecorded; no stdout and stderr in the trace |
 | [Steps and testInfo](#steps-and-testinfo) | ◐ | no step timeout or `TestStepInfo`; `setup_all` steps unrecorded; part of testInfo |
-| [Running tests](#running-tests) | ◐ | no UI mode, watch mode, VS Code extension or test agents |
+| [Running tests](#running-tests) | n/a | `mix test` |
 | **[Other platforms](#other-platforms)** | | Electron ✗ · Android ✗ |
 | [Electron and Android](#electron-and-android) | ✗ | experimental in JS |
+| **[Ecosystem](#ecosystem)** | | browser MCP server ✓ · trace viewer ✓ · codegen ◐ · HTML report ✗ · `blob` and `merge-reports` ✗ · UI and watch mode ✗ · VS Code extension ✗ · test agents ✗ · component testing ✗ |
+| [Recording tests](#recording-tests) | ◐ | codegen writes no Elixir |
+| [Reports](#reports) | ✗ | no `html`, `blob`, `merge-reports`, `perfetto` or `coverage` |
+| [UI mode and editors](#ui-mode-and-editors) | ◐ | the trace viewer; no UI mode, watch mode or VS Code extension |
+| [Agents and MCP](#agents-and-mcp) | ◐ | the driver's MCP server, `cli` and skills; no test agents |
+| [Add-on packages](#add-on-packages) | ✗ | no component testing or `@axe-core/playwright` |
 
 ## Automating a browser (tests and scripts)
 
@@ -151,10 +158,8 @@ Each area's row lists its main features, each feature's row its main gaps.
 |---|---|---|
 | `install`, `--with-deps`, `install-deps`, `uninstall` | ✓ | `mix playwright.install`, `mix playwright.cli install-deps` and `uninstall` |
 | `show-trace`, `open`, `screenshot`, `pdf`, `mcp`, ... | ✓ | `mix playwright.cli`, the driver's CLI |
-| codegen | ◐ | `mix playwright.cli codegen` runs the driver's; not planned: its targets are the driver's (JavaScript, Python, Java, C#) |
 | Inspector (`PWDEBUG=1`, `page.pause()`), `DEBUG=pw:api` | ✓ | [Watching it run](../debugging-and-ci.md#watching-it-run) |
 | Docker image, remote browsers | ✓ | [Remote browsers](../debugging-and-ci.md#remote-browsers) |
-| `@axe-core/playwright` | ✗ | not ported yet: evaluate axe-core in the page ([Accessibility testing](../testing-with-exunit.md#accessibility-testing)) |
 
 ## Writing tests
 
@@ -278,8 +283,6 @@ Each area's row lists its main features, each feature's row its main gaps.
 | `json` | ✓ | `Playwright.Test.JSONFormatter` ([A report of the run](../test-artifacts.md#a-report-of-the-run)); no `stdout`, `stderr`, `annotations` or `workerIndex` |
 | `junit` | n/a | an ExUnit formatter from Hex, such as `junit_formatter` |
 | custom reporters | n/a | an ExUnit formatter |
-| `html`, `blob`, `merge-reports`, `perfetto` | ✗ | not ported yet |
-| `coverage` | ✗ | not ported yet: `Playwright.Coverage` collects, your code reports |
 
 ## Debugging and running tests
 
@@ -322,9 +325,6 @@ Each area's row lists its main features, each feature's row its main gaps.
 |---|---|---|
 | `npx playwright test` and its flags (`--headed`, `--project`, `--last-failed`, ...) | n/a | `mix test` and its flags (`--failed`); the rest in the config, from env vars |
 | `--debug` | n/a | `PWDEBUG=1 mix test --trace` ([Watching it run](../debugging-and-ci.md#watching-it-run)) |
-| UI mode, watch mode | ✗ | not ported yet |
-| VS Code extension | ✗ | not ported yet |
-| test agents, component testing | ✗ | not ported yet |
 
 ## Other platforms
 
@@ -335,6 +335,56 @@ Each area's row lists its main features, each feature's row its main gaps.
 |---|---|---|
 | Electron (`_electron`) | ✗ | not ported yet: experimental in JS, not in its API docs (`api.json`) |
 | Android (`_android`) | ✗ | not ported yet: as Electron |
+
+## Ecosystem
+
+The tools around the client and the runner. Most are commands of `@playwright/test`, which the
+driver doesn't ship: `mix playwright.cli show-report` is an unknown command.
+
+### Recording tests
+
+
+| Feature | | Elixir / note |
+|---|---|---|
+| codegen | ◐ | `mix playwright.cli codegen --target=python` runs the driver's; pass one of the driver's targets, JavaScript, Python, Java, C# or `jsonl` (the recorded actions as JSON lines): none of them is Elixir |
+| the client's recorder events (`_startRecording`, `recorderEvent`), which the MCP server's tools record with | ✗ | not ported yet: recording from Elixir code, where codegen records from the CLI |
+
+### Reports
+
+
+| Feature | | Elixir / note |
+|---|---|---|
+| `html`, `show-report` | ✗ | not ported yet; the report's web app is in the driver (`lib/vite/htmlReport`), the reporter that writes its data is not |
+| `blob`, `merge-reports` | ✗ | not ported yet: the partitions of `mix test --partitions` are runs of their own, each with its own `json` report at best (a `json_output_file` per `MIX_TEST_PARTITION`, or the last one overwrites the others) |
+| `perfetto` | ✗ | not ported yet |
+| `coverage` | ✗ | not ported yet: `Playwright.Coverage` collects, your code reports |
+
+### UI mode and editors
+
+
+| Feature | | Elixir / note |
+|---|---|---|
+| trace viewer | ✓ | `mix playwright.cli show-trace`, [trace.playwright.dev](https://trace.playwright.dev) |
+| UI mode, watch mode | ✗ | not planned: they run in Playwright Test's runner (`runner/testServer.ts`, `watchMode.ts`), and are JS-only, as the other clients have none; a failed test's trace opens in the trace viewer |
+| VS Code extension | ✗ | not planned: it lists, runs and debugs the tests of `@playwright/test`; ExUnit's tests are an Elixir extension's (ElixirLS, Expert) |
+
+### Agents and MCP
+
+
+| Feature | | Elixir / note |
+|---|---|---|
+| browser MCP server, `playwright-cli` | ✓ | `mix playwright.cli mcp --port 8931`, `mix playwright.cli cli`: the driver's. The MCP server over HTTP, as the task doesn't pass its stdin on to the driver |
+| agent skills for the browser and for traces | ◐ | `mix playwright.cli cli install --skills`, `mix playwright.cli trace install-skill` install the driver's; their commands are npm's (`playwright-cli`, `npx playwright trace`), here `mix playwright.cli cli` and `mix playwright.cli trace` |
+| test agents (`init-agents`: planner, generator, healer), the test MCP server, `init-skills` | ✗ | not ported yet: commands of `@playwright/test`, for its tests |
+| `error-context.md` for an agent to read | ✓ | [Artifacts](#artifacts) |
+
+### Add-on packages
+
+
+| Feature | | Elixir / note |
+|---|---|---|
+| component testing (`@playwright/experimental-ct-*`) | ✗ | not ported yet |
+| `@axe-core/playwright` | ✗ | not ported yet: evaluate axe-core in the page ([Accessibility testing](../testing-with-exunit.md#accessibility-testing)) |
 
 ## Elixir only
 

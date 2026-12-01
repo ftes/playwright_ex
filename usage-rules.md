@@ -113,7 +113,8 @@ guides are at hexdocs.pm/playwright_ex.
   contexts still open at its end), not `:on`. `trace: [mode: ..., snapshots: false]` drops the
   snapshots' cost, but the kept traces then have no DOM snapshots to inspect.
 - A failed test writes `test-results/<test>/error-context.md` (errors, source, an aria snapshot):
-  read it first. Open traces with `mix playwright.cli show-trace <path>`.
+  read it first. A failed test that kept a trace prints the command to open it below ExUnit's
+  summary: `mix playwright.cli show-trace <path>`.
 - To map tests to their trace, screenshots and videos, read the `attachments` of
   `Playwright.Test.JSONFormatter`'s report (or `Playwright.Test.info(test_pid)` in `on_exit`);
   don't rebuild the paths from test names.
