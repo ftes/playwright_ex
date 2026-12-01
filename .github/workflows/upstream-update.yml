@@ -39,6 +39,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - &publisher
+        uses: ftes/ci/trusted-publication@1e9e77e2fba23989bc71e869e8e22f9a28eed3be # v1.0.22
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
@@ -214,6 +216,7 @@ jobs:
           artifact-ids: ${{ needs.verify.outputs.artifact }}
           path: ${{ runner.temp }}/port-checked
           merge-multiple: true
+      - *publisher
       - name: Publish the checked patch as a draft
         working-directory: port
         env:
