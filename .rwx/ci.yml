@@ -1,0 +1,434 @@
+# .github/workflows/ci.yml on RWX (rwx.com), next to it for now, to compare. Each task is a cached
+# layer, keyed on its inputs (`use`, `filter`, its definition): a code change reruns compile, lint
+# and the tests only, an unchanged commit nothing. Publishing stays on GitHub Actions (Hex's
+# workload identity names that workflow). Try a change without pushing: `rwx run .rwx/ci.yml`.
+on:
+  cli:
+    init:
+      ref: ${{ event.git.sha }}
+      branch: cli
+      fresh: "false"
+  github:
+    # Draft PRs skip CI until marked ready, and in a stack only the top PR runs it: it holds every
+    # change below it (as ci.yml; `stack` is absent outside a stack).
+    pull_request:
+      actions: [opened, reopened, synchronize, ready_for_review]
+      if: ${{ !event.github.pull_request.pull_request.draft && (event.github.pull_request.pull_request.stack == null || event.github.pull_request.pull_request.stack.position == event.github.pull_request.pull_request.stack.size) }}
+      init:
+        ref: ${{ event.git.sha }}
+        branch: ${{ event.git.branch }}
+        fresh: "false"
+    push:
+      if: ${{ event.git.branch == 'main' }}
+      init:
+        ref: ${{ event.git.sha }}
+        branch: main
+        fresh: "false"
+  # Nightly, so browser regressions show up without a push: `fresh` reruns the tests, which would
+  # otherwise be cache hits on an unchanged commit.
+  cron:
+    - key: nightly
+      schedule: "0 3 * * *"
+      init:
+        ref: main
+        branch: main
+        fresh: "true"
+
+# A new push to a PR cancels its running CI; main queues, so every push gets a result.
+concurrency-pools:
+  - id: ftes/playwright_ex:ci-${{ init.branch }}
+    if: ${{ init.branch != 'main' && init.branch != 'cli' }}
+    capacity: 1
+    on-overflow: cancel-running
+
+base:
+  # As GitHub Actions' ubuntu-26.04, which Hex builds Erlang for. Not 24.04: its procps-ng 4.0.4
+  # `kill -KILL -<pgid>` doesn't kill the group, which fails SI-003 (signals_test.exs).
+  image: ubuntu:26.04
+  config: rwx/base 1.2.2
+
+defaults:
+  # 4 vCPU (as GitHub Actions' test jobs) took 2.7 min for $1.47 a run, 2 vCPU with more
+  # partitions 3.0 min for $1.03.
+  runner:
+    cpus: 2
+    memory: 8gb
+
+aliases:
+  driver-files: &driver-files
+    - lib/playwright/driver.ex
+    - lib/playwright/application.ex
+    - DRIVER_VERSION
+    - NODE_VERSION
+    - priv/driver_checksums.exs
+
+  # A lane's toolchain, deps and build. `oldest` is .tool-versions.oldest with mix.lock.oldest
+  # (mix.exs's floor); warnings fail the newest lane only, as on GitHub Actions.
+  deps-run: &deps-run |
+    if [ "$LANE" = oldest ]; then cp mix.lock.oldest mix.lock; fi
+    mix local.hex --force
+    mix local.rebar --force
+    # git/clone drops .git: compare with a copy, so a lock deps.get changes fails the task.
+    cp mix.lock /tmp/mix.lock.committed
+    mix deps.get
+    diff /tmp/mix.lock.committed mix.lock
+    mix deps.compile
+
+  # A browser's suite in $RWX_PARALLEL_TOTAL partitions, test failures (exit 2) retried once.
+  # Test results for the RWX UI from our port of Playwright's json reporter, which RWX parses.
+  # Not PLAYWRIGHT_JSON_OUTPUT_FILE: it would override the json_output_file of the child suites
+  # end_to_end_test.exs starts; DIR and NAME rank below it. --formatter replaces test_helper.exs's.
+  test: &test
+    timeout: 30m
+    cache: ${{ init.fresh != 'true' }}
+    background-processes:
+      - key: xvfb
+        run: Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp
+        ready-check: test -S /tmp/.X11-unix/X99
+    # Captain picks each partition's test files, balanced by their recorded durations (free for
+    # results uploaded from RWX); RWX gives it the partition's index and total. Our JSON report's
+    # paths are relative to test/ (upstream's rootDir), hence the trim. A failed partition reruns
+    # its failures once (`mix test --failed`), as on GitHub Actions; Captain has moved the report
+    # away by then, so its existence can't tell a test failure from a compile error (which fails
+    # the rerun too).
+    run: |
+      export PLAYWRIGHT_JSON_OUTPUT_DIR=results
+      # Playwright.ModuleTimesFormatter's wall ms per module (setup_all included): the floor of a
+      # partition's time, printed at the end.
+      export PW_MODULE_TIMES_FILE=/tmp/module-times.txt
+      # Keeps the tests' exit status: `head` closing the pipe fails sort (SIGPIPE) under pipefail.
+      trap 'rc=$?; echo "Slowest modules:"; sort -rn /tmp/module-times.txt 2>/dev/null | head -n 5 || true; exit $rc' EXIT
+      formatters="--formatter ExUnit.CLIFormatter --formatter Playwright.Test.JSONFormatter --formatter Playwright.ModuleTimesFormatter"
+      export PLAYWRIGHT_JSON_OUTPUT_NAME=first.json
+      # On RWX, Captain looks the timings up by the parallel group's cache key (new on every code
+      # change); for one, it matched only one partition's files (29 of 385), by commit nearly all
+      # (350). So by commit off main; on main with the key, to see whether it matches there.
+      if [ "$BRANCH" != main ]; then unset RWX_PARALLEL_GROUP_CACHE_KEY; fi
+      captain run "$CAPTAIN_SUITE_ID" \
+        --language JavaScript --framework Playwright --test-results results/first.json \
+        --partition-globs 'test/**/*_test.exs' --partition-trim-prefix test/ \
+        --partition-command "mix test ${WARNINGS_AS_ERRORS:+--warnings-as-errors} --exclude module:$CONNECT_TEST $formatters {{ testFiles }}" \
+        --print-summary ||
+        PW_MODULE_TIMES_FILE= PLAYWRIGHT_JSON_OUTPUT_NAME=retry.json mix test --failed $formatters
+    outputs:
+      test-results:
+        - path: results/*.json
+          options:
+            language: JavaScript
+            framework: Playwright
+
+  # browsertype_connect_test.exs (BrowsertypeConnectTest), the slowest file by far (~250 s on
+  # firefox), is one module, whose tests ExUnit runs one at a time. Its own tasks per browser
+  # instead: its two kinds (upstream's `for kind of ['launchServer', 'run-server']`, our
+  # `@describetag kind:`) and the rest, at once; the partitions exclude it.
+  connect: &connect
+    timeout: 30m
+    cache: ${{ init.fresh != 'true' }}
+    background-processes:
+      - key: xvfb
+        run: Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp
+        ready-check: test -S /tmp/.X11-unix/X99
+    parallel:
+      values:
+        - part: launch-server
+        - part: run-server
+        - part: rest
+    run: |
+      export PLAYWRIGHT_JSON_OUTPUT_DIR=results
+      case "$PART" in
+        launch-server) filter="--only kind:launchServer" ;;
+        run-server) filter="--only kind:run-server" ;;
+        rest) filter="--exclude kind" ;;
+      esac
+      formatters="--formatter ExUnit.CLIFormatter --formatter Playwright.Test.JSONFormatter"
+      PLAYWRIGHT_JSON_OUTPUT_NAME=first.json mix test ${WARNINGS_AS_ERRORS:+--warnings-as-errors} \
+        test/upstream/library/browsertype_connect_test.exs $filter $formatters ||
+        { [ $? -eq 2 ] && PLAYWRIGHT_JSON_OUTPUT_NAME=retry.json mix test --failed $formatters; }
+    outputs:
+      test-results:
+        - path: results/*.json
+          options:
+            language: JavaScript
+            framework: Playwright
+
+  browser: &browser
+    use: [code, node]
+    filter: [DRIVER_VERSION]
+    cache:
+      ttl: 7 days
+    run: |
+      sudo apt-get update
+      npx --yes "playwright-core@$(cat DRIVER_VERSION)" install --with-deps "$BROWSER" chromium
+      sudo apt-get clean
+
+  # Selenium and headful: one task per browser, each next to the browser's partitions.
+  extra: &extra
+    cache: ${{ init.fresh != 'true' }}
+    background-processes:
+      - key: xvfb
+        run: Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp
+        ready-check: test -S /tmp/.X11-unix/X99
+
+  extra-env: &extra-env
+    MIX_ENV: test
+    DISPLAY: ":99"
+
+  selenium-run: &selenium-run |
+    export PWTEST_SELENIUM=$HOME/selenium PWTEST_CHROMEDRIVER=/opt/chromedriver/chromedriver
+    mix test test/upstream/library/browsertype_launch_selenium_test.exs || { [ $? -eq 2 ] && mix test --failed; }
+
+  headful-run: &headful-run mix test --only headed || { [ $? -eq 2 ] && mix test --failed; }
+
+  test-env: &test-env
+    MIX_ENV: test
+    BRANCH: ${{ init.branch }}
+    CONNECT_TEST: Playwright.Library.BrowsertypeConnectTest
+    # GitHub Actions' 4-CPU runners default to 2 (half the schedulers); 2 CPUs to 1.
+    PW_MAX_CASES: "2"
+    DISPLAY: ":99"
+
+tasks:
+  - key: code
+    call: git/clone 2.4.1
+    with:
+      repository: https://github.com/ftes/playwright_ex.git
+      ref: ${{ init.ref }}
+      github-token: ${{ github.token }}
+
+  # Toolchains. elixir-lang/install picks the build for the installed OTP major itself, and its
+  # version check fails on an "-otp-N" suffix.
+  - key: versions-newest
+    use: code
+    call: rwx/tool-versions 1.1.0
+    filter: [.tool-versions]
+
+  - key: versions-oldest
+    use: code
+    call: rwx/tool-versions 1.1.0
+    with:
+      tool-versions-file: .tool-versions.oldest
+    filter: [.tool-versions.oldest]
+
+  - key: erlang-newest
+    call: erlang/install 1.2.1
+    with:
+      erlang-version: ${{ tasks.versions-newest.values.erlang }}
+
+  - key: erlang-oldest
+    call: erlang/install 1.2.1
+    with:
+      erlang-version: ${{ tasks.versions-oldest.values.erlang }}
+
+  - key: elixir-version
+    run: |
+      echo -n "${NEWEST%-otp-*}" > "$RWX_VALUES/newest"
+      echo -n "${OLDEST%-otp-*}" > "$RWX_VALUES/oldest"
+    env:
+      NEWEST: ${{ tasks.versions-newest.values.elixir }}
+      OLDEST: ${{ tasks.versions-oldest.values.elixir }}
+
+  - key: elixir-newest
+    use: erlang-newest
+    call: elixir-lang/install 1.2.1
+    with:
+      elixir-version: ${{ tasks.elixir-version.values.newest }}
+
+  - key: elixir-oldest
+    use: erlang-oldest
+    call: elixir-lang/install 1.2.1
+    with:
+      elixir-version: ${{ tasks.elixir-version.values.oldest }}
+
+  # Hex deps: keyed on mix.exs, the lock and config, not the code.
+  - key: deps-newest
+    use: [code, elixir-newest]
+    env: {MIX_ENV: test, LANE: newest}
+    filter: [mix.exs, mix.lock, config/**/*]
+    run: *deps-run
+
+  - key: deps-oldest
+    use: [code, elixir-oldest]
+    env: {MIX_ENV: test, LANE: oldest}
+    filter: [mix.exs, mix.lock.oldest, config/**/*]
+    run: *deps-run
+
+  - key: compile-newest
+    use: deps-newest
+    env: {MIX_ENV: test}
+    run: mix compile --warnings-as-errors
+
+  - key: compile-oldest
+    use: deps-oldest
+    env: {MIX_ENV: test}
+    run: mix compile
+
+  # The driver (Node and playwright-core, in Playwright.Driver's cache dir), per lane: plain
+  # `elixir` on the two modules it needs, keyed on the files it reads, so a code change reuses it.
+  - key: driver-newest
+    use: [code, elixir-newest]
+    filter: *driver-files
+    run: elixir -r lib/playwright/application.ex -r lib/playwright/driver.ex -e ':ok = Playwright.Driver.install()'
+
+  - key: driver-oldest
+    use: [code, elixir-oldest]
+    filter: *driver-files
+    run: elixir -r lib/playwright/application.ex -r lib/playwright/driver.ex -e ':ok = Playwright.Driver.install()'
+
+  # Each browser and its system packages, with the driver's own CLI (playwright-core at
+  # DRIVER_VERSION on NODE_VERSION) and no Erlang: a lane's tests merge this layer with their own
+  # toolchain. Chromium too: the recorder (codegen, GN-017) needs a chromium-based browser
+  # whatever the browser under test. The TTL picks up Ubuntu package updates.
+  - key: node
+    use: code
+    call: nodejs/install 1.2.1
+    with:
+      node-version-file: NODE_VERSION
+    filter: [NODE_VERSION]
+
+  - key: browser-chromium
+    <<: *browser
+    env: {BROWSER: chromium}
+
+  - key: browser-firefox
+    <<: *browser
+    env: {BROWSER: firefox}
+
+  - key: browser-webkit
+    <<: *browser
+    env: {BROWSER: webkit}
+
+  - key: captain
+    call: rwx/install-captain 1.2.0
+
+  # The tests: each lane and browser in its partitions (the oldest lane chromium only), ~100 s of
+  # tests each: fewer raise the wall time, more save nothing (the largest files are the floor).
+  # More than GitHub Actions' (firefox 6, the others 3): a partition here costs ~25 s of
+  # overhead, not a job's 1-2 min of setup.
+  - key: test-newest-chromium
+    <<: *test
+    use: [compile-newest, driver-newest, browser-chromium, captain]
+    parallel: 8
+    env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-newest-chromium, BROWSER: chromium, WARNINGS_AS_ERRORS: "1"}
+
+  - key: test-newest-firefox
+    <<: *test
+    use: [compile-newest, driver-newest, browser-firefox, captain]
+    parallel: 20
+    env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-newest-firefox, BROWSER: firefox, WARNINGS_AS_ERRORS: "1"}
+
+  - key: test-newest-webkit
+    <<: *test
+    use: [compile-newest, driver-newest, browser-webkit, captain]
+    parallel: 13
+    env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-newest-webkit, BROWSER: webkit, WARNINGS_AS_ERRORS: "1"}
+
+  - key: test-oldest-chromium
+    <<: *test
+    use: [compile-oldest, driver-oldest, browser-chromium, captain]
+    parallel: 8
+    env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-oldest-chromium, BROWSER: chromium}
+
+  - key: connect-newest-chromium
+    <<: *connect
+    use: [compile-newest, driver-newest, browser-chromium]
+    env: {<<: *test-env, BROWSER: chromium, PART: "${{ parallel.part }}", WARNINGS_AS_ERRORS: "1"}
+
+  - key: connect-newest-firefox
+    <<: *connect
+    use: [compile-newest, driver-newest, browser-firefox]
+    env: {<<: *test-env, BROWSER: firefox, PART: "${{ parallel.part }}", WARNINGS_AS_ERRORS: "1"}
+
+  - key: connect-newest-webkit
+    <<: *connect
+    use: [compile-newest, driver-newest, browser-webkit]
+    env: {<<: *test-env, BROWSER: webkit, PART: "${{ parallel.part }}", WARNINGS_AS_ERRORS: "1"}
+
+  - key: connect-oldest-chromium
+    <<: *connect
+    use: [compile-oldest, driver-oldest, browser-chromium]
+    env: {<<: *test-env, BROWSER: chromium, PART: "${{ parallel.part }}"}
+
+  # The Dialyzer PLT: deps, OTP and Elixir only (Dialyxir analyses the app itself each run), so it
+  # is keyed on what deps-newest is. With lib/ filtered out the app compiles empty. A filter hides
+  # every workspace file it doesn't list, deps-newest's deps and _build too.
+  - key: plt
+    use: deps-newest
+    env: {MIX_ENV: test}
+    filter: [mix.exs, mix.lock, config/**/*, deps, _build]
+    run: mix dialyzer --plt
+
+  # mix.exs's `lint`: format, credo, compile, the usage rules, the Hex package, the docs and
+  # Dialyzer. Its compile replaces plt's empty app.
+  - key: lint
+    use: plt
+    env: {MIX_ENV: test}
+    run: mix lint
+
+  - key: parity
+    use: compile-newest
+    env: {MIX_ENV: test}
+    cache: ${{ init.fresh != 'true' }}
+    run: mix playwright.parity
+
+  # tests/library/browsertype-launch-selenium.spec.ts as upstream's installation test sets it up:
+  # the two Selenium Server jars, Google Chrome and its ChromeDriver, Java 17 (Selenium 3.141.59
+  # predates newer ones). GitHub's runner images ship Chrome, ChromeDriver and Java; here they're
+  # a layer of their own. The grid tests run on chromium, the non-chromium error test on the others.
+  - key: selenium-tools
+    use: [code, node]
+    filter: [DRIVER_VERSION]
+    cache:
+      ttl: 7 days
+    run: |
+      sudo apt-get update
+      sudo apt-get install -y --no-install-recommends openjdk-17-jre-headless unzip
+      npx --yes "playwright-core@$(cat DRIVER_VERSION)" install --with-deps chrome
+      sudo apt-get clean
+      version=$(/opt/google/chrome/chrome --version | grep -oE '[0-9]+(\.[0-9]+){3}')
+      curl -fsSL --retry 3 -o /tmp/chromedriver.zip \
+        "https://storage.googleapis.com/chrome-for-testing-public/$version/linux64/chromedriver-linux64.zip"
+      sudo unzip -q -j /tmp/chromedriver.zip chromedriver-linux64/chromedriver -d /opt/chromedriver
+      mkdir -p ~/selenium
+      curl -fsSL --retry 3 -o ~/selenium/selenium-server-4.8.3.jar \
+        https://github.com/SeleniumHQ/selenium/releases/download/selenium-4.8.0/selenium-server-4.8.3.jar
+      curl -fsSL --retry 3 -o ~/selenium/selenium-server-standalone-3.141.59.jar \
+        https://github.com/SeleniumHQ/selenium/releases/download/selenium-3.141.59/selenium-server-standalone-3.141.59.jar
+      echo "/usr/lib/jvm/java-17-openjdk-amd64/bin" > "$RWX_ENV/PATH"
+
+  - key: selenium-chromium
+    <<: *extra
+    use: [compile-newest, driver-newest, browser-chromium, selenium-tools]
+    env: {<<: *extra-env, BROWSER: chromium}
+    run: *selenium-run
+
+  - key: selenium-firefox
+    <<: *extra
+    use: [compile-newest, driver-newest, browser-firefox, selenium-tools]
+    env: {<<: *extra-env, BROWSER: firefox}
+    run: *selenium-run
+
+  - key: selenium-webkit
+    <<: *extra
+    use: [compile-newest, driver-newest, browser-webkit, selenium-tools]
+    env: {<<: *extra-env, BROWSER: webkit}
+    run: *selenium-run
+
+  # Upstream's headed runs (headful.spec.ts, `test.skip(headless)`): the tests tagged :headed,
+  # HEADED=1 (Playwright.TestBrowser's `headless: false`), under Xvfb.
+  - key: headful-chromium
+    <<: *extra
+    use: [compile-newest, driver-newest, browser-chromium]
+    env: {<<: *extra-env, BROWSER: chromium, HEADED: "1"}
+    run: *headful-run
+
+  - key: headful-firefox
+    <<: *extra
+    use: [compile-newest, driver-newest, browser-firefox]
+    env: {<<: *extra-env, BROWSER: firefox, HEADED: "1"}
+    run: *headful-run
+
+  - key: headful-webkit
+    <<: *extra
+    use: [compile-newest, driver-newest, browser-webkit]
+    env: {<<: *extra-env, BROWSER: webkit, HEADED: "1"}
+    run: *headful-run
