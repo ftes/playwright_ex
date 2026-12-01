@@ -64,10 +64,11 @@ Node 26.13.1.
 - `Playwright.Test.HTMLFormatter`, Playwright Test's `html` reporter as an ExUnit formatter: the
   run's report in `playwright-report/`, with each test's errors, steps, attachments and trace.
   `mix playwright.show_report` opens it; the run doesn't by default (`open: :never`).
-- `config :playwright, :test, capture_stdout: true`: the test's stdout, of its process and those
-  it starts, in its trace (the trace viewer's Console tab) and its result's `stdout` in the JSON,
-  HTML and merged partition reports ("Output" in `Playwright.Test`). Opt-in for now, a deviation
-  (upstream always captures). stderr and Logger's output aren't captured.
+- `Playwright.Test` captures each test's stdout, of its process and the processes it starts, as
+  upstream's worker does: it shows in the trace viewer's Console tab and in the `stdout` of the
+  JSON, HTML and merged partition reports, and is still printed. On by default; `config
+  :playwright, :test, capture_stdout: false` turns it off ("Output" in `Playwright.Test`). stderr
+  and Logger's output aren't captured.
 - `Playwright.Test.fail/0,1,2` and `Playwright.Test.annotate/1`, upstream's `test.fail()` and
   annotations, as tags: an expected failure passes while its body fails, and fails with "Expected
   to fail, but passed." once it passes. Annotations show in `info/0`, the trace and the JSON report.

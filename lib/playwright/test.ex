@@ -404,8 +404,7 @@ defmodule Playwright.Test do
   `test.trace` entry (upstream's `TestTracing`) has the steps, nested by the step they run in,
   and the test's errors, so `trace: :on` gives a `trace.zip` also for a test without contexts.
   `attach/2` adds a `test.attach` step with the attachment (the trace's `attachments: false`
-  leaves the attachments out). With `capture_stdout: true`, the test's stdout is in the trace
-  too (see "Output"). Not ported:
+  leaves the attachments out). The test's stdout is in the trace too (see "Output"). Not ported:
   hooks and fixtures as steps, the step's `TestStepInfo` (the body takes no argument, so no
   `step.attach`) and its `timeout` (the test's timeout bounds a step).
 
@@ -419,18 +418,24 @@ defmodule Playwright.Test do
 
   ## Output
 
-  With `config :playwright, :test, capture_stdout: true`, the test's stdout (`IO.puts/1`,
-  `IO.inspect/1`, ...), of its process and the processes it starts, goes to its trace (the trace
-  viewer's Console tab) and its result's `stdout` in the JSON, HTML and merged partition reports,
-  as in Playwright Test. It is still printed where ExUnit prints it, and
-  `ExUnit.CaptureIO.capture_io/1` works as before. A trace has what the test printed while it
-  was recorded: from its start with `trace: :on`, else from its first context.
+  The test's stdout (`IO.puts/1`, `IO.inspect/1`, `dbg/1`, ...), of its process and the processes
+  it starts, goes to its trace (the trace viewer's Console tab) and its result's `stdout` in the
+  JSON, HTML and merged partition reports, as upstream's worker captures `process.stdout`. It is
+  still printed where ExUnit prints it. For that the test gets a group leader of its own, which
+  forwards every IO request to ExUnit's: `ExUnit.CaptureIO.capture_io/1` and `with_io/1` work as
+  without it (what they capture isn't the test's stdout), and so do `IO.gets/1` and `IEx.pry/0`.
+  A process the test started that outlives it gets ExUnit's group leader back soon after the
+  test's end. A trace has what the test printed while it was recorded: from its start with
+  `trace: :on`, else from its first context. 500 trivial tests took 0.9–1.1 s with it and
+  without.
 
-  The capture is off by default for now, a deviation (upstream always captures), until it has
-  proven stable; without it the reports' `stdout` is empty. 500 trivial tests took 0.9–1.1 s with
-  it and without. Not captured, as deviations: stderr (the tests running at once share the VM's
-  one `:standard_error` device), Logger's output (it doesn't go through the test's group leader),
-  and what `setup_all` and `on_exit` callbacks print (they run in processes of their own, where
+  `config :playwright, :test, capture_stdout: false` turns it off, for a test that needs
+  ExUnit's group leader itself (one that checks `Process.group_leader/0`); the reports' `stdout`
+  is then empty.
+
+  Not captured, as deviations: stderr (the tests running at once share the VM's one
+  `:standard_error` device), Logger's output (it doesn't go through the test's group leader), and
+  what `setup_all` and `on_exit` callbacks print (they run in processes of their own, where
   upstream's `beforeAll` and `afterEach` output belongs to the test).
 
   ## Assertions
@@ -524,7 +529,7 @@ defmodule Playwright.Test do
         html_report: [],              # Playwright.Test.HTMLFormatter's options: [output_folder: _, open: _, ...]
         partition_report_dir: "partition-report", # Playwright.Test.PartitionFormatter's folder
         assert_steps: true,           # assert/refute as steps, at compile time (see Assertions)
-        capture_stdout: false,        # the test's stdout in its trace and reports (see Output)
+        capture_stdout: true,         # the test's stdout in its trace and reports (see Output)
         expect: [],                   # the matchers': [timeout: 5000, to_have_screenshot: [...], ...], see Playwright.Expect
         update_snapshots: :default,   # :all | :changed | :missing | :none | :default, see Snapshots
         ignore_snapshots: false       # skip the snapshot matchers
@@ -1160,7 +1165,6 @@ defmodule Playwright.Test do
 
       test = __register__(context)
       # The test's stdout, for its trace and result (`Playwright.Test.Stdio`).
-      # deviation: opt-in (upstream always captures) until it has proven stable.
       if test.capture_stdout and test.test_pid == self(), do: Stdio.start(self())
       timeout = test.test_timeout
       # Each `on_exit` callback gets the test's timeout: half of it for the artifacts.

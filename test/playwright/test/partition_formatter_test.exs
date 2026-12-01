@@ -78,6 +78,8 @@ defmodule Playwright.Test.PartitionFormatterTest do
     [passes] = for %{"title" => "passes in one", "tests" => [%{"results" => [r]}]} <- specs, do: r
     assert [big] = for(%{"name" => "big", "path" => path} <- passes["attachments"], do: path)
     assert String.starts_with?(big, all) and File.stat!(big).size == 3_000_000
+    # Its stdout, stored once with its test case, through the merge.
+    assert passes["stdout"] == [%{"text" => "from partition one\n"}]
 
     # One HTML report: both partitions' tests, the failure's trace in the trace viewer.
     url = Playwright.Test.ReportServer.serve_folder(html, "localhost", nil)

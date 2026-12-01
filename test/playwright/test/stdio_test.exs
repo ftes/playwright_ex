@@ -1,5 +1,5 @@
 defmodule Playwright.Test.StdioTest do
-  # `Playwright.Test.Stdio`, the test's group leader (`capture_stdout: true`): a `put_chars`
+  # `Playwright.Test.Stdio`, the test's group leader (`capture_stdout`, on by default): a `put_chars`
   # request's text captured and written, a callback (`{m, f, a}`) evaluated once, and at the
   # test's end the processes it leads given back to the former group leader.
   use ExUnit.Case, async: true
@@ -124,6 +124,26 @@ defmodule Playwright.Test.StdioTest do
     assert :ets.lookup(Playwright.Test.Results.table(), {:stdio, pid}) == []
   end
 
+  # Requests other than `put_chars` go to the former group leader as they are: `IO.gets/1` and
+  # `IO.read/2` read from it (as `IEx.pry/0` does), and a prompt isn't stdout.
+  test "IO.gets/1 and IO.read/2 read from the former group leader, its prompt not captured" do
+    Playwright.Test.Pool.ensure_started()
+    {:ok, string_io} = StringIO.open("typed\nmore\n", capture_prompt: true)
+    parent = self()
+
+    {pid, ref} =
+      spawn_monitor(fn ->
+        Process.group_leader(self(), string_io)
+        Stdio.start(self())
+        send(parent, {:read, IO.gets("prompt> "), IO.read(:line)})
+      end)
+
+    assert_receive {:read, "typed\n", "more\n"}
+    assert_receive {:DOWN, ^ref, :process, _, _}
+    assert Stdio.take(pid) == []
+    assert StringIO.contents(string_io) == {"", "prompt> "}
+  end
+
   # The former group leader exits: the group leader exits too, so a writer gets
   # `{:error, :terminated}` rather than wait for a reply to a request the former one never got.
   test "the former group leader's exit ends the capture, with its chunks so far" do
@@ -195,7 +215,7 @@ defmodule Playwright.Test.StdioOffTest do
 
   use Playwright.Test
 
-  test "nothing is started with capture_stdout: false (the default)", %{test_pid: test_pid} do
+  test "nothing is started with capture_stdout: false", %{test_pid: test_pid} do
     assert :ets.lookup(Playwright.Test.Results.table(), {:stdio, test_pid}) == []
   end
 end

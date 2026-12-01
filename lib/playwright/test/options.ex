@@ -757,7 +757,7 @@ defmodule Playwright.Test.Options do
       html_report: [],
       partition_report_dir: "partition-report",
       assert_steps: true,
-      capture_stdout: false
+      capture_stdout: true
     }
   end
 

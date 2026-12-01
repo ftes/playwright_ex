@@ -1,10 +1,10 @@
 defmodule Playwright.Test.Stdio do
   @moduledoc false
-  # Elixir only: the test's stdout (with `config :playwright, :test, capture_stdout: true`), as
+  # Elixir only: the test's stdout (unless `config :playwright, :test, capture_stdout: false`), as
   # upstream's worker captures `process.stdout.write` for the current test
   # (`packages/playwright/src/worker/workerMain.ts`): into its trace
   # (`TestTracing.append_stdio_to_trace/3`, `appendStdioToTrace`) and its result's `stdout`
-  # (`Playwright.Test.Report`). deviation: opt-in, where upstream always captures.
+  # (`Playwright.Test.Report`).
   #
   # A BEAM process writes to its group leader, so the test process gets a group leader of its
   # own: this process, which notes the text of each `put_chars` and forwards every IO request

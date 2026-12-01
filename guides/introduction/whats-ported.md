@@ -44,9 +44,9 @@ Each area's row lists its main features, each feature's row its main gaps.
 | **[Running in CI and at scale](#running-in-ci-and-at-scale)** | | workers ◐ · `fullyParallel` ✗ · sharding n/a · retries ◐ · test timeout ◐ · expect and action timeouts ✓ · `globalTimeout` ✗ · `github` and `json` reporters ✓ |
 | [Workers and parallelism](#workers-and-parallelism) | ◐ | no `fullyParallel`, no fresh worker after a failed test, no worker index |
 | [Retries and timeouts](#retries-and-timeouts) | ◐ | retries are `mix test --failed`; no global timeout; under heavy load a test timeout can be ExUnit's |
-| [Reporters](#reporters) | ◐ | the `json` report's `stdout` is opt-in, no `stderr`; the HTML report is under [Reports](#reports) |
+| [Reporters](#reporters) | ◐ | the `json` report has no `stderr`; the HTML report is under [Reports](#reports) |
 | **[Debugging and running tests](#debugging-and-running-tests)** | | traces, screenshots and videos ✓ · `error-context.md` ✓ · `test.step` ✓ · a step's `timeout` ✗ · testInfo ◐ · `setup_all` recording ✗ |
-| [Artifacts](#artifacts) | ◐ | `setup_all` contexts unrecorded; stdout in the trace opt-in, no stderr |
+| [Artifacts](#artifacts) | ◐ | `setup_all` contexts unrecorded; no stderr in the trace |
 | [Steps and testInfo](#steps-and-testinfo) | ◐ | no step timeout or `TestStepInfo`; `setup_all` steps unrecorded; part of testInfo |
 | [Running tests](#running-tests) | n/a | `mix test` |
 | **[Other platforms](#other-platforms)** | | Electron ✗ · Android ✗ |
@@ -279,7 +279,7 @@ Each area's row lists its main features, each feature's row its main gaps.
 | `github`, `reportSlowTests` | ✓ | `Playwright.Test.GitHubFormatter` ([Annotations](../debugging-and-ci.md#annotations)) |
 | `list`, `line`, `dot`, `failures` | n/a | ExUnit's CLI formatter |
 | `null` | n/a | no formatter: `ExUnit.start(formatters: [])` |
-| `json` | ✓ | `Playwright.Test.JSONFormatter` ([A report of the run](../test-artifacts.md#a-report-of-the-run)); `stdout` opt-in (`capture_stdout: true`), no `stderr` or `workerIndex` |
+| `json` | ✓ | `Playwright.Test.JSONFormatter` ([A report of the run](../test-artifacts.md#a-report-of-the-run)); no `stderr` or `workerIndex` |
 | `junit` | n/a | an ExUnit formatter from Hex, such as `junit_formatter` |
 | custom reporters | n/a | an ExUnit formatter |
 
@@ -296,7 +296,7 @@ Each area's row lists its main features, each feature's row its main gaps.
 | the test's output dir, `preserveOutput` | ✓ | [Artifacts](Playwright.Test.html#module-artifacts) |
 | attachments | ✓ | `Playwright.Test.attach/2`, in the trace; the artifacts' too, in `info/1`'s `attachments` and the JSON report |
 | `beforeAll` contexts, recorded per test | ✗ | not ported yet: create the context per test ([Contexts of `setup_all`](Playwright.Test.html#module-contexts-of-setup_all)) |
-| the test's stdout and stderr in the trace | ◐ | stdout, opt-in (`capture_stdout: true`); stderr not captured ([Output](Playwright.Test.html#module-output)) |
+| the test's stdout and stderr in the trace | ◐ | stdout ✓ (`capture_stdout: false` turns it off); stderr and Logger's output not captured ([Output](Playwright.Test.html#module-output)) |
 
 ### Steps and testInfo
 

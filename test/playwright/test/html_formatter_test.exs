@@ -83,7 +83,7 @@ defmodule Playwright.Test.HTMLFormatterTest do
     Page.goto!(page, trace_url)
     Expect.to_be_visible!(Page.get_by_text(page, "Set content", exact: false) |> Locator.first(), timeout: 15_000)
 
-    # An annotation and the test's stdout (`capture_stdout: true`).
+    # An annotation and the test's stdout.
     Page.goto!(page, url)
     Locator.click!(Page.get_by_role(page, :link, name: "annotated and prints"))
     Expect.to_be_visible!(Page.get_by_text(page, "https://example.com/1"))

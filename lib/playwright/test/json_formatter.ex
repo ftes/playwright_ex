@@ -60,8 +60,7 @@ defmodule Playwright.Test.JSONFormatter do
   `Playwright.Test.GitHubFormatter`. A test's and its result's `annotations` are those of
   `Playwright.Test.annotate/1` and `Playwright.Test.fail/2` (without their `location`); a test of
   `fail/2` has `expectedStatus` `failed`, its result is its body's and its outcome goes by both,
-  as upstream's. A result's `stdout` is the test's with `capture_stdout: true` (see "Output" in
-  `Playwright.Test`), else empty. Not
+  as upstream's. A result's `stdout` is the test's (see "Output" in `Playwright.Test`). Not
   ported: `stderr` is empty, `tags` too (ExUnit's tags aren't Playwright's); the results have no
   `workerIndex`, `parallelIndex` or `shardIndex` (ExUnit runs modules, not workers); the
   `config` has only `rootDir`, `version`, `workers`, `maxFailures`, `preserveOutput`,

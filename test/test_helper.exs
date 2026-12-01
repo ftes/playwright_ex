@@ -16,8 +16,7 @@ Application.put_env(:playwright, :test,
   browser_name: String.to_atom(Playwright.TestBrowser.name()),
   output_dir: Path.join(System.tmp_dir!(), "playwright-test-results"),
   workers: max_cases,
-  expect: [timeout: 10_000],
-  capture_stdout: true
+  expect: [timeout: 10_000]
 )
 
 # Headed windows steal focus on macOS: `mix test --include headed` runs them (PORTING "Tests").
