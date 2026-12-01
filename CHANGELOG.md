@@ -348,6 +348,10 @@ Node 26.13.1.
 - **RC only:** `mix playwright.install` and `mix playwright.cli` failed with "module :public_key
   is not available" when run before the project was compiled (e.g. right after `mix deps.get` in
   CI).
+- **RC only:** `Playwright.Test`'s temporary directory of a test (trace chunks, screenshots, videos before
+  they're saved) and `Playwright.Driver.install/1`'s staging directory have the OS pid in their
+  names: VMs sharing the temporary directory (`mix test --partitions`) picked the same names, and
+  one test's cleanup could delete another's files.
 
 ### Removed
 

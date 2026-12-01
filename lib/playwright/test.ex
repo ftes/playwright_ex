@@ -1138,7 +1138,8 @@ defmodule Playwright.Test do
         test_timeout: timeout,
         deadline: if(is_integer(timeout), do: started(context) + timeout),
         preserve_output: Options.preserve_output(config),
-        tmp: Path.join(System.tmp_dir!(), "playwright-test-#{System.unique_integer([:positive])}"),
+        # The OS pid: VMs sharing the temporary directory (`mix test --partitions`) count from 1.
+        tmp: Path.join(System.tmp_dir!(), "playwright-test-#{System.pid()}-#{System.unique_integer([:positive])}"),
         # Elixir only: the test as `Playwright.Test.JSONFormatter` gets it (`%ExUnit.Test{}`), and
         # its `result.startTime`.
         report_key: {context.module, context.test, parameters},
