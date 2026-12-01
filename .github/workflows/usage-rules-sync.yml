@@ -18,7 +18,7 @@ jobs:
     permissions:
       contents: write # the commit job pushes the sync
       actions: write # and dispatches CI
-    uses: ftes/ci/.github/workflows/usage-rules-sync.yml@c9e8b875904ddb3dc42614d04bc17fca83bbc87d # v1.0.21
+    uses: ftes/ci/.github/workflows/usage-rules-sync.yml@1e9e77e2fba23989bc71e869e8e22f9a28eed3be # v1.0.22
     with:
       runs-on: ${{ vars.RUNNER == 'github' && 'ubuntu-26.04' || 'ubicloud-standard-2-ubuntu-2604' }}
       skills-path: .agents/skills
