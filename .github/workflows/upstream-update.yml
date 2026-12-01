@@ -40,7 +40,7 @@ jobs:
         with:
           persist-credentials: false
       - &publisher
-        uses: ftes/ci/trusted-publication@99664b52d50377eb84bf6dad01f7dd381dafac1f # v1.0.25
+        uses: ftes/ci/trusted-publication@f08c12b8524b3d47190a07cefb48a39f98b40338 # v1.0.27
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,7 +117,7 @@ jobs:
           artifact-ids: ${{ needs.prepare.outputs.artifact }}
           path: ${{ runner.temp }}/port-prepared
           merge-multiple: true
-      - uses: ftes/ci/opencode-install@99664b52d50377eb84bf6dad01f7dd381dafac1f # v1.0.25
+      - uses: ftes/ci/opencode-install@f08c12b8524b3d47190a07cefb48a39f98b40338 # v1.0.27
       - name: Install the pinned Claude Code CLI
         run: npm install --global @anthropic-ai/claude-code@2.1.332 # zizmor: ignore[adhoc-packages]
       - name: Edit the scaffold without shell access
