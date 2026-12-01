@@ -23,11 +23,26 @@ MECHANICAL = PINS | {"lib/playwright/protocol/validator.ex", "lib/playwright/pro
 PORT = {"CHANGELOG.md", "usage-rules.md", "NOTICE", "dev/mix/playwright/api_rules.ex"}
 SHA = r"[0-9a-f]{40}"
 STABLE = r"[0-9]+\.[0-9]+\.[0-9]+"
+DEFAULT_MODEL = "claude-agent/claude-opus-5-5"
 
 
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def model():
+    """vars.OPENCODE_MODEL for a job without OIDC, as ftes/ci's run.model(claude_only=True).
+
+    A #variant stays in --model: OpenCode's selector is claude-agent/<model>#<effort>, and only the
+    configured modelID drops it."""
+    name = os.environ.get("OPENCODE_MODEL", "") or DEFAULT_MODEL
+    require(re.fullmatch(r"(?:claude-agent|opencode-go)/[A-Za-z0-9][A-Za-z0-9._-]*(?:#[A-Za-z0-9_-]+)?", name),
+            "OPENCODE_MODEL must be claude-agent/<model>[#variant] or opencode-go/<model>[#variant]")
+    if not name.startswith("claude-agent/"):
+        print(f"::warning::This job runs only Claude models; using {DEFAULT_MODEL} instead of {name}.")
+        return DEFAULT_MODEL
+    return name
 
 
 def git(*args, **options):
@@ -112,8 +127,10 @@ def infer(prepared, proposal, to):
             files = (member for member in archive if (member.isfile() or member.isdir())
                      and not any(part.startswith(".") for part in member.name.split("/")))
             archive.extractall(upstream, members=files, filter="data")
+        name = model()
+        model_id = name.partition("#")[0].split("/", 1)[1]
         settings = {
-            "providers": {"claude-agent": {"models": {"ci-sonnet": {"modelID": "sonnet", "name": "Sonnet"}}}},
+            "providers": {"claude-agent": {"models": {model_id: {"modelID": model_id, "name": model_id}}}},
             "permissions": [
                 {"action": action, "resource": "*", "effect": effect}
                 for action, effect in (("*", "deny"), ("read", "allow"), ("glob", "allow"), ("grep", "allow"),
@@ -144,7 +161,7 @@ def infer(prepared, proposal, to):
             events.seek(0)
             events.truncate()
             subprocess.run(opencode + ["run", "--archived", "--format", "json", "--agent", "ci",
-                                       "--model", "claude-agent/ci-sonnet",
+                                       "--model", name,
                                        f"Port Playwright {to}. Follow PORTING.md and AGENTS.md. Read "
                                        "tmp/upstream.diff, tmp/upstream/ and tmp/parity.txt as reference data. "
                                        "Update any stale translated examples listed in tmp/parity.txt. "
