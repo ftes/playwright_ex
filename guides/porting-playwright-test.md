@@ -37,10 +37,8 @@ the full list; [open an issue](https://github.com/ftes/playwright_ex/issues) if 
   Create the context per test, as `Playwright.Case` does;
 - function-valued `use` options (Playwright Test's option fixtures, `test.use({ locale: async
   ({}, use) => ... })`): the options are values;
-- `test.fail` and annotations (`test.info().annotations`, a trace's `annotations` are `[]`):
-  they would be tags of the same kind as `Test.use/1`'s, `@tag Test.fail()` and
-  `@tag Test.annotate(...)`
-  ([#286](https://github.com/ftes/playwright_ex/issues/286));
+- `test.fail()` and annotations added in a running test (`test.info().annotations.push(...)`):
+  they are tags, known before the test runs (`@tag Test.fail()`, `@tag Test.annotate(...)`);
 - a project's own `outputDir`, `snapshotDir` and `snapshotPathTemplate`: `output_dir`,
   `snapshot_dir` and `snapshot_path_template` are config only
   ([#286](https://github.com/ftes/playwright_ex/issues/286));

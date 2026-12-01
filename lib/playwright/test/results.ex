@@ -42,8 +42,8 @@ defmodule Playwright.Test.Results do
   end
 
   @doc """
-  Sends `message` (`{:passed, pid}`, `{:failed, pid, failure}`, or `{:failed_in_teardown, pid,
-  failure}` from an `on_exit` callback) if the pool runs.
+  Sends `message` (`{:expected_failure, pid}`, `{:passed, pid}`, `{:failed, pid, failure}`, or
+  `{:failed_in_teardown, pid, failure}` from an `on_exit` callback) if the pool runs.
   """
   def notify(message) do
     if pid = Process.whereis(Pool), do: send(pid, message)
@@ -168,6 +168,9 @@ defmodule Playwright.Test.Results do
         runner: runner,
         marked: marked,
         passed?: false,
+        # A test of `Playwright.Test.fail/2` whose body failed as expected (`{:expected_failure,
+        # pid}`), which ExUnit passes.
+        expected_failure?: false,
         failures: [],
         teardown: [],
         awaiting: [],
@@ -245,6 +248,13 @@ defmodule Playwright.Test.Results do
   end
 
   @doc "`notify/1`'s messages (others are ignored): the state."
+  def handle_info({:expected_failure, pid}, state) do
+    case state.tests do
+      %{^pid => _} -> put_in(state.tests[pid].expected_failure?, true)
+      _ -> state
+    end
+  end
+
   def handle_info({:passed, pid}, state) do
     case state.tests do
       %{^pid => _} -> put_in(state.tests[pid].passed?, true)
@@ -286,8 +296,8 @@ defmodule Playwright.Test.Results do
   @doc """
   A monitored process exited (a test, a finisher, a module's `setup_all` or an unregistered
   creator of contexts):
-  `{ended, state}`, `ended` the `{runner, verdict}` of a watched test, `{:finished, [{test_pid,
-  runner}]}` of a finisher (`finishing/1`), else `nil`.
+  `{ended, state}`, `ended` the `{runner, verdict}` of a watched test (ExUnit's, for its worker
+  reset), `{:finished, [{test_pid, runner}]}` of a finisher (`finishing/1`), else `nil`.
   """
   def down(state, pid, reason) do
     :ets.delete(table(), {:unregistered, pid})
@@ -342,8 +352,24 @@ defmodule Playwright.Test.Results do
     for from <- test.awaiting, do: GenServer.reply(from, {verdict, failures})
     duration = System.monotonic_time(:millisecond) - test.started
 
-    {{test.runner, verdict},
+    {{test.runner, exunit_verdict(pid, test, verdict, reason)},
      %{state | results: Map.put(state.results, pid, {verdict, failures, duration, test.runner})}}
+  end
+
+  # The verdict the pool resets the test's workers by, as upstream's `_isFailure()` stops a worker:
+  # ExUnit's. A test of `Playwright.Test.fail/2` passes only when its body failed as expected and
+  # its process then ended as ExUnit ends it. Its registration is still there: `take/1` comes
+  # after `result/2`, which waits for this.
+  # deviation: one place for the reset: a failed `on_exit` of a test of `fail/2` resets, as ExUnit
+  # fails it (upstream's expected `failed` status keeps the worker).
+  defp exunit_verdict(pid, test, verdict, reason) do
+    case :ets.lookup(table(), {:test, pid}) do
+      [{_key, %{expected_status: :failed}}] ->
+        if test.expected_failure? and reason == :shutdown and test.teardown == [], do: :passed, else: :failed
+
+      _ ->
+        verdict
+    end
   end
 
   # ExUnit's runner exits a test's process `:shutdown` after the test and its setup, kills it

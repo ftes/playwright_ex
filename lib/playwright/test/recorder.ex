@@ -945,15 +945,15 @@ defmodule Playwright.Test.Recorder do
   The end of the test (in its registration's `on_exit`, so it runs last), with its `result`
   (`Playwright.Test.Results.result/2`): within `budget` ms (ExUnit's `on_exit` shares the test's
   timeout), closes its contexts still open, then keeps the videos, trace and screenshots as the
-  modes and the result say and writes `error-context.md` of a failure. Then, whatever happened,
-  stops the recorder: past the budget in the background, after closing the contexts left, and
-  by itself when the caller is killed. Returns the path of the trace it kept, or `nil`, or
+  modes and `failed?` (`testInfo._isFailure()`) say and writes `error-context.md` of a failure.
+  Then, whatever happened, stops the recorder: past the budget in the background, after closing
+  the contexts left, and by itself when the caller is killed. Returns the path of the trace it kept, or `nil`, or
   `:abandoned` past the budget: the test's contexts may be left open.
   """
-  def finish(pid, result, budget) do
+  def finish(pid, result, failed?, budget) do
     # Killed past ExUnit's timeout, the caller doesn't stop it: it stops itself.
     GenServer.cast(pid, {:finisher, self()})
-    task = Task.async(fn -> step("finish the recording", fn -> collect_all(pid, result) end) end)
+    task = Task.async(fn -> step("finish the recording", fn -> collect_all(pid, result, failed?) end) end)
 
     # A collect that finishes between the yield's timeout and the shutdown is kept.
     case Task.yield(task, budget) || Task.shutdown(task, :brutal_kill) do
@@ -998,12 +998,11 @@ defmodule Playwright.Test.Recorder do
     :ets.match_delete(Results.table(), {{:request, :_}, pid})
   end
 
-  defp collect_all(pid, {verdict, failures}) do
+  # `failed?`: `testInfo._isFailure()` (`Playwright.Test.__finish__/2`).
+  defp collect_all(pid, {verdict, failures}, failed?) do
     state = GenServer.call(pid, {:fields, [:closing, :opts, :contexts, :closed, :requests]}, :infinity)
     # The test timeout's closes, with their artifact steps.
     if state.closing, do: await_exit(state.closing)
-    # A test of another macro (a doctest) has no result: kept as a failure's.
-    failed? = verdict != :passed
     GenServer.call(pid, {:did_finish_test_function_and_after_each_hooks, failed?}, :infinity)
 
     # `didFinishTest`: the open pages' screenshots, then the leftover contexts. A pooled browser

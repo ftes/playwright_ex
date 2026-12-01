@@ -308,6 +308,88 @@ defmodule Playwright.Test.Options do
     %{@project_key => %Playwright.Test.Project{name: name, use: use_options!(use, label, @worker_keys)}}
   end
 
+  # The prefix of the private keys of `annotate/1` and `fail/2`: one key per annotation.
+  @annotation_prefix "playwright.annotation."
+
+  @doc """
+  `Playwright.Test.annotate/1`: each annotation (a keyword list or a map of `type` and an
+  optional `description`, or a list of them, as upstream's `annotation` detail), validated, under
+  a private key of its own, `:"playwright.annotation.<n>"`, so ExUnit's merge of tags per key
+  keeps them all: a module's, a describe's and a test's. `n` grows with each call (at compile
+  time, in the order the tags are written), for `annotations/1`'s order.
+  """
+  def annotate(annotations) do
+    label = "Playwright.Test.annotate/1"
+    # `[]` is no annotation (an empty list of them), not one without a `type`.
+    annotations =
+      if annotations == [] or (is_list(annotations) and not Keyword.keyword?(annotations)),
+        do: annotations,
+        else: [annotations]
+
+    for annotation <- annotations, do: annotation_tag(annotation!(label, annotation))
+  end
+
+  defp annotation!(label, annotation) do
+    {type, rest} = label |> keyword!(annotation) |> Keyword.pop(:type)
+    {description, rest} = Keyword.pop(rest, :description)
+
+    cond do
+      rest != [] ->
+        raise ArgumentError,
+              "#{label}: unknown option #{inspect(hd(Keyword.keys(rest)))}, expected type and description"
+
+      not is_binary(type) ->
+        raise ArgumentError, "#{label}: invalid value #{inspect(type)} for type, expected a string"
+
+      not (description == nil or is_binary(description)) ->
+        raise ArgumentError, "#{label}: invalid value #{inspect(description)} for description, expected a string"
+
+      true ->
+        %{type: type, description: description}
+    end
+  end
+
+  defp annotation_tag(annotation),
+    do:
+      {String.to_atom(@annotation_prefix <> Integer.to_string(System.unique_integer([:positive, :monotonic]))),
+       annotation}
+
+  @doc """
+  `Playwright.Test.fail/2`: upstream's static `test.fail(condition, description)` modifier, an
+  annotation of type `fail` (`annotate/1`'s tag), or none (`[]`) when `condition` is `false` or
+  `nil`.
+  """
+  def fail(condition, description) do
+    if !(description == nil or is_binary(description)),
+      do:
+        raise(
+          ArgumentError,
+          "Playwright.Test.fail/2: invalid value #{inspect(description)} for description, expected a string"
+        )
+
+    if condition, do: [annotation_tag(%{type: "fail", description: description})], else: []
+  end
+
+  @doc """
+  The annotations of `tags` (a test's, as ExUnit merged its `@moduletag`, `@describetag` and
+  `@tag`), in the order their tags were written: upstream's `test.annotations`, the suites'
+  before the test's own.
+  """
+  def annotations(tags) do
+    for(
+      {key, annotation} <- tags,
+      is_atom(key),
+      @annotation_prefix <> n <- [Atom.to_string(key)],
+      do: {String.to_integer(n), annotation}
+    )
+    |> Enum.sort()
+    |> Enum.map(&elem(&1, 1))
+  end
+
+  @doc "`test.expectedStatus` of `annotations` (`annotations/1`'s): `:failed` with a `fail` one."
+  def expected_status(annotations),
+    do: if(Enum.any?(annotations, &(&1.type == "fail")), do: :failed, else: :passed)
+
   @doc """
   `Playwright.Test.info/0`'s `project`, upstream's `testInfo.project`, of `project` (`project/1`'s
   of a registration's parameters), else of upstream's default project (`projects: [{}]`, no

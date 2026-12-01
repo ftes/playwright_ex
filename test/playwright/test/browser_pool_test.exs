@@ -304,6 +304,30 @@ defmodule Playwright.Test.BrowserPoolTest do
       end
     end
 
+    # A test of `Test.fail/2` resets its worker by ExUnit's verdict: kept warm when its body failed
+    # as expected (`{:expected_failure, pid}`), reset when it passed unexpectedly or its failure
+    # wasn't inverted (past its timeout).
+    test "a test of Test.fail resets its worker by ExUnit's verdict, not its body's" do
+      failure = {:error, %RuntimeError{message: "as expected"}, []}
+
+      for {messages, verdict, reset?} <- [
+            {[&{:failed, &1, failure}, &{:expected_failure, &1}], :failed, false},
+            {[passed()], :passed, true},
+            {[&{:failed, &1, failure}], :failed, true}
+          ] do
+        t = fake_test()
+        hold(t, opts())
+        # Its registration, as `Playwright.Test.__register__/1` inserts it.
+        :ets.insert(Results.table(), {{:test, t}, %{expected_status: :failed}})
+        [worker] = for {pid, %{scope: ^t}} <- :sys.get_state(Pool).workers, do: pid
+        assert {^verdict, _failures} = end_test(t, messages, :shutdown)
+        :ets.delete(Results.table(), {:test, t})
+        Pool.release(t)
+        assert %{scope: nil, key: key} = :sys.get_state(Pool).workers[worker]
+        assert key == nil == reset?, "#{inspect(verdict)}, reset: #{reset?}"
+      end
+    end
+
     # Through `Playwright.Test.on_exit/2` itself, in a process that is watched as a test but has no
     # registration (`__register__/1`): as in a module's `setup_all`, the callback is ExUnit's own.
     # ExUnit's `OnExitHandler` (internal) stands in for the runner, which registers its tests there.

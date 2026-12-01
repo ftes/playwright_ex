@@ -218,6 +218,148 @@ defmodule Playwright.Test.EndToEndTest do
     assert %{"ok" => true, "tests" => [%{"status" => "skipped", "results" => []}]} = not_run
   end
 
+  # The truth table of `Test.fail/2` and a plain test, as upstream's: the status is the body's
+  # result (`:timed_out` past the timeout), ExUnit's result is inverted only for a test of
+  # `fail/2` whose body failed, and the artifacts (`trace: :retain_on_failure`) and the JSON
+  # report's outcome go by `status != expected_status`. A failing `on_exit` fails the test in
+  # ExUnit, but an expected failure stays expected, as upstream's.
+  @fail_table [
+    # {title, ExUnit, status, expected_status, trace kept}
+    {"fail: body passes", :failed, :passed, :failed, true},
+    {"fail: body passes, on_exit fails", :failed, :failed, :failed, false},
+    {"fail: body fails", :passed, :failed, :failed, false},
+    {"fail: body fails, on_exit fails", :failed, :failed, :failed, false},
+    {"fail: body soft_fails", :passed, :failed, :failed, false},
+    {"fail: body soft_fails, on_exit fails", :failed, :failed, :failed, false},
+    {"fail: times out in the body", :failed, :timed_out, :failed, true},
+    {"plain: body passes", :passed, :passed, :passed, false},
+    {"plain: body passes, on_exit fails", :failed, :failed, :passed, true},
+    {"plain: body fails", :failed, :failed, :passed, true},
+    {"plain: body fails, on_exit fails", :failed, :failed, :passed, true},
+    {"plain: body soft_fails", :failed, :failed, :passed, true},
+    {"plain: body soft_fails, on_exit fails", :failed, :failed, :passed, true}
+  ]
+
+  test "Test.fail's truth table and annotations: ExUnit's result, status, artifacts and outcome",
+       %{tmp_dir: tmp_dir} do
+    child = start("fail_table", tmp_dir)
+    assert ChildProcess.exit_code(child, 60_000) == 0
+    output = ChildProcess.output(child)
+
+    infos =
+      for [_, name, info] <- Regex.scan(~r/\(row=>test (.*?)=>(%\{.*\})\)/, output), into: %{} do
+        {info, []} = Code.eval_string(info)
+        {name, info}
+      end
+
+    report = JSON.decode!(File.read!(Path.join(tmp_dir, "report.json")))
+    tests = for file <- report["suites"], spec <- file["specs"], into: %{}, do: {spec["title"], hd(spec["tests"])}
+
+    rows =
+      for {title, _exunit, _status, _expected_status, _trace?} <- @fail_table do
+        exunit = if output =~ ~r/\d+\) test #{Regex.escape(title)} \(/, do: :failed, else: :passed
+        %{"status" => outcome, "results" => [result]} = tests[title]
+        %{status: status, expected_status: expected_status} = infos[title]
+        trace? = "trace" in Enum.map(result["attachments"], & &1["name"])
+        {title, exunit, status, expected_status, trace?, outcome}
+      end
+
+    expected =
+      for {title, exunit, status, expected_status, trace?} <- @fail_table,
+          do: {title, exunit, status, expected_status, trace?, if(trace?, do: "unexpected", else: "expected")}
+
+    assert rows == expected
+
+    # An expected failure's result is the body's, with a later teardown error among its errors.
+    %{"results" => [result]} = tests["fail: body fails, on_exit fails"]
+    assert %{"status" => "failed", "errors" => errors} = result
+    messages = Enum.map_join(errors, "\n", & &1["message"])
+    assert messages =~ "on purpose"
+    assert messages =~ "teardown"
+
+    # Annotations of the module, a describe and a test, in that order; an unexpected pass fails.
+    assert failure(output, "test known bugs passes unexpectedly (AnnotationsTest)") =~ "Expected to fail, but passed."
+
+    annotated =
+      for [_, name, info] <- Regex.scan(~r/\(info=>test (.*?)=>(%\{.*\})\)/, output), into: %{} do
+        {info, []} = Code.eval_string(info)
+        {name, info}
+      end
+
+    feature = %{type: "feature", description: "checkout"}
+    suite = %{type: "suite", description: nil}
+
+    # The body's result.
+    assert %{status: :failed, expected_status: :failed, annotations: annotations} =
+             annotated["known bugs fails as expected"]
+
+    assert annotations == [
+             feature,
+             suite,
+             %{type: "fail", description: nil},
+             %{type: "issue", description: "https://example.com/1"}
+           ]
+
+    assert %{status: :passed, expected_status: :failed} = annotated["known bugs passes unexpectedly"]
+
+    assert annotated["known bugs passes unexpectedly"].annotations == [
+             feature,
+             suite,
+             %{type: "fail", description: "fixed meanwhile"}
+           ]
+
+    assert %{status: :passed, expected_status: :passed, annotations: [^feature]} =
+             annotated["passes with a false condition"]
+
+    # The table's tests and these: 2 expected, 1 unexpected.
+    unexpected_rows = Enum.count(@fail_table, &elem(&1, 4))
+    expected_count = length(@fail_table) - unexpected_rows + 2
+    unexpected_count = unexpected_rows + 1
+    assert %{"expected" => ^expected_count, "unexpected" => ^unexpected_count} = report["stats"]
+    [%{"suites" => [%{"specs" => [expected, unexpected]}], "specs" => specs}] = report["suites"]
+    plain = Enum.find(specs, &(&1["title"] == "passes with a false condition"))
+
+    assert %{
+             "ok" => true,
+             "tests" => [%{"status" => "expected", "expectedStatus" => "failed", "results" => [result]} = test]
+           } =
+             expected
+
+    assert %{"status" => "failed", "errors" => [%{"message" => message}]} = result
+    assert message =~ "on purpose"
+    # Under `trace: :retain_on_failure`, an expected failure keeps no trace; its error-context.md is written.
+    assert Enum.map(result["attachments"], & &1["name"]) == ["error-context"]
+
+    assert test["annotations"] == [
+             %{"type" => "feature", "description" => "checkout"},
+             %{"type" => "suite"},
+             %{"type" => "fail"},
+             %{"type" => "issue", "description" => "https://example.com/1"}
+           ]
+
+    assert result["annotations"] == test["annotations"]
+
+    # Upstream's result of an unexpected pass: `passed`, no errors.
+    assert %{
+             "ok" => false,
+             "tests" => [%{"status" => "unexpected", "expectedStatus" => "failed", "results" => [result]}]
+           } =
+             unexpected
+
+    assert %{"status" => "passed", "errors" => [], "attachments" => [%{"name" => "trace", "path" => trace}]} = result
+    refute Map.has_key?(result, "error")
+
+    [context_options | _] = String.split(trace_text(trace), "\n")
+
+    assert JSON.decode!(context_options)["annotations"] == [
+             %{"type" => "feature", "description" => "checkout"},
+             %{"type" => "suite"},
+             %{"type" => "fail", "description" => "fixed meanwhile"}
+           ]
+
+    assert %{"tests" => [%{"status" => "expected", "expectedStatus" => "passed", "annotations" => [_feature]}]} = plain
+  end
+
   test "retry modes: a test under --failed is a retry, its trace, video and screenshot by its mode",
        %{tmp_dir: tmp_dir} do
     output_dir = Path.join(tmp_dir, "test-results")

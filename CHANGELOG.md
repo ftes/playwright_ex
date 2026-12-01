@@ -58,6 +58,9 @@ Node 26.13.1.
   (through a `:logger` handler, `:playwright_test_server_trace`, installed while the test pool
   runs). Telemetry handlers report spans as
   steps under the browser action in flight. Elixir only.
+- `Playwright.Test.fail/0,1,2` and `Playwright.Test.annotate/1`, upstream's `test.fail()` and
+  annotations, as tags: an expected failure passes while its body fails, and fails with "Expected
+  to fail, but passed." once it passes. Annotations show in `info/0`, the trace and the JSON report.
 - `Playwright.Test.JSONFormatter`, Playwright Test's `json` reporter as an ExUnit formatter: the
   run's report in upstream's `JSONReport` shape, with each test's status, errors, steps and
   attachments, written to `config :playwright, :test, json_output_file:` or
