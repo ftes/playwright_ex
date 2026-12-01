@@ -1,6 +1,7 @@
 # The snippets of `guides/testing-with-exunit.md`, `test-options.md`, `test-artifacts.md` and
 # `porting-playwright-test.md`, run against an app on `Playwright.TestServer`. Not run:
-# "Recording a test" (interactive; `Mix.Tasks.Playwright.CodegenTest` records headlessly).
+# "Recording a test" (interactive; `Mix.Tasks.Playwright.CodegenTest` records headlessly) and
+# "Partitioned runs" (`Playwright.Test.PartitionFormatterTest` runs and merges two partitions).
 # Deviations from the guide: each module starts its own app, and the browser is `BROWSER`'s.
 
 defmodule Playwright.Guides.TestingWithExUnit.App do

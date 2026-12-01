@@ -353,7 +353,7 @@ driver doesn't ship; `show-report` is `mix playwright.show_report`.
 | Feature | | Elixir / note |
 |---|---|---|
 | `html`, `show-report` | ✓ | `Playwright.Test.HTMLFormatter` writes the report for the driver's report app, `mix playwright.show_report` serves it ([A report of the run](../test-artifacts.md#a-report-of-the-run)); the results have no worker, the errors and snippets no caret or highlighting |
-| `blob`, `merge-reports` | ✗ | not ported yet: the partitions of `mix test --partitions` are runs of their own, each with its own `json` report at best (a `json_output_file` per `MIX_TEST_PARTITION`, or the last one overwrites the others) |
+| `blob`, `merge-reports` | ✗ | not ported; partitions merge with `mix playwright.merge_reports`, Elixir's own format: `Playwright.Test.PartitionFormatter` writes each partition's results, the task merges them into one HTML or JSON report ([Partitioned runs](../test-artifacts.md#partitioned-runs)). Elixir only |
 | `perfetto` | ✗ | not ported yet |
 | `coverage` | ✗ | not ported yet: `Playwright.Coverage` collects, your code reports |
 

@@ -27,7 +27,6 @@ Playwright Test features ExUnit can't host, or that ExUnit and Elixir already co
 Not ported yet, the items a spec runs into most ([What's ported](introduction/whats-ported.md) has
 the full list; [open an issue](https://github.com/ftes/playwright_ex/issues) if you need one):
 
-- `blob` and `merge-reports` for partitioned runs;
 - rebaselining inline aria snapshots into the test source (`--update-source-method`);
 - `_defaultLaunchOptions`: a `BrowserType.launch` inside a test doesn't inherit the browser's
   `launch_options`;

@@ -58,6 +58,10 @@
 #   * `html` - `Playwright.Test.HTMLFormatter` writing `playwright-report/` next to the output dir
 #     (`open: "never"`): the `json` mode's modules, and a test with an annotation and one of
 #     `Playwright.Test.fail/2`.
+#   * `partition` - `Playwright.Test.PartitionFormatter` writing `partition-report/` next to the
+#     output dir, the modules by `MIX_TEST_PARTITION`: in `1` a passing test that attaches (a body, a 3 MB file), one of
+#     `Playwright.Test.fail/2` and a failing one in a describe (its trace and screenshot kept), in
+#     `2` a passing and a skipped test and a module whose `setup_all` fails.
 
 # credo:disable-for-this-file Credo.Check.Warning.WrongTestFilename
 
@@ -81,7 +85,8 @@ Application.put_env(:playwright, :test,
     if(mode in ["json", "on_exit", "annotations", "fail_table"],
       do: Path.join(Path.dirname(output_dir), "report.json")
     ),
-  html_report: [output_folder: Path.join(Path.dirname(output_dir), "playwright-report"), open: "never"]
+  html_report: [output_folder: Path.join(Path.dirname(output_dir), "playwright-report"), open: "never"],
+  partition_report_dir: Path.join(Path.dirname(output_dir), "partition-report")
 )
 
 # The test build's .app lists the test-only deps: start the library's own tree.
@@ -117,7 +122,8 @@ ExUnit.start(
         do: [Playwright.Test.JSONFormatter],
         else: []
       ) ++
-      if(mode == "html", do: [Playwright.Test.HTMLFormatter], else: [])
+      if(mode == "html", do: [Playwright.Test.HTMLFormatter], else: []) ++
+      if(mode == "partition", do: [Playwright.Test.PartitionFormatter], else: [])
 )
 
 # What the modules saw: `{label, scope, playwright}` (the scope: the pid that holds the workers).
@@ -713,6 +719,52 @@ case mode do
       end
 
       test "does not run", do: :ok
+    end
+
+  "partition" ->
+    case System.fetch_env!("MIX_TEST_PARTITION") do
+      "1" ->
+        defmodule PartitionOneTest do
+          use Playwright.Case, async: true
+
+          test "passes in one", %{page: page} do
+            Page.set_content!(page, "<h1>One</h1>")
+            Test.attach("note", body: "hello")
+            big = Playwright.Test.output_path("big.bin")
+            File.write!(big, :crypto.strong_rand_bytes(3_000_000))
+            Test.attach("big", path: big)
+          end
+
+          @tag Test.fail()
+          test "fails as expected in one", do: flunk("expected")
+
+          describe "checkout" do
+            test "fails in one", %{page: page} do
+              Page.set_content!(page, "<h1>Fails</h1>")
+              Test.step("pay", fn -> flunk("on purpose") end)
+            end
+          end
+        end
+
+      "2" ->
+        defmodule PartitionTwoTest do
+          use ExUnit.Case, async: true
+
+          test "passes in two", do: :ok
+
+          @tag :skip
+          test "skips in two", do: :ok
+        end
+
+        defmodule PartitionSetupAllTest do
+          use ExUnit.Case, async: true
+
+          setup_all do
+            raise "setup_all on purpose"
+          end
+
+          test "does not run in two", do: :ok
+        end
     end
 
   "on_exit" ->

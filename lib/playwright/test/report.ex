@@ -76,13 +76,16 @@ defmodule Playwright.Test.Report do
   end
 
   # The tables of the report formatters, each named after its module.
-  defp tables, do: [Playwright.Test.JSONFormatter, Playwright.Test.HTMLFormatter]
+  defp tables, do: [Playwright.Test.JSONFormatter, Playwright.Test.HTMLFormatter, Playwright.Test.PartitionFormatter]
 
   @doc """
   Whether a formatter that reports the API calls' steps (`pw:api`) runs: the HTML formatter's, not
-  the JSON formatter's, which keeps `test.step` steps only, as upstream's (`json.ts`).
+  the JSON formatter's, which keeps `test.step` steps only, as upstream's (`json.ts`), or the
+  partition formatter's, which keeps them for a merged HTML report.
   """
-  def api_steps_listening?, do: :ets.whereis(Playwright.Test.HTMLFormatter) != :undefined
+  def api_steps_listening?,
+    do:
+      Enum.any?([Playwright.Test.HTMLFormatter, Playwright.Test.PartitionFormatter], &(:ets.whereis(&1) != :undefined))
 
   @doc "Whether a report formatter runs (its table exists), for `Playwright.Test` to keep a test's steps and result."
   def listening?, do: Enum.any?(tables(), &(:ets.whereis(&1) != :undefined))

@@ -131,6 +131,40 @@ report goes to standard output, mixed with `ExUnit.CLIFormatter`'s output unless
 runs on its own (`mix test --formatter Playwright.Test.JSONFormatter`). Its fields, and what
 ExUnit can't fill in: `Playwright.Test.JSONFormatter`.
 
+### Partitioned runs
+
+Each partition of `mix test --partitions` is a run of its own, so its report has only its own
+tests. For one report of the whole suite, add `Playwright.Test.PartitionFormatter`: each
+partition writes its results and attachments to `partition-report/report-N.zip`, where `N` is
+its `MIX_TEST_PARTITION`:
+
+```elixir
+# test/test_helper.exs
+ExUnit.start(formatters: [ExUnit.CLIFormatter, Playwright.Test.PartitionFormatter])
+```
+
+Collect the zips in one folder and merge them with `mix playwright.merge_reports`. It writes
+the HTML report (`--reporter html`, the default), the JSON report (`--reporter json`) or both,
+with the formatters' usual options. Those options live in `config/test.exs`, so run the task in
+the `test` environment:
+
+```sh
+MIX_ENV=test mix playwright.merge_reports partition-report --reporter html,json
+```
+
+To leave out `MIX_ENV=test`, add `def cli, do: [preferred_envs: ["playwright.merge_reports": :test]]`
+to your `mix.exs`. The zips are extracted next to themselves in that folder, and the JSON report's
+attachment paths point there. The partitions and the merge must run in the same checkout path,
+as the report reads the test files there.
+
+Start each run with an empty folder: `mix test` leaves old zips in place. The merge fails when it
+can tell the folder holds reports of different runs (a partition there twice, different partition
+counts, or a test in two reports), but not for an old zip that happens to fit. A partition without
+test files has no report (Mix runs it without formatters): the merge warns and goes on without it.
+It knows the partition count from `mix test --partitions N` on the command line, not when an alias
+adds `--partitions`; then only a test in two reports fails it. A CI workflow:
+[Debugging and CI](debugging-and-ci.md#one-report-of-all-partitions).
+
 ## Retries
 
 Playwright Test's answer to what tracing costs ([above](#traces-screenshots-and-videos)) is to

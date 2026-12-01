@@ -65,6 +65,7 @@ defmodule Playwright.Test.Options do
     :report_slow_tests,
     :json_output_file,
     :html_report,
+    :partition_report_dir,
     :assert_steps
   ]
   # Upstream's config keys the matchers read (`expect`, `updateSnapshots`, `ignoreSnapshots`):
@@ -118,6 +119,7 @@ defmodule Playwright.Test.Options do
     on_start: "nil, a 1-arity function or an {m, f, a} tuple",
     output_dir: "a string",
     json_output_file: "nil or a string",
+    partition_report_dir: "a string",
     preserve_output: "one of :always, :never, :failures_only or their strings (\"failures-only\")",
     workers: "a positive integer"
   }
@@ -751,6 +753,7 @@ defmodule Playwright.Test.Options do
       report_slow_tests: [max: 5, threshold: 300_000],
       json_output_file: nil,
       html_report: [],
+      partition_report_dir: "partition-report",
       assert_steps: true
     }
   end
@@ -818,6 +821,7 @@ defmodule Playwright.Test.Options do
     if Keyword.has_key?(options, :open), do: Keyword.update!(options, :open, &html_open!/1), else: options
   end
 
+  defp validate!(:partition_report_dir, dir) when is_binary(dir), do: dir
   defp validate!(:preserve_output, value) when value in [:always, :never, :failures_only], do: value
   defp validate!(:preserve_output, "failures-only"), do: :failures_only
   defp validate!(:preserve_output, value) when value in ["always", "never"], do: String.to_existing_atom(value)
