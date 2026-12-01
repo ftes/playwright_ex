@@ -174,7 +174,7 @@ defmodule Playwright.Driver do
       checksums = opts[:checksums] || @checksums
       parent = Path.dirname(target)
       File.mkdir_p!(parent)
-      tmp = Path.join(parent, ".tmp-#{platform}-#{System.unique_integer([:positive])}")
+      tmp = Path.join(parent, ".tmp-#{platform}-#{System.pid()}-#{System.unique_integer([:positive])}")
       File.mkdir_p!(tmp)
 
       try do

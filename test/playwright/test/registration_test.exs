@@ -234,6 +234,13 @@ defmodule Playwright.Test.RegistrationTest do
     assert Playwright.Test.__setup__(%{test_pid: self()}) == :ok
     assert [_] = :ets.lookup(Results.table(), {:test, self()})
   end
+
+  # VMs that share the temporary directory (`mix test --partitions`) each count
+  # `System.unique_integer/1` from 1: the OS pid keeps their tests' temporary directories apart.
+  test "the test's temporary directory is unique across VMs" do
+    assert %{opts: %{tmp: tmp}} = :sys.get_state(Results.recorder(self()))
+    assert Path.basename(tmp) =~ ~r/^playwright-test-#{System.pid()}-\d+$/
+  end
 end
 
 defmodule Playwright.Test.RegistrationTest.SetupAllContextTest do
