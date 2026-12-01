@@ -119,25 +119,36 @@ defmodule Playwright.Test.ConnectTest do
     ws_endpoint = "ws://localhost:#{server.port}/ws"
     launch_options = [headless: true, slow_mo: 1, env: %{"NAME" => "Zoë 😀"}, timeout: :infinity]
 
-    request = TestServer.wait_for_web_socket_connection_request(server)
-    connect_options = [ws_endpoint: ws_endpoint, timeout: 100, headers: %{"foo" => "bar"}]
-    assert_connect_timeout(fn -> browser(launch_options, connect_options) end)
-    request = Task.await(request, :infinity)
+    # No connect timeout: the server closes the socket on the client's first message, so the
+    # connect fails only once the server has the request, however slowly the driver connects.
+    connect_options = [ws_endpoint: ws_endpoint, headers: %{"foo" => "bar"}]
+    assert_connect_closed(server, fn -> browser(launch_options, connect_options) end)
+    assert_receive {:request, request}
     [header] = Plug.Conn.get_req_header(request, "x-playwright-launch-options")
     assert Plug.Conn.get_req_header(request, "foo") == ["bar"]
     assert header =~ ~S(Zo\u00eb \ud83d\ude00)
     assert JSON.decode!(header) == %{"headless" => true, "slowMo" => 1, "env" => %{"NAME" => "Zoë 😀"}, "timeout" => 0}
 
-    request = TestServer.wait_for_web_socket_connection_request(server)
     headers = %{"x-playwright-launch-options" => "{}"}
-
-    assert_connect_timeout(fn -> browser(launch_options, Keyword.put(connect_options, :headers, headers)) end)
-
-    assert Plug.Conn.get_req_header(Task.await(request, :infinity), "x-playwright-launch-options") == ["{}"]
+    assert_connect_closed(server, fn -> browser(launch_options, Keyword.put(connect_options, :headers, headers)) end)
+    assert_receive {:request, request}
+    assert Plug.Conn.get_req_header(request, "x-playwright-launch-options") == ["{}"]
   end
 
-  # The client's deadline (an Error) races the driver's own connect timeout (a TimeoutError), as upstream's.
-  defp assert_connect_timeout(fun), do: assert(Exception.message(catch_error(fun.())) =~ "Timeout 100ms exceeded")
+  # The connection request goes to the test process; the socket closes on the first message.
+  defp assert_connect_closed(server, fun) do
+    test = self()
+
+    TestServer.once_web_socket_connection(server, fn ws, request ->
+      send(test, {:request, request})
+
+      TestServer.WebSocket.on(ws, :message, fn _message ->
+        TestServer.WebSocket.close(ws, 4123, "Closed by the test")
+      end)
+    end)
+
+    assert Exception.message(catch_error(fun.())) =~ "Closed by the test"
+  end
 
   defp browser(launch_options, connect_options),
     do: BrowserPool.browser(launch_options: launch_options, connect_options: connect_options)
