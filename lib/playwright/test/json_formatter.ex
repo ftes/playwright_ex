@@ -103,7 +103,8 @@ defmodule Playwright.Test.JSONFormatter do
        # `Playwright.Test.GitHubFormatter`'s.
        retry: TestInfo.retry(opts[:only_test_ids]),
        deps: Keyword.get_lazy(opts, :json_formatter_deps, &GitHubFormatter.deps/0),
-       # onBegin: the suite, here its tests as ExUnit reports them (newest first).
+       # onBegin: the suite, here its tests as ExUnit reports them (newest first), each
+       # serialized (`serialize_test_entry/4`).
        tests: [],
        # onError
        errors: [],
@@ -126,7 +127,8 @@ defmodule Playwright.Test.JSONFormatter do
 
     # Elixir only: the end of a test without `Playwright.Test`'s start, for its `startTime`: after
     # its `on_exit` callbacks, which ExUnit runs before it reports the test.
-    {:noreply, %{this | tests: [{test, result, System.os_time(:millisecond)} | this.tests]}}
+    entry = serialize_test_entry(this, test, result, System.os_time(:millisecond))
+    {:noreply, %{this | tests: [entry | this.tests]}}
   end
 
   # A failed `setup_all`, as upstream's failed global setup.
@@ -145,12 +147,8 @@ defmodule Playwright.Test.JSONFormatter do
   defp on_end(this, times_us), do: output_report(_serialize_report(this, times_us), this.resolved_output_file)
 
   defp _serialize_report(this, times_us) do
-    tests =
-      this.tests
-      |> Enum.reverse()
-      |> Enum.map(fn {test, result, end_time} -> serialize_test_entry(this, test, result, end_time) end)
-      # The same ids as the HTML report's.
-      |> Report.unique_ids()
+    # The same ids as the HTML report's.
+    tests = this.tests |> Enum.reverse() |> Report.unique_ids()
 
     %{
       config: %{
@@ -291,7 +289,9 @@ defmodule Playwright.Test.JSONFormatter do
   # A test, with what its spec and suites need: its `file` (`_relativeLocation`), `describe`
   # (`{title, line}`, or `nil`), `title`, `line`, `ok`, `id` and `project_order` (its project's
   # place in `parameterize:`, the default project of a module without it first, then its name).
-  defp serialize_test_entry(this, test, result, end_time) do
+  # Also `Playwright.Test.PartitionFormatter`'s.
+  @doc false
+  def serialize_test_entry(this, test, result, end_time) do
     # `test.titlePath()`: the file, the describe block, the test.
     [_file | titles] = TestInfo.title_path(Map.put(test.tags, :test, test.name))
     file = Path.relative_to(Path.expand(test.tags.file), TestInfo.test_dir(), force: true)

@@ -58,6 +58,9 @@ Node 26.13.1.
   (through a `:logger` handler, `:playwright_test_server_trace`, installed while the test pool
   runs). Telemetry handlers report spans as
   steps under the browser action in flight. Elixir only.
+- `Playwright.Test.PartitionFormatter` and `mix playwright.merge_reports`: each `mix test
+  --partitions` partition writes its results and attachments to `partition-report/`, and the task
+  merges them into one HTML or JSON report of the suite. Elixir only: not upstream's `blob` format.
 - `Playwright.Test.HTMLFormatter`, Playwright Test's `html` reporter as an ExUnit formatter: the
   run's report in `playwright-report/`, with each test's errors, steps, attachments and trace.
   `mix playwright.show_report` opens it; the run doesn't by default (`open: :never`).

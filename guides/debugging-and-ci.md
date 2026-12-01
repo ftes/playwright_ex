@@ -257,6 +257,51 @@ For Elixir 1.21 or later, without a coverage check:
   run: mix test --partitions 4 || { [ $? -eq 2 ] && mix test --failed; }
 ```
 
+### One report of all partitions
+
+For one HTML report of all partitions ([Partitioned runs](test-artifacts.md#partitioned-runs)),
+each partition uploads its `partition-report` and a job of its own merges them:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      # A failed partition doesn't cancel the others: the report needs them all.
+      fail-fast: false
+      matrix:
+        partition: [1, 2, 3, 4]
+    steps:
+      # ... checkout, setup-beam, deps.get, mix playwright.install
+      - env:
+          MIX_TEST_PARTITION: ${{ matrix.partition }}
+        run: mix test --partitions 4 --formatter ExUnit.CLIFormatter --formatter Playwright.Test.PartitionFormatter
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: partition-report-${{ matrix.partition }}
+          path: partition-report
+
+  report:
+    needs: test
+    # Also when a partition failed.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      # ... checkout, setup-beam, deps.get
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: partition-report-*
+          # All zips in one folder.
+          merge-multiple: true
+          path: partition-report
+      - run: MIX_ENV=test mix playwright.merge_reports partition-report --reporter html
+      - uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report
+```
+
 ## Docker
 
 Browsers need system libraries, so install them in the image:
