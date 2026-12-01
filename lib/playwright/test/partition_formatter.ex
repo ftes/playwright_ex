@@ -19,14 +19,14 @@ defmodule Playwright.Test.PartitionFormatter do
 
   alias Playwright.Test.{GitHubFormatter, HTMLFormatter, JSONFormatter, Report, TestInfo}
 
-  @version 1
+  @version 2
 
   @impl true
   def init(opts) do
     {:ok,
      %{
        table: :ets.new(__MODULE__, [:named_table, :public, :set]),
-       # What `Report.test_case/4` and `JSONFormatter.serialize_test_entry/4` read.
+       # What `Report.test_case/4` reads.
        retry: TestInfo.retry(opts[:only_test_ids]),
        deps: GitHubFormatter.deps(),
        # The run's ExUnit options the JSON report's config has.
@@ -43,9 +43,7 @@ defmodule Playwright.Test.PartitionFormatter do
 
   def handle_cast({:test_finished, %ExUnit.Test{} = test}, this) do
     result = Report.take_result(this.table, test)
-    now = System.os_time(:millisecond)
-    entry = {Report.test_case(this, test, result, now), JSONFormatter.serialize_test_entry(this, test, result, now)}
-    {:noreply, %{this | tests: [entry | this.tests]}}
+    {:noreply, %{this | tests: [Report.test_case(this, test, result, System.os_time(:millisecond)) | this.tests]}}
   end
 
   def handle_cast({:module_finished, %ExUnit.TestModule{state: {:failed, failures}} = module}, this),
@@ -59,7 +57,7 @@ defmodule Playwright.Test.PartitionFormatter do
   def handle_cast(_event, this), do: {:noreply, this}
 
   defp write!(this, duration) do
-    {test_cases, json_entries} = this.tests |> Enum.reverse() |> Enum.unzip()
+    test_cases = Enum.reverse(this.tests)
 
     paths =
       for test_case <- test_cases,
@@ -74,7 +72,6 @@ defmodule Playwright.Test.PartitionFormatter do
     data = %{
       version: @version,
       test_cases: test_cases,
-      json_entries: json_entries,
       errors: this.errors,
       opts: this.opts,
       start_time: this.start_time,
@@ -113,9 +110,9 @@ defmodule Playwright.Test.PartitionFormatter do
   end
 
   @doc false
-  # `mix playwright.merge_reports`: the zips in `dir` merged, handed to each reporter's formatter
-  # (`"html"`, `"json"`) as its state at the end of a run, the run from the earliest start to the
-  # latest end.
+  # `mix playwright.merge_reports`: the zips in `dir` merged, their test cases handed to each
+  # reporter's formatter (`"html"`, `"json"`) as its state at the end of a run, the run from the
+  # earliest start to the latest end.
   def merge!(dir, reporters) do
     partitions = read!(dir)
     check_one_run!(partitions)
@@ -125,12 +122,13 @@ defmodule Playwright.Test.PartitionFormatter do
     times_us = %{run: round((end_time - start_time) * 1000), load: nil}
     errors = Enum.flat_map(partitions, & &1.errors)
     opts = hd(partitions).opts
+    tests = Enum.flat_map(partitions, & &1.test_cases)
 
     for reporter <- reporters do
-      {formatter, tests, errors_key} =
+      {formatter, errors_key} =
         case reporter do
-          "html" -> {HTMLFormatter, Enum.flat_map(partitions, & &1.test_cases), :_topLevelErrors}
-          "json" -> {JSONFormatter, Enum.flat_map(partitions, & &1.json_entries), :errors}
+          "html" -> {HTMLFormatter, :_topLevelErrors}
+          "json" -> {JSONFormatter, :errors}
         end
 
       {:ok, this} = formatter.init(opts)

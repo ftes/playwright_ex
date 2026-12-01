@@ -7,7 +7,7 @@ defmodule Playwright.Test.Report do
   #
   # And the reporter API's suite of a run (`packages/playwright/types/testReporter.d.ts`:
   # `Suite`, `TestCase`, `TestResult`, `TestStep`, as `isomorphic/teleReceiver.ts`'s classes
-  # hold them), built from ExUnit's tests and those rows, for the HTML formatter. Maps with the JS
+  # hold them), built from ExUnit's tests and those rows, for each formatter. Maps with the JS
   # field names; `outcome` is a field (upstream's `test.outcome()`), as ExUnit's result of a rerun
   # under `mix test --failed` (`flaky`) is not in the test's results; `type` tells a suite
   # (`:project`, `:file`, `:describe`) from a test (`:test`).
@@ -124,30 +124,28 @@ defmodule Playwright.Test.Report do
     end
   end
 
-  @doc "suiteUtils.ts `bindFileSuiteToProject`'s `test.id`."
-  def test_id(file, titles, project_id) do
+  # suiteUtils.ts `bindFileSuiteToProject`'s `test.id`.
+  defp test_id(file, titles, project_id) do
     file_id = binary_part(TestInfo.calculate_sha1(file), 0, 20)
     test_id_expression = "[project=#{project_id}]#{file}\x1e#{Enum.join(titles, "\x1e")}"
     file_id <> "-" <> binary_part(TestInfo.calculate_sha1(test_id_expression), 0, 20)
   end
 
-  @doc "`test.annotations` of a test's tags (`Playwright.Test.annotate/1`, `fail/2`), without `location`."
-  def annotations(test), do: Enum.map(Options.annotations(test.tags), &Map.take(&1, [:type, :description]))
+  # `test.annotations` of a test's tags (`Playwright.Test.annotate/1`, `fail/2`), without `location`.
+  defp annotations(test), do: Enum.map(Options.annotations(test.tags), &Map.take(&1, [:type, :description]))
 
-  @doc "`test.expectedStatus`: `skipped` (ExUnit's skip), else `failed` with a `fail` annotation."
-  def expected_status(test) do
+  # `test.expectedStatus`: `skipped` (ExUnit's skip), else `failed` with a `fail` annotation.
+  defp expected_status(test) do
     if match?({:skipped, _}, test.state),
       do: "skipped",
       else: test.tags |> Options.annotations() |> Options.expected_status() |> Atom.to_string()
   end
 
-  @doc """
-  ExUnit's state of the body's result for a test of `Playwright.Test.fail/2`, whose ExUnit result
-  is inverted: passed without errors (as upstream's), or failed with the failures the runner kept
-  (`Playwright.Test.Results.result/2`'s: the body's and its teardown's). Past the timeout ExUnit's
-  result isn't inverted.
-  """
-  def body_result(test, %{status: status, failures: failures}) when status in [:passed, :failed] do
+  # ExUnit's state of the body's result for a test of `Playwright.Test.fail/2`, whose ExUnit result
+  # is inverted: passed without errors (as upstream's), or failed with the failures the runner kept
+  # (`Playwright.Test.Results.result/2`'s: the body's and its teardown's). Past the timeout ExUnit's
+  # result isn't inverted.
+  defp body_result(test, %{status: status, failures: failures}) when status in [:passed, :failed] do
     cond do
       expected_status(test) != "failed" -> test
       status == :passed -> %{test | state: nil}
@@ -155,13 +153,11 @@ defmodule Playwright.Test.Report do
     end
   end
 
-  def body_result(test, _result), do: test
+  defp body_result(test, _result), do: test
 
-  @doc """
-  `test.outcome()`: for a test of `Playwright.Test.fail/2`, whose ExUnit result is inverted, by
-  `status !== expectedStatus` (upstream's `_isFailure()`); else ExUnit's.
-  """
-  def outcome(this, test, result) do
+  # `test.outcome()`: for a test of `Playwright.Test.fail/2`, whose ExUnit result is inverted, by
+  # `status !== expectedStatus` (upstream's `_isFailure()`); else ExUnit's.
+  defp outcome(this, test, result) do
     case {expected_status(test), result} do
       {"failed", %{status: :failed}} -> :expected
       {"failed", %{status: status}} when status in [:passed, :timed_out] -> :unexpected
@@ -169,11 +165,9 @@ defmodule Playwright.Test.Report do
     end
   end
 
-  @doc """
-  `result.status` of a test (`body_result/2`'s): ExUnit's, a failure past the test's timeout
-  `timedOut` (`Playwright.Test`'s `timed_out`, or ExUnit's timeout).
-  """
-  def status(%ExUnit.Test{state: state}, result) do
+  # `result.status` of a test (`body_result/2`'s): ExUnit's, a failure past the test's timeout
+  # `timedOut` (`Playwright.Test`'s `timed_out`, or ExUnit's timeout).
+  defp status(%ExUnit.Test{state: state}, result) do
     case state do
       nil ->
         "passed"
@@ -237,6 +231,7 @@ defmodule Playwright.Test.Report do
       startTime: result[:start_time] || end_time - duration,
       duration: duration,
       status: status(body, result),
+      error: first_error(body, errors),
       # `TestError`s: ExUnit's text of each failure, without its header, at its location.
       errors:
         for(
@@ -250,6 +245,12 @@ defmodule Playwright.Test.Report do
       steps: test_steps(result[:steps] || [])
     }
   end
+
+  # `result.error`: the first failure as a `TestError` (`testInfoError`), at its location.
+  defp first_error(%ExUnit.Test{state: {:failed, [failure | _]}}, [%{location: location} | _]),
+    do: Map.put(TestInfo.test_info_error(failure), :location, location && Map.put(location, :column, 0))
+
+  defp first_error(_test, _errors), do: nil
 
   # `TestStep`s of `TestInfo.take_steps/1`'s rows.
   defp test_steps(steps) do
@@ -286,8 +287,7 @@ defmodule Playwright.Test.Report do
   # Elixir only: a test's id is its file's and titles' (`test_id/3`), which two modules of one file
   # may share, where upstream rejects a duplicate title: the later ones get an id of the same
   # shape, the file's part and a hash of the id and its count, as the reports' tests are by id.
-  @doc false
-  def unique_ids(tests) do
+  defp unique_ids(tests) do
     {tests, _seen} =
       Enum.map_reduce(tests, %{}, fn test, seen ->
         case Map.fetch(seen, test.id) do
