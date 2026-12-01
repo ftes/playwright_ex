@@ -122,9 +122,7 @@ defmodule Playwright.Test.EndToEndTest do
     assert File.read!(Path.join([output_dir, dir, "error-context.md"])) =~
              "ExUnit.AssertionError: unhandled page errors"
 
-    {:ok, files} = :zip.unzip(String.to_charlist(Path.join([output_dir, dir, "trace.zip"])), [:memory])
-    {_, trace} = List.keyfind(files, ~c"test.trace", 0)
-    events = for event <- String.split(trace, "\n", trim: true), do: JSON.decode!(event)
+    events = test_trace_events(Path.join([output_dir, dir, "trace.zip"]))
 
     assert Enum.any?(
              events,
@@ -517,17 +515,14 @@ defmodule Playwright.Test.EndToEndTest do
     assert three =~ ~r"Failure #2\n +on purpose"
 
     # `error-context.md` has each error.
-    output_dir = Path.join(tmp_dir, "test-results")
-    [dir] = output_dir |> File.ls!() |> Enum.filter(&(&1 =~ "writes-two"))
-    error_context = File.read!(Path.join([output_dir, dir, "error-context.md"]))
+    error_context = File.read!(Path.join(result_dir(tmp_dir, "writes-two"), "error-context.md"))
 
     assert error_context =~
              ~r"RuntimeError: A snapshot doesn't exist at .*two.aria.yml.*RuntimeError: A snapshot doesn't exist at .*two-#{platform}.png"s
 
     # Killed past its timeout: ExUnit reported the timeout only, `error-context.md` has the
     # snapshot it wrote too.
-    [dir] = output_dir |> File.ls!() |> Enum.filter(&(&1 =~ "is-killed"))
-    error_context = File.read!(Path.join([output_dir, dir, "error-context.md"]))
+    error_context = File.read!(Path.join(result_dir(tmp_dir, "is-killed"), "error-context.md"))
 
     assert error_context =~
              ~r"RuntimeError: A snapshot doesn't exist at .*is-killed-after-writing-one-1.aria.yml.*killed"s
@@ -573,13 +568,7 @@ defmodule Playwright.Test.EndToEndTest do
     assert boxed =~ "test/support/test_runner_impl.exs:#{line.("(the boxed call)")}:"
     refute boxed =~ "test/support/test_runner_impl.exs:#{line.("(inside the boxed step)")}:"
 
-    trace_events = fn name ->
-      output_dir = Path.join(tmp_dir, "test-results")
-      [dir] = output_dir |> File.ls!() |> Enum.filter(&(&1 =~ name))
-      {:ok, files} = :zip.unzip(String.to_charlist(Path.join([output_dir, dir, "trace.zip"])), [:memory])
-      {_, trace} = List.keyfind(files, ~c"test.trace", 0)
-      for event <- String.split(trace, "\n"), do: JSON.decode!(event)
-    end
+    trace_events = &test_trace_events(Path.join(result_dir(tmp_dir, &1), "trace.zip"))
 
     events = trace_events.("fails-in-a-boxed-step")
     # Then the attach step of `error-context.md`.
@@ -671,11 +660,7 @@ defmodule Playwright.Test.EndToEndTest do
     assert output =~ "(use_on=>[macro: Playwright.Test.Assertions])"
 
     expects = fn name ->
-      output_dir = Path.join(tmp_dir, "test-results")
-      [dir] = output_dir |> File.ls!() |> Enum.filter(&(&1 =~ name))
-      {:ok, files} = :zip.unzip(String.to_charlist(Path.join([output_dir, dir, "trace.zip"])), [:memory])
-      {_, trace} = List.keyfind(files, ~c"test.trace", 0)
-      events = for event <- String.split(trace, "\n"), do: JSON.decode!(event)
+      events = test_trace_events(Path.join(result_dir(tmp_dir, name), "trace.zip"))
       for %{"type" => "before", "method" => "expect"} = event <- events, do: event["params"]["expression"]
     end
 
@@ -690,9 +675,7 @@ defmodule Playwright.Test.EndToEndTest do
     output = ChildProcess.output(child)
     assert output =~ ~r"3 tests, 3 failures|Result: 0/3 passed"
 
-    output_dir = Path.join(tmp_dir, "test-results")
-    [dir] = output_dir |> File.ls!() |> Enum.filter(&(&1 =~ "hangs-in-a-Playwright-call"))
-    dir = Path.join(output_dir, dir)
+    dir = result_dir(tmp_dir, "hangs-in-a-Playwright-call")
     files = File.ls!(dir)
     assert "trace.zip" in files
     error_context = File.read!(Path.join(dir, "error-context.md"))
@@ -749,27 +732,24 @@ defmodule Playwright.Test.EndToEndTest do
     assert soft =~ ~r"\*\* \(EXIT from #PID<[0-9.]+>\) an exception was raised:\n\s+\*\* \(ExUnit.MultiError\)"
     assert [_, after_soft] = String.split(soft, "toHaveText(expected) failed")
     assert [_, _] = String.split(after_soft, "** (RuntimeError) after soft boom")
-    [dir] = Path.join(tmp_dir, "test-results") |> File.ls!() |> Enum.filter(&(&1 =~ "then-in-a-console-listener"))
-    soft_context = File.read!(Path.join([tmp_dir, "test-results", dir, "error-context.md"]))
+    soft_context = File.read!(Path.join(result_dir(tmp_dir, "then-in-a-console-listener"), "error-context.md"))
     assert [_, after_soft] = String.split(soft_context, "toHaveText(expected) failed")
     assert [_] = Regex.scan(~r/^RuntimeError: after soft boom$/m, after_soft)
 
     # Its failure's artifacts, from the teardown, the error once.
     console = failure(output, "test fails in a console listener (InterruptTest)")
     assert console =~ ~S|code:  assert Playwright.ConsoleMessage.text(message) == "expected"|
-    output_dir = Path.join(tmp_dir, "test-results")
-    [dir] = output_dir |> File.ls!() |> Enum.filter(&(&1 =~ "fails-in-a-console-listener"))
-    assert Enum.sort(File.ls!(Path.join(output_dir, dir))) == ["error-context.md", "test-failed-1.png", "trace.zip"]
-    error_context = File.read!(Path.join([output_dir, dir, "error-context.md"]))
+    dir = result_dir(tmp_dir, "fails-in-a-console-listener")
+    assert Enum.sort(File.ls!(dir)) == ["error-context.md", "test-failed-1.png", "trace.zip"]
+    error_context = File.read!(Path.join(dir, "error-context.md"))
     assert length(String.split(error_context, "```\nExUnit.AssertionError: Assertion with == failed")) == 2
     # The listener's frame (its `assert` is no tail call, `Playwright.Test.Assertions.assert/1`): its source.
     assert error_context =~ ~r/^> \d+ \| .*Page.on\(page, :console, fn message -> assert/m
     assert error_context =~ ~s(heading "Logs")
-    {:ok, zip} = :zip.unzip(String.to_charlist(Path.join([output_dir, dir, "trace.zip"])), [:memory])
-    {_, trace} = List.keyfind(zip, ~c"test.trace", 0)
+    events = test_trace_events(Path.join(dir, "trace.zip"))
 
     assert [%{"message" => "ExUnit.AssertionError: Assertion with == failed" <> _}] =
-             for(event <- String.split(trace, "\n"), %{"type" => "error"} = event <- [JSON.decode!(event)], do: event)
+             for(%{"type" => "error"} = event <- events, do: event)
   end
 
   test "--trace: no test timeout, so no timer, and no setup_all timeout", %{tmp_dir: tmp_dir} do
@@ -839,6 +819,20 @@ defmodule Playwright.Test.EndToEndTest do
   defp trace_text(zip) do
     {:ok, files} = :zip.unzip(String.to_charlist(zip), [:memory])
     for {name, data} <- files, String.ends_with?(to_string(name), ".trace"), into: "", do: data
+  end
+
+  # The decoded events of the zip's `test.trace`.
+  defp test_trace_events(zip) do
+    {:ok, files} = :zip.unzip(String.to_charlist(zip), [:memory])
+    {_, trace} = List.keyfind(files, ~c"test.trace", 0)
+    for event <- String.split(trace, "\n", trim: true), do: JSON.decode!(event)
+  end
+
+  # The dir under test-results/ of the one test whose dir name matches `name`.
+  defp result_dir(tmp_dir, name) do
+    output_dir = Path.join(tmp_dir, "test-results")
+    [dir] = output_dir |> File.ls!() |> Enum.filter(&(&1 =~ name))
+    Path.join(output_dir, dir)
   end
 
   # A failure's block in ExUnit's output: up to the next failure, the progress dots or the summary
