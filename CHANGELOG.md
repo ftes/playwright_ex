@@ -50,6 +50,9 @@ Node 26.13.1.
 - `Playwright.Expect.to_match_snapshot/2`, upstream's `expect(value).toMatchSnapshot()`: a
   string, or `{:binary, bytes}` for a Buffer, against a snapshot file named by `name:` in a
   `Playwright.Test` test or by `path:`.
+- `mix playwright.codegen` records what you do in the browser, with Playwright's Inspector, as a
+  `Playwright.Case` test module or a script. Codegen's options (`--device`,
+  `--viewport-size`, `--load-storage`, ...) pass through to the driver's.
 - `Playwright.Test.JSONFormatter`, Playwright Test's `json` reporter as an ExUnit formatter: the
   run's report in upstream's `JSONReport` shape, with each test's status, errors, steps and
   attachments, written to `config :playwright, :test, json_output_file:` or

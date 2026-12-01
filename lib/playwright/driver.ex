@@ -274,12 +274,16 @@ defmodule Playwright.Driver do
 
   @doc false
   # Runs the driver's `playwright` CLI with `args` (installing the driver first if needed), its
-  # output to stdout, and returns its exit status. `mix playwright.cli` and `install_browsers/2`.
-  @spec run_cli([String.t()], [option()]) :: non_neg_integer()
+  # output to stdout, and returns its exit status. `mix playwright.cli`, `mix playwright.codegen`
+  # and `install_browsers/2`. `env:` adds environment variables.
+  @spec run_cli([String.t()], [option() | {:env, [{String.t(), String.t()}]}]) :: non_neg_integer()
   def run_cli(args, opts \\ []) do
+    {env, opts} = Keyword.pop(opts, :env, [])
     {program, prefix} = ensure_installed(opts)
 
-    {_, status} = System.cmd(program, prefix ++ args, env: driver_env(), into: IO.stream(), stderr_to_stdout: true)
+    {_, status} =
+      System.cmd(program, prefix ++ args, env: driver_env() ++ env, into: IO.stream(), stderr_to_stdout: true)
+
     status
   end
 

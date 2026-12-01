@@ -78,7 +78,7 @@ names match Python's: snake_case, keyword options, `expect_popup`, `eval_on_sele
   Elixir.
 - [Cheatsheet](guides/introduction/cheatsheet.cheatmd): frequent calls, JS next to Elixir.
 - [Testing with ExUnit](guides/testing-with-exunit.md): `Playwright.Test` and `Playwright.Case`,
-  assertions, steps; then [options, devices and projects](guides/test-options.md),
+  recording a test with codegen, assertions, steps; then [options, devices and projects](guides/test-options.md),
   [artifacts, retries and workers](guides/test-artifacts.md) and
   [porting Playwright Test specs](guides/porting-playwright-test.md).
 - [Events and waiting](guides/events-and-waiting.md), [Network](guides/network.md),
