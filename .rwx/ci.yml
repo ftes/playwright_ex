@@ -1,7 +1,8 @@
 # .github/workflows/ci.yml on RWX (rwx.com), next to it for now, to compare. Each task is a cached
 # layer, keyed on its inputs (`use`, `filter`, its definition): a code change reruns compile, lint
 # and the tests only, an unchanged commit nothing. Publishing stays on GitHub Actions (Hex's
-# workload identity names that workflow). Try a change without pushing: `rwx run .rwx/ci.yml`.
+# workload identity names that workflow). Try a change without pushing: `rwx run .rwx/ci.yml`
+# (needs access to the RWX org; see AGENTS.md).
 on:
   cli:
     init:

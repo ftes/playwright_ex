@@ -24,6 +24,10 @@ Read them before changing ported code. When reviewing a change or fixing review 
   `**RC only:**`. These are fixes for bugs an RC introduced, and changes to APIs first shipped in
   an RC. Upstream driver bumps and changes ported from upstream are never RC only. `## [Unreleased]`
   gathers every RC's entries; at the first non-RC release, drop the RC-only ones.
+- `.rwx/ci.yml` is CI on RWX, next to `ci.yml` for now. With access to the RWX org:
+  `rwx lint .rwx/ci.yml`, and `rwx run .rwx/ci.yml` runs it without pushing, from a git checkout:
+  it patches only the uncommitted changes git sees ("Included a git patch" in its output); without
+  `.git`, as in a jj workspace, it silently runs the pushed commit.
 - Several PRs for one goal go in a GitHub stack: `ci.yml` runs Build and lint and the tests only
   on a stack's top PR, and not on drafts. Open drafts, each `--base` the previous branch, run
   `gh stack link --base main <bottom> … <top>` (a `--base` chain alone isn't a stack), then mark
