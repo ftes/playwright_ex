@@ -424,6 +424,19 @@ Deviations the port requires:
   takes no options, which another `setup` registering the test first would drop: they go in
   `using`, merged with the module's own at compile time.
 
+The server's side of a test (`Playwright.Test.ServerTrace`, Elixir only) is found the other
+way round: a request or LiveView process has no `$callers` leading to the test, so the app
+adopts it, given the sandbox owner the browser sends. An adoption is a row of the pool's table
+naming the test's recorder, so a process its `$callers` lead to an adopted one (a `Task`) finds
+it too, and the recorder's end deletes them, which drops what a process outliving the test
+reports. Rejected: putting the test in the adopted process's `$callers`, which would make its
+errors fail the test and its code count as the test's for `info/0` and the client's listeners.
+A span's parent is the process's own open span, else the recorder's innermost step in flight
+(`before` without `after`, kept as the events arrive): asked at its start, briefly (no parent past
+1 s), or for a span reported at its end, found by its start time. Log lines and spans are
+casts: the app doesn't wait for the recorder. The `:logger` handler runs in the logging process and
+returns after two process dictionary reads for one that belongs to no test.
+
 A pooled driver hosts one browser, as upstream's worker runs its project's, and gets one static
 listener (the `runBeforeCreateBrowserContext` hooks and their siblings) that finds the creating
 process's test through its `$callers` and hands the context to that test's recorder, so a test's

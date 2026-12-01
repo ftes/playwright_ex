@@ -114,11 +114,13 @@ defmodule Playwright.Test do
       `record_video` keeps it, and its video is copied here too.
     * `error-context.md` - a failed test's errors, source and an aria snapshot (`mode: :ai`) of
       the first page of the first context closed after the failure (upstream's `didFinishTest`
-      and `buildErrorContext`), whatever the modes.
+      and `buildErrorContext`), whatever the modes. Elixir only: in a traced test, the server's
+      log lines (`Playwright.Test.ServerTrace`) under `# Server log`.
 
   Each file kept is one of the test's attachments, as upstream's `testInfo.attachments`, after
   those of `attach/2`: `screenshot` (`image/png`), `video` (`video/webm`), `error-context`
-  (`text/markdown`) and `trace` (`application/zip`), with its absolute `path`. Each but the trace
+  (`text/markdown`) and `trace` (`application/zip`), with its absolute `path`, and, Elixir only,
+  the server's log lines as `server-log` (`text/plain`, a body, no file). Each but the trace
   is also a `test.attach` step of the trace (so `trace.zip` holds a copy, unless the trace's
   `attachments: false`). `info/1` in a later `on_exit` callback has them (`attachments`), and so
   does each test's result in `Playwright.Test.JSONFormatter`'s report, which ExUnit writes after
