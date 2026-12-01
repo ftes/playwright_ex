@@ -17,9 +17,10 @@ defmodule Mix.Playwright.Notices do
   checks both. `NOTICE` must name the copyright lines of every MIT source but Microsoft's.
 
   It also keeps the upstream runner files a version bump diffs (`runner_sources/0`, printed by
-  `mix playwright.runner_sources`): `@derived`'s and `@watched`'s, which must hold every
-  `packages/playwright/{src,types}/` file `lib/playwright/test.ex`, `lib/playwright/test/` and
-  `lib/playwright/case.ex` cite (outside `src/matchers/`).
+  `mix playwright.runner_sources`): those of `packages/playwright/` that a module names in its
+  `@upstream` (a runner port, method-checked by `mix playwright.parity`) or that `@derived`
+  lists, and `@watched`. Every such file that `lib/playwright/test.ex`, `lib/playwright/test/`,
+  `lib/playwright/case.ex` or a runner port's file cites must be among them.
   """
 
   alias Mix.Tasks.Playwright.Parity
@@ -33,7 +34,8 @@ defmodule Mix.Playwright.Notices do
   @docs {[@microsoft], "Apache-2.0"}
 
   # Files derived from upstream without `@upstream` (parity does not compare them method by
-  # method), path => upstream paths or `{lines, license}`.
+  # method), path => upstream paths or `{lines, license}`. A runner port ported statement by
+  # statement carries `@upstream` instead.
   @derived %{
     "lib/playwright/abort_error.ex" => ["packages/playwright-core/src/client/errors.ts"],
     "lib/playwright/playwright_error.ex" => ["packages/playwright-core/src/client/errors.ts"],
@@ -41,15 +43,12 @@ defmodule Mix.Playwright.Notices do
     "lib/playwright/timeout_error.ex" => ["packages/playwright-core/src/client/errors.ts"],
     "lib/playwright/expect_error.ex" => ["packages/playwright/src/matchers/matcherHint.ts"],
     "lib/playwright/matchers/matcher_utils.ex" => @jest,
-    "lib/playwright/test/error_context.ex" => ["packages/playwright/src/errorContext.ts"],
-    "lib/playwright/test/github_formatter.ex" => ["packages/playwright/src/reporters/github.ts"],
-    "lib/playwright/test/json_formatter.ex" => ["packages/playwright/src/reporters/json.ts"],
-    "lib/playwright/test/test_info.ex" => ["packages/playwright/src/worker/testInfo.ts"],
-    "lib/playwright/test/test_tracing.ex" => ["packages/playwright/src/worker/testTracing.ts"]
+    "lib/playwright/test/test_info.ex" => ["packages/playwright/src/worker/testInfo.ts"]
   }
   # Upstream runner files `Playwright.Test` follows (cites, takes names, defaults or behaviour
-  # from) without deriving a file from, path => why. With `@derived`'s runner files they are what
-  # a bump diffs (`runner_sources/0`); `check/1` fails on a runner citation listed in neither.
+  # from) without deriving a file from, path => why. With the runner ports' (`@upstream`) and
+  # `@derived`'s runner files they are what a bump diffs (`runner_sources/0`); `check/1` fails on
+  # a runner citation in none of them.
   @watched %{
     "packages/playwright/src/common/config.ts" => "defaults (`defaultTimeout`, `snapshotPathTemplate`)",
     "packages/playwright/src/common/process.ts" => "the worker process the browser pool stands in for",
@@ -65,9 +64,16 @@ defmodule Mix.Playwright.Notices do
     "packages/playwright/types/test.d.ts" => "the options' types and object forms",
     "packages/playwright/types/testReporter.d.ts" => "the JSON report's types (`JSONReport`)"
   }
-  # The runner files whose upstream citations must be in `runner_sources/0`.
+  # The upstream package of the runner ports (`@upstream`) and `@derived` runner files: not the
+  # matchers, which the ported diff covers (PORTING.md, "Where things go"), as it covers
+  # `packages/isomorphic/` (`codegen/` included).
+  @runner_packages ~w(packages/playwright/)
+  @not_runner ~w(packages/playwright/src/matchers/)
+  # The runner files whose upstream citations must be in `runner_sources/0` (and every runner
+  # port's file).
   @runner_files ~w(lib/playwright/test.ex lib/playwright/case.ex lib/playwright/test/**/*.ex)
-  @runner_citation ~r{packages/playwright/(?:src|types)/[\w./-]+\.ts}
+  # Any package's file: `runner_source?/1` picks the runner's.
+  @runner_citation ~r{packages/[\w-]+/(?:src|types)/[\w./-]+\.ts}
 
   # The generated facade and the translations of its examples, from upstream's docs.
   @derived_dirs %{"lib/playwright/api/" => @docs, "test/examples/" => @docs}
@@ -120,19 +126,30 @@ defmodule Mix.Playwright.Notices do
   end
 
   @doc """
-  The upstream runner files a version bump diffs (PORTING.md, "Bumping the pinned version"):
-  `@derived`'s under `packages/playwright/` outside `src/matchers/` (which the ported diff
-  covers), and `@watched`, sorted.
+  The upstream runner files a version bump diffs (PORTING.md, "Bumping the pinned version"),
+  sorted: those of `@runner_packages` that a module of `files` (`{path, source}`, default
+  `files/0`) names in its `@upstream`, that `@derived` lists, and `watched` (`@watched`).
   """
-  def runner_sources do
+  def runner_sources(files \\ read_files()) do
+    marked = for {_path, upstream} <- upstreams(files), runner_source?(upstream), do: upstream
     derived = for {_, paths} <- @derived, is_list(paths), path <- paths, runner_source?(path), do: path
-    Enum.sort(Enum.uniq(derived ++ Map.keys(@watched)))
+    Enum.sort(Enum.uniq(marked ++ derived ++ Map.keys(@watched)))
+  end
+
+  # `{file, upstream path}` of each module of `files` that declares `@upstream`.
+  defp upstreams(files) do
+    for {path, source} <- files,
+        String.ends_with?(path, ".ex"),
+        module <- Parity.elixir_modules_of(source, path),
+        module.declares_upstream,
+        do: {path, module.upstream}
   end
 
   defp runner_source?(path) do
-    String.starts_with?(path, "packages/playwright/") and
-      not String.starts_with?(path, "packages/playwright/src/matchers/")
+    String.starts_with?(path, @runner_packages) and not String.starts_with?(path, @not_runner)
   end
+
+  defp read_files, do: for(path <- files(), do: {path, File.read!(path)})
 
   @doc false
   # Problems for runner `files` (`{path, source}`) citing an upstream runner file that `listed`
@@ -144,12 +161,15 @@ defmodule Mix.Playwright.Notices do
           runner_source?(cited),
           cited not in listed,
           uniq: true,
-          do: "#{path}: cites #{cited}, list it in Mix.Playwright.Notices @watched with a reason"
+          do:
+            "#{path}: cites #{cited}, port it with `@upstream` or list it in Mix.Playwright.Notices @watched with a reason"
 
     stale =
-      for path <- listed,
-          not File.regular?(Path.join(upstream, path)),
-          do: "#{path}: a runner source in Mix.Playwright.Notices, but not found upstream, drop it"
+      for path <- listed, not File.regular?(Path.join(upstream, path)) do
+        "#{path}: a runner source (a module's @upstream, or @derived or @watched in " <>
+          "Mix.Playwright.Notices), but not found upstream: update that declaration, " <>
+          "or add its directory to Playwright.Upstream's @paths"
+      end
 
     unlisted ++ stale
   end
@@ -160,7 +180,7 @@ defmodule Mix.Playwright.Notices do
   """
   def check(upstream) do
     notice = File.read!("NOTICE")
-    files = for path <- files(), do: {path, File.read!(path)}
+    files = read_files()
 
     headers =
       for {path, source} <- files, put(upstream, path, source) != source do
@@ -182,9 +202,15 @@ defmodule Mix.Playwright.Notices do
           uniq: true,
           do: "NOTICE: missing #{inspect(line)} (MIT, #{path})"
 
-    runner = for pattern <- @runner_files, path <- Path.wildcard(pattern), do: {path, File.read!(path)}
+    headers ++ stale ++ mit ++ check_runner_sources(upstream, runner_files(files), runner_sources(files))
+  end
 
-    headers ++ stale ++ mit ++ check_runner_sources(upstream, runner, runner_sources())
+  # The files of `files` whose runner citations must be listed: `@runner_files`, and those of
+  # the modules with a runner `@upstream`.
+  defp runner_files(files) do
+    paths = for pattern <- @runner_files, path <- Path.wildcard(pattern), do: path
+    ports = for {path, upstream} <- upstreams(files), runner_source?(upstream), do: path
+    for {path, _} = file <- files, path in paths or path in ports, do: file
   end
 
   @doc "`{copyright lines, license}` of an upstream path (or a `{lines, license}` as is)."

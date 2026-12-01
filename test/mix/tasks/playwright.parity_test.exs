@@ -41,6 +41,39 @@ defmodule Mix.Tasks.Playwright.ParityTest do
            ]
   end
 
+  test "ts_members/1: statements of top-level functions are no members" do
+    source = """
+    export class TestTracing {
+      private _shouldCaptureTrace() {
+        if (this._options?.mode === 'on')
+          return true;
+      }
+    }
+
+    function generatePreview(value: any, visited = new Set<any>()): string {
+      if (visited.has(value))
+        return '';
+      for (const v of value) {}
+    }
+    """
+
+    assert Parity.ts_members(source) == [{"TestTracing", "_shouldCaptureTrace"}, {nil, "generatePreview"}]
+  end
+
+  @tag :tmp_dir
+  test "check_constants/2: a constant copied from upstream equals upstream's", %{tmp_dir: dir} do
+    File.write!(Path.join(dir, "ours.ex"), "  @version 10\n  @schema 3\n")
+    File.write!(Path.join(dir, "theirs.ts"), "const version: trace.VERSION = 11;\nconst schema = 3;\n")
+    version = {"version", {Path.join(dir, "ours.ex"), ~r/^  @version (\d+)$/m}, {"theirs.ts", ~r/VERSION = (\d+);/}}
+    schema = {"schema", {Path.join(dir, "ours.ex"), ~r/^  @schema (\d+)$/m}, {"theirs.ts", ~r/schema = (\d+);/}}
+    gone = {"gone", {Path.join(dir, "ours.ex"), ~r/^  @schema (\d+)$/m}, {"theirs.ts", ~r/gone = (\d+);/}}
+
+    assert Parity.check_constants(dir, [version, schema, gone]) == [
+             ~s(version: "10" here, "11" in theirs.ts upstream: port the change),
+             "gone: not found in theirs.ts upstream, update @upstream_constants"
+           ]
+  end
+
   test "root_module/2: the only declaring module, else the one named after the file" do
     mod = &%{name: &1, declares_upstream: &2}
     request = mod.(Playwright.Client.Request, true)

@@ -47,10 +47,15 @@ defmodule Mix.Tasks.Playwright.Parity do
       with its upstream files' copyright lines and license, as `mix playwright.notices` and the
       generators write them, and `NOTICE` names its MIT sources.
     * Runner sources (`Mix.Playwright.Notices.runner_sources/0`, `mix playwright.runner_sources`,
-      which a bump diffs): every `packages/playwright/{src,types}/...` file cited in
-      `lib/playwright/test.ex`, `lib/playwright/test/` or `lib/playwright/case.ex` (outside
-      `src/matchers/`) must be listed, in its `@derived` or `@watched`; a listed file that is not
-      upstream is stale.
+      which a bump diffs): every `packages/playwright/{src,types}/...` file (outside
+      `src/matchers/`) cited in `lib/playwright/test.ex`, `lib/playwright/test/`,
+      `lib/playwright/case.ex` or a runner port's file must be a runner port's `@upstream`
+      (method-checked as above, but no completeness: the runner is not ported file by file) or
+      listed in Notices' `@derived` or `@watched`. A listed file missing upstream fails: gone,
+      or not extracted by `Playwright.Upstream`.
+    * Constants copied from upstream (`@upstream_constants` in this module, such as the trace
+      format version): ours must equal upstream's at the pin. Register another as
+      `{name, {our file, regex}, {upstream file, regex}}`, each regex capturing the value.
     * The generated facade (`mix playwright.gen.api --check`): regenerating it from
       `api.json` must give the committed files. It has every member, so a client function it
       calls that is missing is a compile warning.
@@ -155,6 +160,14 @@ defmodule Mix.Tasks.Playwright.Parity do
     "Worker.waitForEvent(options.predicate)" => :caller
   }
 
+  # Constants copied from upstream, which must equal upstream's at the pin (a format or schema
+  # version): `{name, {our file, regex}, {upstream file, regex}}`, each regex capturing the value
+  # in its first group, compared as text. Register one per constant a port copies.
+  @upstream_constants [
+    {"trace format version", {"lib/playwright/test/test_tracing.ex", ~r/^  @version (\d+)$/m},
+     {"packages/playwright/src/worker/testTracing.ts", ~r/^const version: trace\.VERSION = (\d+);$/m}}
+  ]
+
   @impl true
   def run(argv) do
     {opts, _} = OptionParser.parse!(argv, strict: [extra: :boolean, north_star: :boolean, python_rules: :string])
@@ -188,6 +201,7 @@ defmodule Mix.Tasks.Playwright.Parity do
         check_facade(upstream) ++
         check_function_params(function_params(upstream)) ++
         check_fixtures(File.read!(Path.join(upstream, "packages/playwright/src/index.ts"))) ++
+        check_constants(upstream) ++
         Mix.Playwright.Notices.check(upstream)
 
     shell = Mix.shell()
@@ -232,6 +246,38 @@ defmodule Mix.Tasks.Playwright.Parity do
       end
 
     unclaimed ++ Enum.reject(stale, &is_nil/1)
+  end
+
+  # --- constants -------------------------------------------------------------
+
+  @doc false
+  # Problems for `constants` (`@upstream_constants`) whose value here differs from upstream's, or
+  # that a regex no longer finds. Our files are relative to the working directory.
+  def check_constants(upstream, constants \\ @upstream_constants) do
+    for {name, {ours, our_regex}, {theirs, their_regex}} <- constants,
+        problem =
+          constant_problem(name, capture(ours, our_regex), capture(Path.join(upstream, theirs), their_regex), theirs),
+        do: problem
+  end
+
+  defp constant_problem(name, {:error, path}, _theirs, _theirs_path),
+    do: "#{name}: not found in #{path}, update @upstream_constants"
+
+  defp constant_problem(name, _ours, {:error, _path}, theirs_path),
+    do: "#{name}: not found in #{theirs_path} upstream, update @upstream_constants"
+
+  defp constant_problem(_name, {:ok, value}, {:ok, value}, _theirs_path), do: nil
+
+  defp constant_problem(name, {:ok, ours}, {:ok, theirs}, theirs_path),
+    do: "#{name}: #{inspect(ours)} here, #{inspect(theirs)} in #{theirs_path} upstream: port the change"
+
+  defp capture(path, regex) do
+    with {:ok, source} <- File.read(path),
+         [_, value | _] <- Regex.run(regex, source) do
+      {:ok, value}
+    else
+      _ -> {:error, path}
+    end
   end
 
   # --- facade ----------------------------------------------------------------

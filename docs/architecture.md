@@ -473,8 +473,13 @@ The matchers, traces and failure reports need part of Playwright Test, so that p
 `Playwright.Test.TestTracing` (`testTracing.ts`: `test.trace`), `step/3` (`test.step`),
 `Playwright.Test.ErrorContext` (`errorContext.ts`), `Playwright.Test.GitHubFormatter`
 (`reporters/github.ts`) and `Playwright.Test.JSONFormatter` (`reporters/json.ts`), with upstream source references and `-- not ported`/`# deviation:`
-comments. They have no `@upstream`, as parity tracks the client API, not the runner (they are in
-`@derived` of `Mix.Playwright.Notices`); the rest of the runner is native.
+comments. Those ported statement by statement (`TestTracing`, `ErrorContext` and the formatters)
+carry `@upstream`, so parity checks their methods and order as the client's, but no runner file
+needs a module, as the runner is not ported file by file. `TestInfo` keeps the test's state in the
+pool's table and folds two upstream classes into native functions, so it is in `@derived` of
+`Mix.Playwright.Notices`; the upstream files the native rest follows are in its `@watched`. A
+bump diffs all of these (`mix playwright.runner_sources`), and parity checks the constants copied
+from upstream, such as the trace format version (`@upstream_constants`).
 
 `toPass` and `expect.poll` are ported (`matchers.ts`, `expect.ts`, `pollAgainstDeadline`), as
 upstream's specs and suites ported onto `Playwright.Test` (LiveView's e2e) use them often
