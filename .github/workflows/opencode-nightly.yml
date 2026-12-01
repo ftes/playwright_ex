@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: claude-nightly
+  group: opencode-nightly
   cancel-in-progress: false
 
 permissions: {}
