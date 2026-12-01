@@ -28,6 +28,10 @@ defmodule Playwright.Test.ArtifactsTest do
 
   require Playwright.Test
 
+  # How long to wait for another process's message: past ExUnit's 100 ms default, which a
+  # loaded machine can exceed (the fake test's registration and exit, a listener's event).
+  @wait 10_000
+
   setup_all do
     %{browser: BrowserPool.browser()}
   end
@@ -71,7 +75,7 @@ defmodule Playwright.Test.ArtifactsTest do
         end
       end)
 
-    assert_receive {:registered, test}
+    assert_receive {:registered, test}, @wait
     on_exit(fn -> File.rm_rf!(test.output_dir) end)
 
     # Its holds released, also when the test fails before the fake test's end.
@@ -97,7 +101,7 @@ defmodule Playwright.Test.ArtifactsTest do
   defp finish(test, messages, reason, budget \\ 10_000) do
     ref = Process.monitor(test.pid)
     send(test.pid, {:end, messages, reason})
-    assert_receive {:DOWN, ^ref, :process, _, _}
+    assert_receive {:DOWN, ^ref, :process, _, _}, @wait
     capture_io(fn -> Playwright.Test.__finish__(test.pid, budget) end)
   end
 
@@ -133,7 +137,7 @@ defmodule Playwright.Test.ArtifactsTest do
       |> Task.await()
     end)
 
-    assert_receive {:other, other}
+    assert_receive {:other, other}, @wait
     BrowserContext.close!(other)
     finish(test, [passed()], :shutdown)
 
@@ -244,18 +248,18 @@ defmodule Playwright.Test.ArtifactsTest do
 
     # Its artifact work blocks on the suspended recorder past the 50 ms budget.
     :sys.suspend(recorder)
-    spawn(fn -> Process.sleep(500) && :sys.resume(recorder) end)
 
     ref = Process.monitor(recorder)
-    {elapsed, log} = :timer.tc(fn -> capture_log(fn -> finish(test, [passed()], :shutdown, 50) end) end, :millisecond)
+    # Not waiting for the blocked recorder (that's in the background): it returns while the
+    # recorder is still suspended, which a wait for it would never do.
+    log = capture_log(fn -> finish(test, [passed()], :shutdown, 50) end)
+    :sys.resume(recorder)
     # The budget left when the recorder is called: 50 ms, or less under load.
     assert [_, budget] = Regex.run(~r/Playwright.Test could not finish the recording: it took over (\d+) ms/, log)
     assert String.to_integer(budget) <= 50
-    # Not waiting for the blocked recorder: that's in the background.
-    assert elapsed < 400
     assert Recorder.lookup(test.pid) == nil
-    assert_receive :closed, 10_000
-    assert_receive {:DOWN, ^ref, :process, _, _}, 10_000
+    assert_receive :closed, @wait
+    assert_receive {:DOWN, ^ref, :process, _, _}, @wait
     refute File.exists?(tmp)
   end
 
@@ -275,7 +279,7 @@ defmodule Playwright.Test.ArtifactsTest do
     Process.exit(finisher, :kill)
     :sys.resume(recorder)
 
-    assert_receive {:DOWN, ^ref, :process, _, _}, 10_000
+    assert_receive {:DOWN, ^ref, :process, _, _}, @wait
     refute File.exists?(tmp)
   end
 
@@ -331,7 +335,7 @@ defmodule Playwright.Test.ArtifactsTest do
       send(test_pid, :other_done)
     end)
 
-    assert_receive :other_done, 10_000
+    assert_receive :other_done, @wait
     test.run.(fn -> Page.set_content!(page, "<h1>AFTER</h1>") end)
     finish(test, [passed()], :shutdown)
 
@@ -417,7 +421,7 @@ defmodule Playwright.Test.ArtifactsTest do
     wait_until(fn -> match?({:current_function, {:gen, :do_call, 4}}, Process.info(group.pid, :current_function)) end)
     ref = Process.monitor(test.pid)
     send(test.pid, {:end, [passed()], :shutdown})
-    assert_receive {:DOWN, ^ref, :process, _, _}
+    assert_receive {:DOWN, ^ref, :process, _, _}, @wait
     assert Results.result(test.pid, 5000) == {:passed, []}
     :sys.resume(recorder)
     Task.await(group)
@@ -501,7 +505,7 @@ defmodule Playwright.Test.ArtifactsTest do
       end)
 
       spawn(fn -> Page.evaluate(page, "console.log(1)") end)
-      assert_receive {:stalled, listener}
+      assert_receive {:stalled, listener}, @wait
 
       step = fn title ->
         pid =
@@ -522,8 +526,8 @@ defmodule Playwright.Test.ArtifactsTest do
       refute_receive {:body, _}, 200
 
       send(listener, :release)
-      assert_receive {:body, "M"}
-      assert_receive {:body, "T"}
+      assert_receive {:body, "M"}, @wait
+      assert_receive {:body, "T"}, @wait
       Playwright.Test.step("last", fn -> :ok end)
     end)
 
@@ -589,7 +593,7 @@ defmodule Playwright.Test.ArtifactsTest do
     BrowserContext.close!(running)
     ref = Process.monitor(test.pid)
     send(test.pid, {:end, [failed()], :shutdown})
-    assert_receive {:DOWN, ^ref, :process, _, _}
+    assert_receive {:DOWN, ^ref, :process, _, _}, @wait
     BrowserContext.close!(first)
     BrowserContext.close!(second)
     output = capture_io(fn -> Playwright.Test.__finish__(test.pid, 10_000) end)
@@ -677,19 +681,19 @@ defmodule Playwright.Test.ArtifactsTest do
 
     ref = Process.monitor(test.pid)
     send(test.pid, {:end, [passed()], :shutdown})
-    assert_receive {:DOWN, ^ref, :process, _, _}
+    assert_receive {:DOWN, ^ref, :process, _, _}, @wait
 
     # An `on_exit` callback (a process without the test in `$callers`): the test's listener runs,
     # as does one the callback registers when the context closes.
     Page.evaluate!(page, "() => console.log('in on_exit')")
-    assert_receive {:listener, :console}
+    assert_receive {:listener, :console}, @wait
     Page.on(page, :close, fn _ -> send(parent, :on_exit_listener) end)
     Agent.stop(agent)
 
     log =
       capture_log(fn ->
         capture_io(fn -> Playwright.Test.__finish__(test.pid, 10_000) end)
-        assert_receive :on_exit_listener
+        assert_receive :on_exit_listener, @wait
         refute_receive {:listener, :close}, 200
       end)
 
