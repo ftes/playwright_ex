@@ -34,6 +34,12 @@ human and agent reviews alike.
 and OS, the latest error, and merged upstream PRs that name it. `upstream-flakes.yml` collects the
 data weekly from the test results database that CI publishes (about a month), from runs of main only.
 
+`flake-ranking.yml` ranks the tests that RWX's retries recovered, weekly, in its job summary and an
+artifact: Captain's counts of the last 7 days, from experiments with CI's suites too, next to
+PORTING.md's known flakes and upstream's. It needs the `RWX_ACCESS_TOKEN` secret (`run:read`). To work
+on one, start an agent with the `fix-flake` skill (`.agents/skills/fix-flake`), which measures with
+`.rwx/loop.yml`.
+
 - Our CI is Linux, so compare with its Linux jobs. Headed runs are only those of its Chromium rolls,
   counted with the others.
 - "Stopped" (no flake in the last 7 days where the weeks before let expect at least 3) and "newly

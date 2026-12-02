@@ -1,0 +1,148 @@
+# Repeats one command, a new process each time, to measure a flaky test: see the fix-flake skill
+# (.agents/skills/fix-flake). Started by hand, from a git checkout, with its uncommitted changes:
+#
+#   rwx run .rwx/loop.yml --init browser=webkit --init repeat=100 --init 'command=mix test test/a_test.exs:12'
+#
+# No Captain, so that it doesn't distort the flaky counts. The layers below `loop` are ci.yml's, whose
+# text they repeat to share its cache.
+on:
+  cli:
+    init:
+      ref: ${{ event.git.sha }}
+      browser: chromium
+      repeat: "40"
+      shards: "2"
+      max-failures: "1000"
+      load: "false"
+      headed: ""
+
+base:
+  image: ubuntu:26.04
+  config: rwx/base 1.2.2
+
+defaults:
+  runner:
+    cpus: 2
+    memory: 8gb
+
+aliases:
+  driver-files: &driver-files
+    - lib/playwright/driver.ex
+    - lib/playwright/application.ex
+    - DRIVER_VERSION
+    - NODE_VERSION
+    - priv/driver_checksums.exs
+
+  deps-run: &deps-run |
+    if [ "$LANE" = oldest ]; then cp mix.lock.oldest mix.lock; fi
+    mix local.hex --force
+    mix local.rebar --force
+    # git/clone drops .git: compare with a copy, so a lock deps.get changes fails the task.
+    cp mix.lock /tmp/mix.lock.committed
+    mix deps.get
+    diff /tmp/mix.lock.committed mix.lock
+    mix deps.compile
+
+tasks:
+  - key: code
+    call: git/clone 2.4.1
+    with:
+      repository: https://github.com/ftes/playwright_ex.git
+      ref: ${{ init.ref }}
+
+  - key: versions-newest
+    use: code
+    call: rwx/tool-versions 1.1.0
+    filter: [.tool-versions]
+
+  - key: erlang-newest
+    call: erlang/install 1.2.1
+    with:
+      erlang-version: ${{ tasks.versions-newest.values.erlang }}
+
+  - key: elixir-version
+    run: echo -n "${NEWEST%-otp-*}" > "$RWX_VALUES/newest"
+    env:
+      NEWEST: ${{ tasks.versions-newest.values.elixir }}
+
+  - key: elixir-newest
+    use: erlang-newest
+    call: elixir-lang/install 1.2.1
+    with:
+      elixir-version: ${{ tasks.elixir-version.values.newest }}
+
+  - key: deps-newest
+    use: [code, elixir-newest]
+    env: {MIX_ENV: test, LANE: newest}
+    filter: [mix.exs, mix.lock, config/**/*]
+    run: *deps-run
+
+  - key: compile-newest
+    use: deps-newest
+    env: {MIX_ENV: test}
+    run: mix compile --warnings-as-errors
+
+  - key: driver-newest
+    use: [code, elixir-newest]
+    filter: *driver-files
+    run: elixir -r lib/playwright/application.ex -r lib/playwright/driver.ex -e ':ok = Playwright.Driver.install()'
+
+  - key: node
+    use: code
+    call: nodejs/install 1.2.1
+    with:
+      node-version-file: NODE_VERSION
+    filter: [NODE_VERSION]
+
+  - key: browser
+    use: [code, node]
+    filter: [DRIVER_VERSION]
+    cache:
+      ttl: 7 days
+    run: |
+      sudo apt-get update
+      npx --yes "playwright-core@$(cat DRIVER_VERSION)" install --with-deps "$BROWSER" chromium
+      sudo apt-get clean
+    env: {BROWSER: "${{ init.browser }}"}
+
+  # `max-failures` is per shard. Never a cache hit: the result line's time is this run's. `load`: a busy loop per CPU beside it.
+  # A Node script finds the driver's playwright-core in $PW_CORE, as with scripts/linux/run.
+  - key: loop
+    use: [compile-newest, driver-newest, browser]
+    cache: false
+    timeout: 30m
+    parallel: ${{ init.shards }}
+    background-processes:
+      - key: xvfb
+        run: Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp
+        ready-check: test -S /tmp/.X11-unix/X99
+    env:
+      MIX_ENV: test
+      DISPLAY: ":99"
+      BROWSER: ${{ init.browser }}
+      HEADED: ${{ init.headed }}
+      COMMAND: ${{ init.command }}
+      REPEAT: ${{ init.repeat }}
+      MAX_FAILURES: ${{ init.max-failures }}
+      LOAD: ${{ init.load }}
+    run: |
+      driver=$(echo ~/.cache/playwright/"$(cat DRIVER_VERSION)"/linux-*)
+      export PW_CORE="$driver/package" PATH="$driver:$PATH"
+      mix playwright.upstream
+      if [ "$LOAD" = true ]; then for _ in $(seq "$(nproc)"); do (while :; do :; done) & done; fi
+      ran=0 failed=0
+      while [ $((ran * RWX_PARALLEL_TOTAL + RWX_PARALLEL_INDEX)) -lt "$REPEAT" ] && [ "$failed" -lt "$MAX_FAILURES" ]; do
+        ran=$((ran + 1))
+        rc=0; bash -c "$COMMAND" > /tmp/log 2>&1 || rc=$?
+        sed -i 's/\x1b\[[0-9;]*m//g' /tmp/log
+        # Nothing measured: no test ran, or one was skipped. So name a single test.
+        if grep -Eq '^Result: (0 tests|.*skipped)' /tmp/log || { [ "$rc" != 0 ] && [[ $COMMAND == *"mix test"* ]] && ! grep -q '^Failed: ' /tmp/log; }; then
+          cat /tmp/log; exit 1
+        fi
+        if [ "$rc" != 0 ]; then
+          failed=$((failed + 1))
+          echo "--- failure $failed, attempt $ran"; tail -n 80 /tmp/log
+        fi
+      done
+      kill $(jobs -p) 2> /dev/null || true
+      echo "LOOP failed $failed of $ran, $BROWSER, load $LOAD, $(date -u +%FT%TZ)"
