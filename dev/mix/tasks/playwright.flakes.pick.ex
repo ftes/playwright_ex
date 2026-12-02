@@ -1,12 +1,13 @@
 defmodule Mix.Tasks.Playwright.Flakes.Pick do
   @shortdoc "Picks tonight's flaky test for the agent"
   @moduledoc """
-  Usage: `mix playwright.flakes.pick DIR`
+  Usage: `mix playwright.flakes.pick DIR [TEST [BROWSER]]`
 
   Picks one of the `new` tests in `DIR/ranking.json`, by its count, that no open PR in `DIR/prs.json` names
   and that has a failure in main's newest CI runs on RWX (`rwx`, logged in), as CI's counts are from PRs
   and experiments too. Prints what it skips, and writes the pick with that failure to `DIR/pick.json`, if
-  there is one.
+  there is one. With `TEST` (as the ranking names it; empty is none) it takes that one, whatever its
+  status, under the same conditions.
   """
   use Mix.Task
 
@@ -15,26 +16,46 @@ defmodule Mix.Tasks.Playwright.Flakes.Pick do
   @lane ~r/^(?:test|connect)-(newest|oldest)-/
 
   @impl Mix.Task
-  def run([dir]) do
+  def run([dir, test, browser]) do
     [ranking, prs] =
       for name <- ~w(ranking prs), do: dir |> Path.join(name <> ".json") |> File.read!() |> JSON.decode!()
 
-    new = Enum.filter(ranking, &(&1["status"] == "new"))
-    candidates = Enum.filter(new, &(skip(&1, prs) == nil))
-    for flake <- new, why = skip(flake, prs), do: Mix.shell().info("- skipped #{name(flake)}: #{why}")
+    chosen = if test == "", do: Enum.filter(ranking, &(&1["status"] == "new")), else: [named!(ranking, test, browser)]
+    candidates = Enum.filter(chosen, &(skip(&1, prs) == nil))
+    for flake <- chosen, why = skip(flake, prs), do: Mix.shell().info("- skipped #{name(flake)}: #{why}")
+    flake = if test == "", do: tonight(candidates, Date.utc_today()), else: List.first(candidates)
 
-    with %{} = flake <- tonight(candidates, Date.utc_today()), {:ok, failure} <- newest_failure(flake, dir) do
+    with %{} <- flake, {:ok, failure} <- newest_failure(flake, dir) do
       report = clean(failure["report"])
       Mix.shell().info("\nTonight: #{name(flake)}. CI's newest failure:\n\n```text\n#{report}\n```")
       pick = flake |> Map.take(~w(test browser)) |> Map.merge(failure)
       File.write!(Path.join(dir, "pick.json"), JSON.encode!(pick))
     else
+      nil when test != "" -> Mix.shell().info("\nNothing to fix: the test is skipped, as said above.")
       nil -> Mix.shell().info("\nNothing tonight: #{length(candidates)} candidates, and the day's slot is empty.")
       {:error, why} -> Mix.shell().info("\nNothing tonight: #{why}.")
     end
   end
 
-  def run(_), do: Mix.raise("Usage: mix playwright.flakes.pick DIR")
+  def run([dir]), do: run([dir, "", ""])
+  def run([dir, test]), do: run([dir, test, ""])
+  def run(_), do: Mix.raise("Usage: mix playwright.flakes.pick DIR [TEST [BROWSER]]")
+
+  @doc "The ranking's entry of a test, which `browser` (or \"\") has to make unique."
+  def named!(ranking, test, browser) do
+    case Enum.filter(ranking, &(&1["test"] == test and browser in ["", &1["browser"]])) do
+      [flake] ->
+        flake
+
+      [] ->
+        Mix.raise(
+          "No #{inspect(test)} #{browser} in the ranking, which has:\n" <> Enum.map_join(ranking, "\n", &name/1)
+        )
+
+      several ->
+        Mix.raise("Give a browser, as it flakes on #{Enum.map_join(several, " and ", & &1["browser"])}")
+    end
+  end
 
   defp name(flake), do: "#{inspect(flake["test"])} (#{flake["browser"]}, #{flake["count"]} flakes)"
 
@@ -54,7 +75,8 @@ defmodule Mix.Tasks.Playwright.Flakes.Pick do
   defp id?(test), do: test =~ ~r/^[A-Z]{2}-\d{3}$/
 
   @doc "The day's of seven slots for the top candidates, so each has a night a week, or `nil`."
-  def tonight(candidates, date), do: Enum.at(candidates, rem(Date.day_of_year(date), 7))
+  def tonight(candidates, date),
+    do: candidates |> Enum.sort_by(& &1["count"], :desc) |> Enum.at(rem(Date.day_of_year(date), 7))
 
   defp newest_failure(flake, dir) do
     runs =

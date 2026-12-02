@@ -51,6 +51,8 @@ shell can read, and the GitHub environment `flake-agent` with `RWX_FLAKE_TOKEN` 
 `playwright_ex-flake-agent`, `run:read`). Limit the environment to the branch `main` before adding
 the secret: else any branch's workflow could read it.
 
+For a given test now: `gh workflow run flake-ranking.yml -f test=HA-012 -f browser=webkit`.
+
 - Our CI is Linux, so compare with its Linux jobs. Headed runs are only those of its Chromium rolls,
   counted with the others.
 - "Stopped" (no flake in the last 7 days where the weeks before let expect at least 3) and "newly

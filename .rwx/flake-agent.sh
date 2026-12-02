@@ -4,6 +4,8 @@
 # them or if the model's token is in them, and, after leaving them, if the fix fails its checks.
 set -euo pipefail
 fail() { echo "$1"; exit 1; }
+# Hidden files too.
+clear_artifacts() { find "${RWX_ARTIFACTS:?}" -mindepth 1 -delete; }
 [[ $TEST =~ ^test/[a-z0-9_/]+_test\.exs:[0-9]+$ ]] || fail "Unexpected test"
 [[ $BROWSER =~ ^(chromium|firefox|webkit)$ ]] || fail "Unexpected browser"
 [[ $LANE =~ ^(newest|oldest)$ ]] || fail "Unexpected lane"
@@ -21,6 +23,9 @@ base64 -d <<< "$FAILURE" > /tmp/failure.log
   echo "The test: $TEST on $BROWSER, $LANE lane, $(nproc) CPUs. It is $(date -u +%H:%M) UTC, and you have 40 minutes: write the summary by minute 35."
 } > /tmp/prompt
 mix playwright.upstream
+# For a Node script on upstream's client, as in the `loop` task.
+PW_CORE=$(echo ~/.cache/playwright/"$(cat DRIVER_VERSION)"/linux-*/package)
+export PW_CORE
 env -u CLAUDE_CODE_OAUTH_TOKEN Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > /dev/null 2>&1 &
 git init -q . && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm base
 base=$(git rev-parse HEAD)
@@ -47,7 +52,7 @@ rm -rf /tmp/oc
 # What the session left running would disturb the checks.
 after=$(pgrep -u "$(id -u)" || true)
 for pid in $(comm -13 <(sort <<< "$before") <(sort <<< "$after")); do kill -KILL "$pid" 2> /dev/null || true; done
-rm -rf "${RWX_ARTIFACTS:?}"/*
+clear_artifacts
 
 [[ -f /tmp/out/summary.md && ! -L /tmp/out/summary.md ]] || fail "The agent left no summary"
 result=$(head -n 1 /tmp/out/summary.md)
@@ -78,10 +83,10 @@ if [[ $result == FIXED ]]; then
 fi
 
 # Only these, whatever the agent or the tests put there.
-rm -rf "${RWX_ARTIFACTS:?}"/*
+clear_artifacts
 mkdir "$RWX_ARTIFACTS/flake"
 cat /tmp/out/summary.md > "$RWX_ARTIFACTS/flake/summary.md"
 if [[ $result == FIXED ]]; then cat /tmp/fix.patch > "$RWX_ARTIFACTS/flake/fix.patch"; fi
-if grep -rqF -f <(printf '%s\n' "$token") "$RWX_ARTIFACTS"; then rm -rf "${RWX_ARTIFACTS:?}"/*; fail "The model's token is in the output: no artifact"; fi
+if grep -rqF -f <(printf '%s\n' "$token") "$RWX_ARTIFACTS"; then clear_artifacts; fail "The model's token is in the output: no artifact"; fi
 [[ $checked == 0 ]] || fail "The fix failed its checks: see the log, and the artifact for the patch"
 echo "$result"
