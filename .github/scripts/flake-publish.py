@@ -50,6 +50,7 @@ def summary(path):
 
 def main(artifact):
     verdict, text = summary(artifact / "summary.md")
+    name = "".join(char for char in os.environ["NAME"] if char.isprintable()).replace("`", "'")
     run = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
         print(f"{verdict}: {os.environ['TITLE']}\n\n{text}", file=output)
@@ -65,7 +66,7 @@ def main(artifact):
     url = trusted_publication.publish_draft(
         repository="ftes/playwright_ex", base=os.environ["BASE"], parent=port.rev("HEAD"),
         branch=f"opencode/flaky-{os.environ['GITHUB_RUN_ID']}", title=os.environ["TITLE"], commit_body=COMMIT_BODY,
-        body=f"The agent's summary, unverified:\n\n{text}\n\n**The full `mix check` and CI haven't run.** On RWX, on "
+        body=f"Test: `{name}`\n\nThe agent's summary, unverified:\n\n{text}\n\n**The full `mix check` and CI haven't run.** On RWX, on "
              f"{commit}: parity, the changed test files, the test 20 times in a row, which doesn't prove the fix, and, "
              f"on the newest lane, format, compile and credo. Compare the failure it fixed with CI's, in this run's summary."
              f"\n\nReview it, then mark it ready. [This run]({run})")

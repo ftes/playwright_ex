@@ -33,6 +33,7 @@ jobs:
       lane: ${{ steps.pick.outputs.lane }}
       failure: ${{ steps.pick.outputs.failure }}
       title: ${{ steps.pick.outputs.title }}
+      name: ${{ steps.pick.outputs.name }}
     env:
       MIX_ENV: test
     steps:
@@ -71,6 +72,7 @@ jobs:
           retention-days: 90
       - &rwx
         name: Install the RWX CLI
+        if: vars.FLAKE_AGENT == 'true'
         run: |
           mkdir "$RUNNER_TEMP/bin"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/bin/rwx" https://github.com/rwx-cloud/rwx/releases/download/v3.39.1/rwx-linux-x86_64
@@ -79,6 +81,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - id: pick
         name: Pick tonight's test
+        if: vars.FLAKE_AGENT == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RWX_ACCESS_TOKEN: ${{ secrets.RWX_ACCESS_TOKEN }}
@@ -89,12 +92,12 @@ jobs:
           mix playwright.flakes.pick "$RUNNER_TEMP/flakes" | tee -a "$GITHUB_STEP_SUMMARY"
           pick=$RUNNER_TEMP/flakes/pick.json
           if [[ ! -f $pick ]]; then echo "::notice::Nothing new to fix tonight."; exit 0; fi
-          jq -r '"test=\(.at)", "browser=\(.browser)", "lane=\(.lane)", "failure=\(.report | @base64)",
+          jq -r '"test=\(.at)", "browser=\(.browser)", "lane=\(.lane)", "name=\(.test)", "failure=\(.report | @base64)",
             "title=Fix flaky \(if .test | test("^[A-Z]{2}-[0-9]{3}$") then .test else .at end) (\(.browser))"' "$pick" >> "$GITHUB_OUTPUT"
 
   agent:
     needs: rank
-    if: needs.rank.outputs.test != '' && vars.FLAKE_AGENT == 'true'
+    if: needs.rank.outputs.test != ''
     runs-on: ubuntu-24.04
     environment: flake-agent
     timeout-minutes: 90
@@ -157,4 +160,5 @@ jobs:
           BASE: ${{ github.event.repository.default_branch }}
           COMMIT: ${{ needs.agent.outputs.commit }}
           TITLE: ${{ needs.rank.outputs.title }}
+          NAME: ${{ needs.rank.outputs.name }}
         run: python3 -I -B .github/scripts/flake-publish.py "$RUNNER_TEMP/flake"

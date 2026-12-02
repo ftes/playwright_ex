@@ -12,11 +12,17 @@ defmodule Mix.Tasks.Playwright.Flakes.PickTest do
     2026-12-02T07:44:32.166Z\tstdout\t     test/guides/a_test.exs:3
     """
 
-    assert [%{time: "2026-12-02T07:43:32.166Z", at: at, report: report}] = Pick.failures(log, "BC-075")
+    flake = &%{"test" => &1, "file" => &2}
+
+    assert [%{time: "2026-12-02T07:43:32.166Z", at: at, report: report}] =
+             Pick.failures(log, flake.("BC-075", "test/upstream/library/browsercontext_reuse_test.exs"))
+
     assert at == "test/upstream/library/browsercontext_reuse_test.exs:172"
     assert report =~ "TimeoutError" and not (report =~ "stdout")
-    assert [%{at: "test/guides/a_test.exs:3"}] = Pick.failures(log, "signs up twice")
-    assert Pick.failures(log, "signs up") == []
+    assert [%{at: "test/guides/a_test.exs:3"}] = Pick.failures(log, flake.("signs up twice", "test/guides/a_test.exs"))
+    assert Pick.failures(log, flake.("signs up", "test/guides/a_test.exs")) == []
+    # Another file's test of the same name.
+    assert Pick.failures(log, flake.("signs up twice", "test/guides/b_test.exs")) == []
   end
 
   test "skip/2" do
@@ -29,6 +35,8 @@ defmodule Mix.Tasks.Playwright.Flakes.PickTest do
     assert Pick.skip(%{flake | "test" => "ZZ-999"}, prs) == "not in the tree"
     assert Pick.skip(%{flake | "test" => "probe", "file" => "test/probe_test.exs"}, prs) == "not in the tree"
     assert Pick.skip(flake, [%{"title" => "Fix BC-075", "body" => ""}]) =~ "open PR"
+    # The agent's own PR of a native test: its name is in the body, as flake-publish.py prints it.
+    assert Pick.skip(%{flake | "test" => "a `b` c"}, [%{"title" => "Fix", "body" => "Test: `a 'b' c`"}]) =~ "open PR"
   end
 
   test "tonight/2: one of the top seven by the day" do

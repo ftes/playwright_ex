@@ -1,6 +1,6 @@
 defmodule Mix.Playwright.Flakes do
   @moduledoc """
-  Ranks our flaky tests for the weekly `.github/workflows/flake-ranking.yml`: RWX's counts (Captain's
+  Ranks our flaky tests for the nightly `.github/workflows/flake-ranking.yml`: RWX's counts (Captain's
   flaky tests API) per test and browser, joined with the known ones in PORTING.md and, as hints,
   upstream's own flakes (`Mix.Playwright.UpstreamFlakes`).
 

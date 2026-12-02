@@ -24,7 +24,7 @@ defmodule Mix.Tasks.Playwright.Flakes.Pick do
     for flake <- new, why = skip(flake, prs), do: Mix.shell().info("- skipped #{name(flake)}: #{why}")
 
     with %{} = flake <- tonight(candidates, Date.utc_today()), {:ok, failure} <- newest_failure(flake, dir) do
-      report = String.replace(failure["report"], "`", "'")
+      report = clean(failure["report"])
       Mix.shell().info("\nTonight: #{name(flake)}. CI's newest failure:\n\n```text\n#{report}\n```")
       pick = flake |> Map.take(~w(test browser)) |> Map.merge(failure)
       File.write!(Path.join(dir, "pick.json"), JSON.encode!(pick))
@@ -43,10 +43,13 @@ defmodule Mix.Tasks.Playwright.Flakes.Pick do
     cond do
       not Enum.any?(tasks, &(&1 =~ @lane)) -> "headed or Selenium only"
       not File.exists?(file) or (id?(test) and not (File.read!(file) =~ test)) -> "not in the tree"
-      Enum.any?(prs, &(&1["title"] <> "\n" <> &1["body"] =~ test)) -> "an open PR names it"
+      Enum.any?(prs, &(clean(&1["title"] <> "\n" <> &1["body"]) =~ clean(test))) -> "an open PR names it"
       true -> nil
     end
   end
+
+  # As flake-publish.py prints the test's name.
+  defp clean(text), do: String.replace(text, "`", "'")
 
   defp id?(test), do: test =~ ~r/^[A-Z]{2}-\d{3}$/
 
@@ -68,7 +71,7 @@ defmodule Mix.Tasks.Playwright.Flakes.Pick do
           task <- flake["tasks"],
           [_, lane] <- [Regex.run(@lane, task)],
           log <- logs(run["ID"], task, dir) do
-        log |> failures(flake["test"]) |> Enum.filter(&(&1.time > changed)) |> Enum.map(&Map.put(&1, :lane, lane))
+        log |> failures(flake) |> Enum.filter(&(&1.time > changed)) |> Enum.map(&Map.put(&1, :lane, lane))
       end
 
     case found |> List.flatten() |> Enum.max_by(& &1.time, fn -> nil end) do
@@ -77,8 +80,8 @@ defmodule Mix.Tasks.Playwright.Flakes.Pick do
     end
   end
 
-  @doc "The failures of `test` (an ID, or describe and title) in a log, with their place in the source."
-  def failures(log, test) do
+  @doc "A flake's failures in a log, with their place in the source, which is in its file: others share names."
+  def failures(log, %{"test" => test, "file" => file}) do
     lines = String.split(log, "\n")
 
     for {line, index} <- Enum.with_index(lines),
@@ -86,6 +89,7 @@ defmodule Mix.Tasks.Playwright.Flakes.Pick do
         name == test or (id?(test) and test in String.split(name)),
         report = lines |> Enum.slice(index, 60) |> Enum.map(&(&1 |> String.split("\t", parts: 3) |> List.last())),
         [at] <- [Regex.run(~r/^ +(test\/[a-z0-9_\/]+_test\.exs:\d+)$/, Enum.at(report, 1, ""), capture: :all_but_first)],
+        String.starts_with?(at, file <> ":"),
         do: %{time: time, at: at, report: report |> Enum.join("\n") |> String.slice(0, 6000)}
   end
 

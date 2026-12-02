@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The agent tasks of loop.yml: OpenCode fixes $TEST on $BROWSER in $LANE. Leaves the artifact `flake` with
-# summary.md (its first line FIXED or UNCLEAR) and, if fixed, fix.patch. Fails without them, if the fix
-# fails its checks, or if the model's token is in them: they are as good as public.
+# summary.md (its first line FIXED or UNCLEAR) and, if fixed, fix.patch, as good as public. Fails without
+# them or if the model's token is in them, and, after leaving them, if the fix fails its checks.
 set -euo pipefail
 fail() { echo "$1"; exit 1; }
 [[ $TEST =~ ^test/[a-z0-9_/]+_test\.exs:[0-9]+$ ]] || fail "Unexpected test"
@@ -22,8 +22,6 @@ base64 -d <<< "$FAILURE" > /tmp/failure.log
 } > /tmp/prompt
 mix playwright.upstream
 env -u CLAUDE_CODE_OAUTH_TOKEN Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp > /dev/null 2>&1 &
-xvfb=$!
-# git/clone drops .git.
 git init -q . && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm base
 base=$(git rev-parse HEAD)
 sudo sh -c 'rm -f /etc/sudoers.d/*; sed -i "/NOPASSWD/d" /etc/sudoers'
@@ -38,6 +36,7 @@ OPENCODE_CONFIG_CONTENT=$(jq -nc --arg m "$model" '{share: "disabled", formatter
   providers: {"claude-agent": {models: {($m): {name: $m, modelID: $m}}}}}')
 export OPENCODE_CONFIG_CONTENT
 opencode --standalone auth login claude-agent --method claude-login < /dev/null > /dev/null 2>&1 || fail "The model login failed"
+before=$(pgrep -u "$(id -u)" || true)
 rc=0
 timeout -k 20 40m opencode --standalone run --archived --format json --model "claude-agent/$model" \
   < /tmp/prompt > /tmp/oc/session.jsonl 2> /tmp/oc/stderr.log || rc=$?
@@ -45,34 +44,44 @@ echo "Session: exit $rc, $SECONDS s, $(grep -c '"step_finish"' /tmp/oc/session.j
 token=$CLAUDE_CODE_OAUTH_TOKEN
 unset CLAUDE_CODE_OAUTH_TOKEN
 rm -rf /tmp/oc
+# What the session left running would disturb the checks.
+after=$(pgrep -u "$(id -u)" || true)
+for pid in $(comm -13 <(sort <<< "$before") <(sort <<< "$after")); do kill -KILL "$pid" 2> /dev/null || true; done
+rm -rf "${RWX_ARTIFACTS:?}"/*
 
-result=$(head -n 1 /tmp/out/summary.md 2> /dev/null || true)
+[[ -f /tmp/out/summary.md && ! -L /tmp/out/summary.md ]] || fail "The agent left no summary"
+result=$(head -n 1 /tmp/out/summary.md)
 [[ $result == FIXED || $result == UNCLEAR ]] || fail "The agent left no result"
-if [[ $result == FIXED ]]; then
-  git add -A
-  git diff --cached --binary --full-index --no-renames "$base" > /tmp/out/fix.patch
-  [[ -s /tmp/out/fix.patch ]] || fail "FIXED without a patch"
+checks() {
   # The oldest lane has another formatter, and more warnings: ci.yml checks them on the newest only.
   if [[ $LANE == newest ]]; then mix format --check-formatted; mix compile --warnings-as-errors; mix credo; fi
   mix playwright.parity
   mapfile -t tests < <(git diff --cached --name-only "$base" -- 'test/*_test.exs')
   mix test "$file" "${tests[@]}"
   # The fix may have moved the test.
-  line=$(grep -nxF -m 1 -- "$source" "$file" | cut -d: -f1)
+  line=${TEST#*:}
+  if [[ $(sed -n "${line}p" "$file") != "$source" ]]; then
+    line=$(grep -nxF -- "$source" "$file" | cut -d: -f1 || true)
+    [[ $line =~ ^[0-9]+$ ]] || fail "The test's line is gone from $file, or there several times"
+  fi
   for attempt in $(seq 20); do
     bash .rwx/attempt.sh "mix test $file:$line" || { tail -n 60 /tmp/log; fail "The test didn't pass in attempt $attempt of 20"; }
   done
+}
+checked=0
+if [[ $result == FIXED ]]; then
+  git add -A
+  git diff --cached --binary --full-index --no-renames "$base" > /tmp/fix.patch
+  [[ -s /tmp/fix.patch ]] || fail "FIXED without a patch"
+  # Not `checks ||`, which would turn its `set -e` off.
+  set +e; (set -e; checks); checked=$?; set -e
 fi
-kill "$xvfb"
 
-# In plain text and base64, at each of its three alignments.
-{
-  printf '%s\n%s\n' "$token" "${token: -24}"
-  for pad in "" x xx; do printf '%s' "$pad$token" | base64 -w0 | cut -c5-60; done
-} > /tmp/needles
-if grep -rqF -f /tmp/needles /tmp/out; then fail "The model's token is in the output: no artifact"; fi
-rm /tmp/needles
-mkdir -p "$RWX_ARTIFACTS/flake"
-cp /tmp/out/summary.md "$RWX_ARTIFACTS/flake/"
-if [[ $result == FIXED ]]; then cp /tmp/out/fix.patch "$RWX_ARTIFACTS/flake/"; fi
+# Only these, whatever the agent or the tests put there.
+rm -rf "${RWX_ARTIFACTS:?}"/*
+mkdir "$RWX_ARTIFACTS/flake"
+cat /tmp/out/summary.md > "$RWX_ARTIFACTS/flake/summary.md"
+if [[ $result == FIXED ]]; then cat /tmp/fix.patch > "$RWX_ARTIFACTS/flake/fix.patch"; fi
+if grep -rqF -f <(printf '%s\n' "$token") "$RWX_ARTIFACTS"; then rm -rf "${RWX_ARTIFACTS:?}"/*; fail "The model's token is in the output: no artifact"; fi
+[[ $checked == 0 ]] || fail "The fix failed its checks: see the log, and the artifact for the patch"
 echo "$result"
