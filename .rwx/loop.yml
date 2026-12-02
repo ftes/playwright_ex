@@ -105,6 +105,8 @@ tasks:
       sudo apt-get clean
     env: {BROWSER: "${{ init.browser }}"}
 
+  # 2 CPUs, as most of ci.yml's test tasks. For WebKit's partitions and connect tasks, which run on 4,
+  # add ci.yml's four-cpus here as `runner` (not to `defaults`, whose change misses the layers' cache).
   # `max-failures` is per shard. Never a cache hit: the result line's time is this run's. `load`: a busy loop per CPU beside it.
   # A Node script finds the driver's playwright-core in $PW_CORE, as with scripts/linux/run.
   - key: loop
@@ -145,4 +147,4 @@ tasks:
         fi
       done
       kill $(jobs -p) 2> /dev/null || true
-      echo "LOOP failed $failed of $ran, $BROWSER, load $LOAD, $(date -u +%FT%TZ)"
+      echo "LOOP failed $failed of $ran, $BROWSER, $(nproc) CPUs, load $LOAD, $(date -u +%FT%TZ)"

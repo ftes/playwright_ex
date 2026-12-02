@@ -33,7 +33,9 @@ Stop if PORTING.md's "Upstream issues to re-check" or an open PR covers it on th
 
 ## 3. Reproduce it on RWX
 
-`.rwx/loop.yml` repeats a command, each time in a new process with a new browser, on 2 CPUs:
+`.rwx/loop.yml` repeats a command, each time in a new process with a new browser, on 2 CPUs. CI's
+WebKit partitions and connect tasks run on 4 (headful and selenium on 2): for those, add
+`runner: {cpus: 4, memory: 8gb}` to the `loop` task first, without committing it.
 
 ```sh
 rwx run .rwx/loop.yml --wait --init browser=webkit --init repeat=100 --init load=true \
