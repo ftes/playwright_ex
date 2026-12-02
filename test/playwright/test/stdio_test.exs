@@ -4,6 +4,7 @@ defmodule Playwright.Test.StdioTest do
   # test's end the processes it leads given back to the former group leader.
   use ExUnit.Case, async: true
 
+  alias Playwright.Test.Results
   alias Playwright.Test.Stdio
 
   # Runs `fun` in a "test" process whose former group leader is a `StringIO`, then takes its
@@ -102,34 +103,68 @@ defmodule Playwright.Test.StdioTest do
     assert written == "before teardown"
   end
 
-  # ExUnit killed the finish past its timeout: nothing takes the chunks, the capture ends anyway.
-  test "the runner's exit ends the capture without a take/1" do
-    Playwright.Test.Pool.ensure_started()
-    {:ok, string_io} = StringIO.open("")
+  # The process that finishes the test is killed before its `take/1`, the runner (here the test)
+  # lives on: the capture ends, a surviving process goes back to the former group leader.
+  test "the finisher's exit ends the capture without a take/1" do
+    {:ok, former} = StringIO.open("")
+    {test_pid, stdio, agent} = exited_test(former)
+    ref = Process.monitor(stdio)
     parent = self()
 
-    {runner, runner_ref} =
-      spawn_monitor(fn ->
-        spawn(fn ->
-          Process.group_leader(self(), string_io)
-          stdio = Stdio.start(self())
-          IO.write("before")
-          send(parent, {:started, self(), stdio})
-          receive(do: (:exit -> :ok))
-        end)
-
+    finisher =
+      spawn(fn ->
+        Results.finishing(test_pid)
+        send(parent, :finishing)
         receive(do: (:never -> :ok))
       end)
 
-    assert_receive {:started, test_pid, stdio}
-    ref = Process.monitor(stdio)
-    test_ref = Process.monitor(test_pid)
-    send(test_pid, :exit)
-    assert_receive {:DOWN, ^test_ref, :process, _, _}
-    Process.exit(runner, :kill)
-    assert_receive {:DOWN, ^runner_ref, :process, _, _}
+    assert_receive :finishing, 5000
+    refute_received {:DOWN, ^ref, :process, _, _}
+    Process.exit(finisher, :kill)
     assert_receive {:DOWN, ^ref, :process, _, _}, 5000
+    assert Process.info(agent, :group_leader) == {:group_leader, former}
+    assert Stdio.take(test_pid) == []
+    Agent.stop(agent)
+  end
+
+  # Killed before its finish began: the capture ends with the runner.
+  test "the runner's exit ends the capture without a take/1" do
+    {:ok, former} = StringIO.open("")
+    parent = self()
+
+    {runner, _ref} =
+      spawn_monitor(fn ->
+        send(parent, {:exited, exited_test(former)})
+        receive(do: (:never -> :ok))
+      end)
+
+    assert_receive {:exited, {test_pid, stdio, agent}}, 5000
+    ref = Process.monitor(stdio)
+    Process.exit(runner, :kill)
+    assert_receive {:DOWN, ^ref, :process, _, _}, 5000
+    assert Process.info(agent, :group_leader) == {:group_leader, former}
     assert Stdio.take(test_pid) == ["before"]
+    Agent.stop(agent)
+  end
+
+  # A "test" process of the calling runner that exited, its chunks not taken: its pid, its group
+  # leader and an agent it started that outlives it.
+  defp exited_test(former) do
+    Playwright.Test.Pool.ensure_started()
+    runner = self()
+
+    {pid, ref} =
+      spawn_monitor(fn ->
+        Process.group_leader(self(), former)
+        stdio = Stdio.start(self())
+        IO.write("before")
+        {:ok, agent} = Agent.start(fn -> nil end)
+        send(runner, {:started, stdio, agent})
+      end)
+
+    assert_receive {:started, stdio, agent}, 5000
+    assert_receive {:DOWN, ^ref, :process, _, _}
+    {pid, stdio, agent}
   end
 
   # The CI hang: a process the test linked exits with it, between the pass's `Process.info/2` and

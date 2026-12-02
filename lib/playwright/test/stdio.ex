@@ -17,8 +17,10 @@ defmodule Playwright.Test.Stdio do
   # upstream's `_currentTest` stays set through the fixtures' teardown. Not at the test's exit:
   # ExUnit then stops the test's `start_supervised` processes, before its `on_exit` callbacks, and
   # the VM signals the exit to the linked supervisor before the monitoring processes, so what a
-  # `terminate/2` prints could come before or after the `:DOWN`. Without a `take/1` (ExUnit
-  # killed the finish past its timeout, or the runner is gone) it ends once the runner has exited.
+  # `terminate/2` prints could come before or after the `:DOWN`. Without a `take/1`, it ends
+  # once the process that finishes the test has exited (`abandon/1`: an `on_exit` callback's linked
+  # process crashed, as ExUnit runs a test's callbacks in one process), or, if that was before the
+  # finish began, the runner.
   #
   # At its end, this process keeps its chunks in its row for `take/1` first, then
   # `Playwright.Test.Stdio.HandBack` gives the processes it still leads back to the former group
@@ -123,6 +125,12 @@ defmodule Playwright.Test.Stdio do
     end
   end
 
+  @doc "Ends the capture of the test `test_pid`, whose finish exited before its `take/1`, if it did."
+  def abandon(test_pid) do
+    for {_key, pid, _state} <- :ets.take(Results.table(), {:stdio, test_pid}), do: send(pid, :abandoned)
+    :ok
+  end
+
   defp loop(state) do
     receive do
       {:io_request, from, reply_as, request} when not state.ended ->
@@ -160,6 +168,9 @@ defmodule Playwright.Test.Stdio do
       {:DOWN, ref, :process, _pid, _reason} when ref == state.runner_ref ->
         loop(maybe_end(%{state | runner_ref: nil}))
 
+      :abandoned ->
+        loop(maybe_end(%{state | runner_ref: nil}))
+
       {:take, ref} when state.ended ->
         send(ref, {ref, :ended})
         loop(state)
@@ -186,7 +197,7 @@ defmodule Playwright.Test.Stdio do
     end
   end
 
-  # The capture's end: the test exited, and its finish asked for the chunks, or its runner exited.
+  # The capture's end: the test exited, and its finish asked for the chunks or never will.
   defp maybe_end(%{exited: true, ended: false} = state) when state.takers != [] or state.runner_ref == nil do
     # First the chunks (unless `take/1` gave up on them and took the row already), so `take/1`
     # has them whatever happens next.
