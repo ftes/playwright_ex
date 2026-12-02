@@ -341,9 +341,9 @@ entry names the test IDs, then the browser, after its title: (AW-005, NE-017, We
 - **WebKit empty body after a cut-off request** (NE-143, WebKit): after `loadingFailed(cancelled)`,
   WebKit usually answers `Network.getResponseBody` with "Missing content of resource", which the
   server turns into the "navigated away" error, but sometimes with `{"body": ""}`, so `text()`
-  resolves `""`. Upstream's client does too: 26/300 with a new process and WebKit per attempt, as
-  `mix test` has (this client 30/300), and 96/300 in one process (1.65.2, unloaded 2-CPU RWX
-  runner). microsoft/playwright#43508's fix covers Chromium only. GH #245.
+  resolves `""`. Upstream's client does too: 93/1200 with a new process and WebKit per attempt, as
+  `mix test` has (this client 60/450, the gap unexplained), and 96/300 in one process (1.65.2,
+  unloaded 2-CPU RWX runner). microsoft/playwright#43508's fix covers Chromium only. GH #245.
 - **Headed Chromium crash closing a context with a pending beforeunload dialog** (HE-003, Chromium):
   skipped (`flaky:`). On Linux under Xvfb, `context.close()` after the server dismisses the dialog
   sometimes crashes the browser (crashpad lines in the browser log), so it raises
@@ -360,9 +360,21 @@ entry names the test IDs, then the browser, after its title: (AW-005, NE-017, We
 - **IndexedDB connection after `storageState`** (ST-019, WebKit): a `deleteDatabase` right after
   `storageState({ indexedDB: true })` is sometimes blocked. Upstream's client is blocked too
   (133/300 under 2-CPU load).
-- **Form post after a click** (AW-005, NE-017, WebKit): `click` on a submit button sometimes returns
-  before the form post's request or navigation is seen. Upstream's client fails both too (221/300
+- **Form submit after a click** (AW-004, AW-005, NE-017, WebKit): `click` on a submit button
+  sometimes returns before the form's request or navigation is seen. In the protocol logs of AW-004
+  and AW-005, WebKit answers the mouse-up before it sends `Page.willCheckNavigationPolicy`, passing
+  attempts included; NE-017 wasn't traced. Upstream's client fails all three too (256/300, 221/300
   and 210/300 under 2-CPU load).
+- **Clicked element not collected** (RO-150, WebKit): after `request_gc` the removed button's
+  `WeakRef` sometimes still holds it. Upstream's client sees it too (137/300 under 2-CPU load). Cause
+  unproven.
+- **Missing permission `change` event** (PE-012, Firefox): after `clear_permissions` the page's last
+  event, `prompt`, is sometimes missing when the test reads them. Upstream's client misses it too
+  (4/300 under 2-CPU load). Cause unproven.
+- **Context reuse hangs after a service worker** on WebKit: when the worker's `importScripts` loads
+  normally, the next `_newContextForReuse` often hangs. Upstream's client hangs too (41/60 launched,
+  45/60 connected, under 2-CPU load), but not when the import hangs, as in upstream's test (0/60
+  each). Cause unproven.
 - **Video without the last frames** (VI-021, VI-028, VI-030, Chromium): the last frame of the video
   is sometimes still white, from before the page turned red. Upstream's client does too (VI-021
   6/100, VI-028 1/100 under 2-CPU load); VI-030 (video with tracing) is likely the same.
