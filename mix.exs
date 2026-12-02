@@ -247,7 +247,7 @@ defmodule Playwright.MixProject do
   defp aliases do
     [
       setup: ["deps.get", "playwright.install chromium", "playwright.upstream"],
-      # What CI's build job runs (`mix lint`); `check` adds the parity check and the tests.
+      # What CI's lint task runs (`mix lint`); `check` adds the parity check and the tests.
       lint: [
         "format --check-formatted",
         "credo",

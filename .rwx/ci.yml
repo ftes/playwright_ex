@@ -1,8 +1,7 @@
-# .github/workflows/ci.yml on RWX (rwx.com), next to it for now, to compare. Each task is a cached
-# layer, keyed on its inputs (`use`, `filter`, its definition): a code change reruns compile, lint
-# and the tests only, an unchanged commit nothing. Publishing stays on GitHub Actions (Hex's
-# workload identity names that workflow). Try a change without pushing: `rwx run .rwx/ci.yml`
-# (needs access to the RWX org; see AGENTS.md).
+# CI, on RWX (rwx.com). Each task is a cached layer, keyed on its inputs (`use`, `filter`, its
+# definition): a code change reruns compile, lint and the tests only, an unchanged commit nothing.
+# Publishing is on GitHub Actions (Hex's workload identity names .github/workflows/ci.yml). Try a
+# change without pushing: `rwx run .rwx/ci.yml` (needs access to the RWX org; see AGENTS.md).
 # To save money, firefox and the oldest lane run only with `full`: on main, for releases, on PRs
 # labelled `full-ci` and with `--init full=true`.
 on:
@@ -57,13 +56,13 @@ concurrency-pools:
     on-overflow: cancel-running
 
 base:
-  # As GitHub Actions' ubuntu-26.04, which Hex builds Erlang for. Not 24.04: its procps-ng 4.0.4
-  # `kill -KILL -<pgid>` doesn't kill the group, which fails SI-003 (signals_test.exs).
+  # Hex builds Erlang for it. Not 24.04: its procps-ng 4.0.4 `kill -KILL -<pgid>` doesn't kill the
+  # group, which fails SI-003 (signals_test.exs).
   image: ubuntu:26.04
   config: rwx/base 1.2.2
 
 defaults:
-  # 4 vCPU (as GitHub Actions' test jobs) cost $1.47 a full run, 2 vCPU with more partitions $1.03
+  # 4 vCPU cost $1.47 a full run, 2 vCPU with more partitions $1.03
   # (before later savings: $0.80 and $0.95 in two runs). WebKit on 4 vCPU (four-cpus) adds about
   # $0.03-0.08 a run.
   runner:
@@ -107,7 +106,7 @@ aliases:
     - priv/driver_checksums.exs
 
   # A lane's toolchain, deps and build. `oldest` is .tool-versions.oldest with mix.lock.oldest
-  # (mix.exs's floor); warnings fail the newest lane only, as on GitHub Actions.
+  # (mix.exs's floor); warnings fail the newest lane only.
   deps-run: &deps-run |
     if [ "$LANE" = oldest ]; then cp mix.lock.oldest mix.lock; fi
     mix local.hex --force
@@ -219,8 +218,8 @@ aliases:
     # Captain requires `project` (a module's `parameterize:`, else empty); it is only bash's $0.
     RETRY_COMMAND: >-
       bash -c 'mix test $FORMATTERS "${@/#/test/}"' 'project={{ project }}' {{ tests }}
-    # Each failed test's error-context.md and artifacts (test_helper.exs's `output_dir`), as ci.yml
-    # uploads them: the artifact `playwright-test-results` (`rwx artifacts download`). Moved there
+    # Each failed test's error-context.md and artifacts (test_helper.exs's `output_dir`):
+    # the artifact `playwright-test-results` (`rwx artifacts download`). Moved there
     # before each retry, which would delete them (to ExUnit it is a first run), and after a final
     # failure. No artifact when the first attempt is green.
     KEEP_RESULTS: >-
@@ -239,7 +238,7 @@ aliases:
   test-env: &test-env
     <<: *captain-env
     CONNECT_TEST: Playwright.Library.BrowsertypeConnectTest
-    # GitHub Actions' 4-CPU runners default to 2 (half the schedulers); 2 CPUs to 1.
+    # Twice the default (half the schedulers) on 2 CPUs, the default on 4.
     PW_MAX_CASES: "2"
 
 tasks:

@@ -28,6 +28,14 @@ human and agent reviews alike.
 - A PR fixes its issue. Edge cases and gaps that predate it are follow-ups: note them
   instead of adding code for them in the PR.
 
+## Pull requests from forks
+
+CI runs on RWX, which runs a fork's PR only with "Enable runs on forks" on in its settings for this
+repo. A maintainer then starts each run by hand, after looking at the changes, and again after each
+push. The check should stay pending until then; if it is green without a started run, nothing was
+tested. The logs need access to the RWX organization, so a maintainer posts the failures. `mix check`
+runs lint, parity and one browser's tests locally.
+
 ## Flaky tests
 
 `mix playwright.flakes AW-005` shows how flaky a test is in upstream's own CI: the counts per browser
@@ -63,19 +71,18 @@ release/release.exs playwright_ex <version>
 ```
 
 It clones this repo into a temporary directory, commits "Release <version>" and "Start the next
-release", pushes `main` and tags the first commit. The tag runs CI (`ci.yml`) on the tagged
-commit; once every job passed, its publish job stages the release on Hex. Approve it on hex.pm;
-the job then creates the GitHub release.
-
-With the repo variable `RWX_RELEASE_TESTS` set to `true`, publishing also needs the `release-tests`
-job: the tagged commit's tests on RWX, dispatched with the `RWX_RELEASE_TOKEN` secret of the
-`release-tests` environment (limited to `v*` tags).
+release", pushes `main` and tags the first commit. The tag runs `.github/workflows/ci.yml`: its
+`release-tests` job runs the tagged commit's tests on RWX, dispatched with the `RWX_RELEASE_TOKEN`
+secret of the `release-tests` environment (limited to `v*` tags). Once they passed, its publish job
+stages the release on Hex. Approve it on hex.pm; the job then creates the GitHub release.
 
 - RWX outage, or the job lost its connection to RWX: rerun the failed job later
   (`gh run rerun <run-id> --failed`). RWX reuses the tasks that passed on that commit.
 - RWX stays down: publish by hand, only if `release-tests` failed or hangs. If it passed, the
   workflow publishes.
-  1. Wait until `quality` is green on the tagged commit.
+  1. No CI tests the tagged commit then. Check that `RWX: ci.yml (push)` is green on the commit before
+     it, from which it should differ only in the version and the changelog (`git diff <tag>~ <tag>`),
+     and that `mix check` passes on the tag.
   2. Stop the workflow, whose publish job starts once `release-tests` passes too: if the run isn't
      completed, `gh run cancel <run-id>`, until `gh run view <run-id> --json status,conclusion` says
      `completed`. Don't rerun it afterwards.
