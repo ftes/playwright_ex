@@ -382,6 +382,7 @@ defmodule Playwright.Test.ContextOptionsTest.ProjectTest do
         do:
           Map.put(
             Playwright.Test.parameters(
+              name: lang,
               locale: lang,
               color_scheme: :dark,
               viewport: %{width: 400, height: 300}
@@ -467,7 +468,7 @@ defmodule Playwright.Test.ContextOptionsTest.ProjectTest do
   end
 
   test "the output dir is the same for the same options, whenever they compile", %{lang: lang} = ctx do
-    options = [locale: lang, color_scheme: :dark, viewport: %{width: 400, height: 300}]
+    options = [name: lang, locale: lang, color_scheme: :dark, viewport: %{width: 400, height: 300}]
     parameters = Map.put(Playwright.Test.parameters(options), :lang, lang)
     {file, name} = {ctx.file, Playwright.Test.TestInfo.test_name(ctx)}
 
@@ -717,8 +718,8 @@ defmodule Playwright.Test.ContextOptionsTest.BrowserNameTest do
   use ExUnit.Case,
     async: true,
     parameterize: [
-      Playwright.Test.parameters(browser_name: :firefox, launch_options: [slow_mo: 1]),
-      Playwright.Test.parameters(Playwright.device("iPhone 13"))
+      Playwright.Test.parameters(name: "firefox", browser_name: :firefox, launch_options: [slow_mo: 1]),
+      Playwright.Test.parameters([name: "iPhone 13"] ++ Playwright.device("iPhone 13"))
     ]
 
   use Playwright.Test, browser_name: :webkit
@@ -747,7 +748,11 @@ defmodule Playwright.Test.ContextOptionsTest.LaunchOptionsProjectTest do
   # A project's `launch_options` are its worker's: a pooled browser of its own key.
   use Playwright.Case,
     async: true,
-    parameterize: for(n <- [1, 2], do: Map.put(Playwright.Test.parameters(launch_options: [slow_mo: n]), :slow_mo, n))
+    parameterize:
+      for(
+        n <- [1, 2],
+        do: Map.put(Playwright.Test.parameters(name: "slow_mo #{n}", launch_options: [slow_mo: n]), :slow_mo, n)
+      )
 
   test "the case's browser is the project's worker's", %{browser: browser, slow_mo: slow_mo} do
     keys =
