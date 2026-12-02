@@ -81,4 +81,34 @@ defmodule Playwright.Transport.PipeTest do
     start("exit 3")
     assert_receive {:closed, 3}, 5000
   end
+
+  test "a message handled after the driver has exited doesn't lose its exit status" do
+    pipe = start("read line; exit 3")
+    %{port: port} = :sys.get_state(pipe)
+    # The message is in the mailbox before the exit status, but handled after the exit.
+    :sys.suspend(pipe)
+    Pipe.send_message(pipe, %{id: 1})
+    Port.command(port, "\n")
+    await_closed(port)
+    :sys.resume(pipe)
+    assert_receive {:closed, 3}, 5000
+    refute_receive {:closed, _}
+  end
+
+  test "a message to a port closed without an exit status calls on_close" do
+    pipe = start("exec cat")
+    %{port: port} = :sys.get_state(pipe)
+    :sys.replace_state(pipe, fn state -> Port.close(port) && state end)
+    ref = Process.monitor(pipe)
+    Pipe.send_message(pipe, %{id: 1})
+    assert_receive {:closed, nil}, 5000
+    assert_receive {:DOWN, ^ref, :process, _, :normal}, 5000
+  end
+
+  defp await_closed(port) do
+    if Port.info(port) do
+      Process.sleep(10)
+      await_closed(port)
+    end
+  end
 end
