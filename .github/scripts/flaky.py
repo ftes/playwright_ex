@@ -18,6 +18,7 @@ port = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(port)
 git, require, report = port.git, port.require, port.report
 
+ID = r"[A-Z]{2}-\d{3}"
 MAX_FILES, MAX_LINES = 15, 500
 # 500 scattered lines with their context.
 MAX_PATCH = 400_000
@@ -36,7 +37,7 @@ NOTES = {
 
 def slug(flake):
     test = flake["test"]
-    if not re.fullmatch(r"[A-Z]{2}-\d{3}", test):
+    if not re.fullmatch(ID, test):
         test = "test-" + hashlib.sha256(test.encode()).hexdigest()[:8]
     return f"{test}-{flake['browser']}"
 
@@ -63,15 +64,26 @@ def attempted(flake):
 
 
 def failure(log, test):
-    """ExUnit's report of the test's failure in a task's log, without the timestamp and stream columns."""
+    """The failed test's exact name and ExUnit's report of it in a task's log, without the timestamp
+    and stream columns. `test` is an identifier, or Captain's name: describe and title, as ExUnit's."""
     lines = [line.split("\t", 2)[-1] for line in log.splitlines()]
-    heading = re.compile(r"\s+\d+\) test ")
+    heading = re.compile(r"\s+\d+\) (test (.+)) \([\w.]+\)$")
     for start, line in enumerate(lines):
-        if heading.match(line) and re.search(rf"(?<![\w-]){re.escape(test)}(?![\w-])", line):
+        match = heading.match(line)
+        if match and (match[2] == test or re.fullmatch(ID, test) and test in match[2].split()):
             end = next((n for n in range(start + 1, len(lines))
                         if heading.match(lines[n]) or lines[n].startswith("Finished in ")), len(lines))
-            return "\n".join(lines[start:min(end, start + 80)])
+            return {"name": match[1], "log": "\n".join(lines[start:min(end, start + 80)])}
     return None
+
+
+def locate(flake, name):
+    """How many tests `name` selects in the flake's file: 0 unless they are one, or its parameter sets."""
+    env = {key: value for key, value in os.environ.items() if key not in ("GH_TOKEN", "RWX_ACCESS_TOKEN")}
+    output = subprocess.run(["mix", "test", flake["file"], "--only", f"test:{name}", "--dry-run"],
+                            env=env | {"BROWSER": flake["browser"]}, capture_output=True, text=True, check=False).stdout
+    found = re.findall(rf"^{re.escape(flake['file'])}:\d+$", output, re.MULTILINE)
+    return len(found) if len(set(found)) == 1 else 0
 
 
 def main_failure(flake, runs, logs):
@@ -88,7 +100,7 @@ def main_failure(flake, runs, logs):
             for path in sorted(target.rglob("*.log")):
                 found = failure(path.read_text(errors="replace"), flake["test"])
                 if found:
-                    return {"run": item["ID"], "commit": item["CommitSha"], "task": task, "log": found}
+                    return {"run": item["ID"], "commit": item["CommitSha"], "task": task} | found
     return None
 
 
@@ -112,6 +124,10 @@ def pick(data, context):
         found = main_failure(flake, runs, data / "logs")
         if not found:
             print(f"{slug(flake)} has no failure on {os.environ['BASE']}.")
+            continue
+        found["tests"] = locate(flake, found["name"])
+        if not found["tests"]:
+            print(f"{slug(flake)} can't be run on its own: not found, or several tests have its name.")
             continue
         context.mkdir()
         (context / "flake.json").write_text(json.dumps(flake | {"failure": found}, indent=2))
@@ -235,14 +251,6 @@ def load(proposal):
     return flake, check(flake["verdict"], flake)
 
 
-def location(flake):
-    """The test as `file:line`; a test without an identifier by its file."""
-    for number, line in enumerate(Path(flake["file"]).read_text().splitlines(), 1):
-        if re.match(rf'\s*test\(?\s*"{re.escape(flake["test"])}\b', line):
-            return f"{flake['file']}:{number}"
-    return flake["file"]
-
-
 def load_result():
     """How the test did under CPU load. From the job that ran the patch, so only a number."""
     passed = os.environ.get("LOADED_PASSES", "")
@@ -291,7 +299,10 @@ def main(phase):
     elif phase == "infer":
         infer(context, proposal)
     elif phase == "apply":
-        report("test", location(load(proposal)[0]))
+        failed = load(proposal)[0]
+        report("file", failed["file"])
+        report("name", failed["failure"]["name"])
+        report("tests", failed["failure"]["tests"])
     elif phase == "publish":
         publish(proposal, context)
     else:

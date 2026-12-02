@@ -225,28 +225,29 @@ jobs:
           cat "$RUNNER_TEMP/xvfb.log"
           exit 1
       - name: Repeat the test
-        env:
-          TEST: ${{ steps.apply.outputs.test }}
+        # Exactly the picked test (or its parameter sets): a skipped one exits 0 too.
+        env: &test
+          FILE: ${{ steps.apply.outputs.file }}
+          NAME: ${{ steps.apply.outputs.name }}
+          PASSED: '^Result: ${{ steps.apply.outputs.tests }} passed(, [0-9]+ excluded)?$'
         run: |
           for _ in $(seq 20); do
-            mix test "$TEST" | tee "$RUNNER_TEMP/test.log"
-            # A skipped test exits 0 too.
-            grep -Eq '^Result: [1-9][0-9]* passed' "$RUNNER_TEMP/test.log"
+            mix test "$FILE" --only "test:$NAME" | tee "$RUNNER_TEMP/test.log"
+            grep -Eq "$PASSED" "$RUNNER_TEMP/test.log"
           done
       # Where flakes show. Reported in the PR, not required: load can fail a correct fix too.
       - id: load
         name: Repeat the test under CPU load
         continue-on-error: true
         timeout-minutes: 20
-        env:
-          TEST: ${{ steps.apply.outputs.test }}
+        env: *test
         run: |
           trap 'kill $(jobs -p)' EXIT
           for _ in $(seq "$(nproc)"); do (while :; do :; done) & done
           passed=0
           for _ in $(seq 20); do
-            if mix test "$TEST" > "$RUNNER_TEMP/test.log" 2>&1 &&
-              grep -Eq '^Result: [1-9][0-9]* passed' "$RUNNER_TEMP/test.log"; then
+            if mix test "$FILE" --only "test:$NAME" > "$RUNNER_TEMP/test.log" 2>&1 &&
+              grep -Eq "$PASSED" "$RUNNER_TEMP/test.log"; then
               passed=$((passed + 1))
             else
               tail -n 60 "$RUNNER_TEMP/test.log"

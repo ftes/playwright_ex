@@ -41,7 +41,7 @@ entry, or nothing. Try the ranking with a dry run (the dispatch default). It nee
 - A test is not looked at again while it has a `flaky/<driver>/<test>-<browser>` PR (closed ones
   count; a Playwright bump resets that), nor for 30 days after an attempt (3 if the agent's session
   failed), whose result is the run's `flaky-attempt-*` artifact. Tests that flake only headed or
-  with Selenium are ranked, not looked at.
+  with Selenium, or share their name with another in the file, are ranked, not looked at.
 - A fix has at most 15 files and 500 changed lines. It may change assertions, timeouts, sleeps and
   tags in tests where upstream's source justifies it; the publisher, not the agent, then lists those
   files at the top of the PR. Skips, exclusions and retries in tests are rejected. The fixed test must
