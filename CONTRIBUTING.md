@@ -70,8 +70,8 @@ job: the tagged commit's tests on RWX, dispatched with the `RWX_RELEASE_TOKEN` s
 - RWX stays down: cancel the run if it still runs, so it can't publish too. Check what the publish
   job would: `quality` is green on the tagged commit, the tag is on `main` and matches `@version`, and
   hex.pm has no live or staged release of the version yet. Then, as an owner of the Hex package, from
-  a clean checkout of the tag, run `mix deps.get` and `mix hex.publish --wait`. Once the release is
-  live, create the GitHub release with
+  a clean checkout of the tag, run `mix local.hex --force` (`--wait` needs a recent Hex),
+  `mix deps.get` and `mix hex.publish --wait`. Once the release is live, create the GitHub release with
   `gh release create v<version> --verify-tag --title "Playwright <version>" --notes-file <file>`
   (the version's CHANGELOG.md section; `--prerelease` for a release candidate).
 
