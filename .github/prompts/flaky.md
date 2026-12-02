@@ -31,7 +31,9 @@ Rules:
 - Upstream failing the same way doesn't prove that the rates match. Don't compare rates measured
   under different conditions (driver version, process and browser per attempt, load), and give a
   rate only with its conditions. No sighting upstream proves nothing.
-- Never add a skip, a retry, a sleep or a longer timeout, and never weaken or remove an assertion.
+- Never add a skip, a retry, a sleep or a longer timeout, and never edit or remove a line of a test
+  that asserts (`assert`, `refute`, `expect`). If the fix needs that, answer `unclear` and describe
+  it.
 - Keep a fix small: at most 5 files and 150 changed lines.
 
 The summary is the PR's description: a few plain sentences without Markdown, links, code or mentions.

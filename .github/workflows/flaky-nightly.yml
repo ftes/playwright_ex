@@ -24,6 +24,11 @@ env:
   EXPECTED_BASE: ${{ github.sha }}
   MIX_ENV: test
 
+# With pipefail, unlike the default.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # `if` can't read secrets.
   gate:
@@ -159,14 +164,16 @@ jobs:
           OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: python3 -I -B .github/scripts/flaky.py infer
-      # Also the record that this test was looked at: it isn't picked again until this expires.
+      # Also the record that this test was looked at: it isn't picked again until this expires, soon
+      # if the session failed.
       - id: upload
+        if: ${{ !cancelled() && steps.infer.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flaky-attempt-${{ needs.rank.outputs.slug }}
           path: ${{ runner.temp }}/flaky-proposal
           if-no-files-found: error
-          retention-days: 30
+          retention-days: ${{ steps.infer.outcome == 'success' && 30 || 3 }}
 
   verify:
     needs: [rank, infer]
@@ -205,7 +212,12 @@ jobs:
       - name: Repeat the test
         env:
           TEST: ${{ steps.apply.outputs.test }}
-        run: for _ in $(seq 20); do xvfb-run -a mix test "$TEST"; done
+        run: |
+          for _ in $(seq 20); do
+            xvfb-run -a mix test "$TEST" | tee "$RUNNER_TEMP/test.log"
+            # A skipped test exits 0 too.
+            grep -Eq '^Result: [1-9][0-9]* passed' "$RUNNER_TEMP/test.log"
+          done
 
   publish:
     if: >-

@@ -8,7 +8,7 @@ import sys
 
 
 PINS = ("DRIVER_VERSION", "NODE_VERSION", "priv/driver_checksums.exs")
-GUARDED_BRANCHES = ("upstream/", "upstream-pilot/", "opencode/nightly-")
+GUARDED_BRANCHES = ("upstream/", "upstream-pilot/", "opencode/nightly-", "flaky/")
 NIGHTLY_COMMIT_BODY = "Nightly improvement verified with mix check."
 NIGHTLY_AUTHOR = "219766164+opencode-agent[bot]@users.noreply.github.com"
 SHA = r"[0-9a-f]{40}"

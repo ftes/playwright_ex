@@ -39,8 +39,9 @@ entry, or nothing. Try the ranking with a dry run (the dispatch default). It nee
 - Known upstream flakes are the entries under PORTING.md's "Upstream issues to re-check" that name
   test IDs and a browser. The workflow skips them until their rate on RWX triples within a week.
 - A test is not looked at again while it has a `flaky/<driver>/<test>-<browser>` PR (closed ones
-  count; a Playwright bump resets that), nor for 30 days after an attempt, whose result is the run's
-  `flaky-attempt-*` artifact.
+  count; a Playwright bump resets that), nor for 30 days after an attempt (3 if the agent's session
+  failed), whose result is the run's `flaky-attempt-*` artifact. Tests that flake only headed or
+  with Selenium are ranked, not looked at.
 - Evidence: the same failure in upstream's CI shows that upstream's client fails this way too, not
   that the rates match or that our port adds nothing. No sighting proves nothing. For more, loop
   upstream's own spec with upstream's client under the conditions ours failed in. Note a rate's

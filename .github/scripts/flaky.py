@@ -84,10 +84,19 @@ def pick(data, context):
     runs = json.loads((data / "runs.json").read_text())
     available = publication().available
     candidates = [flake for flake in json.loads((data / "ranking.json").read_text()) if flake["status"] in ("new", "risen")]
-    for flake in candidates[:10]:
+    searched = 0
+    for flake in candidates:
+        # verify runs neither headed nor with the Selenium tools: there these tests would be skipped.
+        flake["tasks"] = [task for task in flake["tasks"] if task.startswith(("test-", "connect-"))]
+        if not flake["tasks"]:
+            print(f"{slug(flake)} failed only in headed or Selenium tasks.")
+            continue
         if not available(branch(flake)) or attempted(flake):
             print(f"{slug(flake)} has a PR or was looked at recently.")
             continue
+        searched += 1
+        if searched > 10:
+            break
         found = main_failure(flake, runs, data / "logs")
         if not found:
             print(f"{slug(flake)} has no failure on {os.environ['BASE']}.")
@@ -128,7 +137,7 @@ def check(verdict, flake, **options):
     for line in tests.splitlines():
         require(not re.match(r"\+(?!\+\+ ).*(skip|exclude|timeout|sleep|retr(y|ies)|@tag)", line, re.IGNORECASE),
                 "The patch adds a skip, tag, timeout, sleep or retry to a test")
-        require(not re.match(r"-(?!-- ).*(assert|refute|expect)", line, re.IGNORECASE), "The patch removes an assertion")
+        require(not re.match(r"-(?!-- ).*(assert|refute|expect)", line, re.IGNORECASE), "The patch removes or edits an assertion")
 
 
 def infer(context, proposal):
@@ -142,6 +151,9 @@ def infer(context, proposal):
         run.permission("external_directory", effect="deny"),
         *(run.permission("edit", path) for path in ("lib/playwright/*", "test/*", "PORTING.md", "CHANGELOG.md")),
     ]
+    # Before the session: the artifact records an attempt that fails, too.
+    proposal.mkdir()
+    (proposal / "flake.json").write_text(json.dumps(flake, indent=2))
     prompt = (Path.cwd() / ".github/prompts/flaky.md").read_text()
     repository = Path.cwd()
     with tempfile.TemporaryDirectory() as directory:
@@ -169,7 +181,6 @@ def infer(context, proposal):
         git("add", "-A", env=env, cwd=source)
         patch = git("diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "HEAD",
                     env=env, cwd=source)
-        proposal.mkdir()
         (proposal / "patch").write_bytes(patch)
         (proposal / "flake.json").write_text(json.dumps(flake | answer, indent=2))
         if answer["verdict"] == "unclear":
