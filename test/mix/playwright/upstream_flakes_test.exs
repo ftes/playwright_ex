@@ -38,6 +38,18 @@ defmodule Mix.Playwright.UpstreamFlakesTest do
     assert UpstreamFlakes.report(data, "AW-006", []) =~ "Not seen flaky"
   end
 
+  test "report/3 prints no control characters of upstream's" do
+    evil = "\e[31mred\e[0m \e]52;c;eA==\aclip \e]8;;https://x\e\\link\r\u202E\u009B\nnext"
+    row = %{row("AW-005", "webkit", "linux", 1, 9, 0, 1) | "error" => evil, "bot" => "b\e[2J"}
+    pr = %{"closed_at" => "2026-11-19T20:48:05Z", "html_url" => "https://x/1", "title" => "t\e[2J"}
+    report = UpstreamFlakes.report(data([row]), "AW-005", [pr])
+
+    assert report =~ "on b: https"
+    assert report =~ "untrusted):\n    red clip link\n    next\n"
+    assert report =~ "https://x/1 t\n"
+    refute report =~ ~r/(?!\n)[\p{Cc}\p{Cf}]/u
+  end
+
   test "newest/1: from the default branch, not a fork's or an expired one" do
     artifact = fn id, branch, head, expired ->
       run = %{"head_branch" => branch, "head_repository_id" => head, "repository_id" => 1}

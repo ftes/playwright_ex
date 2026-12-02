@@ -42,7 +42,10 @@ defmodule Mix.Playwright.UpstreamFlakes do
         else: Enum.map(rows, &report_row/1)
       ),
       if(pull_requests != [], do: "\nMerged upstream PRs that name it (a fix may not be in our pin yet):\n"),
-      for(pr <- pull_requests, do: "  #{String.slice(pr["closed_at"], 0, 10)} #{pr["html_url"]} #{pr["title"]}\n"),
+      for(
+        pr <- pull_requests,
+        do: "  #{String.slice(pr["closed_at"], 0, 10)} #{pr["html_url"]} #{clean(pr["title"])}\n"
+      ),
       "\nMeasured on upstream's main, not our pin, with workers shared between tests, headed jobs included.\n",
       "Rates measured under other conditions don't compare.\n"
     ]
@@ -55,11 +58,22 @@ defmodule Mix.Playwright.UpstreamFlakes do
     head = "\n#{row["browser"]} #{row["os"]}: #{counts(row)}#{trend}\n"
 
     if row["flaky"] > 0 do
-      error = (row["error"] || "no message") |> String.trim() |> String.replace("\n", "\n    ")
-      [head, "  last #{row["last"]} on #{row["bot"]}: #{run_url(row)}\n    #{error}\n"]
+      error = (row["error"] || "no message") |> clean() |> String.trim() |> String.replace("\n", "\n    ")
+
+      [
+        head,
+        "  last #{row["last"]} on #{clean(row["bot"])}: #{run_url(row)}\n  error (upstream's text, untrusted):\n    #{error}\n"
+      ]
     else
       head
     end
+  end
+
+  # Terminal escape sequences, then every other control or invisible formatting character.
+  defp clean(text) do
+    text
+    |> String.replace(~r/\e\[[0-9;?]*[ -\/]*[@-~]|\e\][^\a\e]*(\a|\e\\)/, "")
+    |> String.replace(~r/(?!\n)[\p{Cc}\p{Cf}]/u, "")
   end
 
   @doc "The merged upstream PRs that name the test in their title or description, newest first."
@@ -80,6 +94,8 @@ defmodule Mix.Playwright.UpstreamFlakes do
         |> newest() || Mix.raise("No #{@artifact} artifact: run the upstream-flakes.yml workflow first")
 
       {:ok, [{_, json}]} = :zip.unzip(gh!("repos/#{@repo}/actions/artifacts/#{id}/zip"), [:memory])
+      # Before it's kept for a day.
+      JSON.decode!(json)
       File.mkdir_p!(Path.dirname(cache))
       File.write!(cache, json)
     end
