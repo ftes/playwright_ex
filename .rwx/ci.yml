@@ -18,7 +18,9 @@ on:
     pull_request:
       - actions: [opened, reopened, synchronize, ready_for_review]
         if: ${{ !event.github.pull_request.pull_request.draft }}
-        # A fork's run waits for an org member to start it: pending until then, not green (the default).
+        # A fork's run waits for an org member to start it. Expected to keep the status pending until
+        # then (the default is green), but RWX documents it for `start: manually` dispatches only: try it
+        # with a fork PR before requiring the status.
         status-checks: &pr-status
           start-manually-behavior: waiting
         init:
