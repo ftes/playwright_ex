@@ -5,6 +5,7 @@
 # (needs access to the RWX org; see AGENTS.md).
 on:
   cli:
+    # `--init fresh=true` reruns the tests, which are otherwise cache hits on an unchanged commit.
     init:
       ref: ${{ event.git.sha }}
       pr: ""
@@ -26,18 +27,9 @@ on:
         ref: ${{ event.git.sha }}
         pr: ""
         fresh: "false"
-  # Nightly, so browser regressions show up without a push: `fresh` reruns the tests, which would
-  # otherwise be cache hits on an unchanged commit.
-  cron:
-    - key: nightly
-      schedule: "0 3 * * *"
-      init:
-        ref: main
-        pr: ""
-        fresh: "true"
 
 # A new push to a PR cancels its running CI (keyed on the PR number: forks can share a branch
-# name); main, cron and cli runs stay outside, so every push gets a result.
+# name); main and cli runs stay outside, so every push gets a result.
 concurrency-pools:
   - id: ftes/playwright_ex:pr-${{ init.pr }}
     if: ${{ init.pr != '' }}
@@ -108,7 +100,7 @@ aliases:
         --partition-globs 'test/**/*_test.exs' --partition-trim-prefix test/ \
         --partition-command "mix test ${WARNINGS_AS_ERRORS:+--warnings-as-errors} --exclude module:$CONNECT_TEST $FORMATTERS --formatter Playwright.ModuleTimesFormatter {{ testFiles }}" \
         --retries 3 --max-tests-to-retry 10 --retry-command "$RETRY_COMMAND" \
-        --print-summary
+        --pre-retry "$KEEP_RESULTS" --print-summary || { rc=$?; eval "$KEEP_RESULTS"; exit $rc; }
 
   # browsertype_connect_test.exs (BrowsertypeConnectTest), the slowest file by far (~250 s on
   # firefox), is one module, whose tests ExUnit runs one at a time. Its own tasks per browser
@@ -138,7 +130,7 @@ aliases:
         --language JavaScript --framework Playwright --test-results results/report.json \
         --command "mix test ${WARNINGS_AS_ERRORS:+--warnings-as-errors} test/upstream/library/browsertype_connect_test.exs $filter $FORMATTERS" \
         --retries 3 --max-tests-to-retry 10 --retry-command "$RETRY_COMMAND" \
-        --print-summary
+        --pre-retry "$KEEP_RESULTS" --print-summary || { rc=$?; eval "$KEEP_RESULTS"; exit $rc; }
 
   browser: &browser
     use: [code, node]
@@ -163,7 +155,7 @@ aliases:
         --language JavaScript --framework Playwright --test-results results/report.json \
         --command "mix test $TESTS $FORMATTERS" \
         --retries 3 --max-tests-to-retry 10 --retry-command "$RETRY_COMMAND" \
-        --print-summary
+        --pre-retry "$KEEP_RESULTS" --print-summary || { rc=$?; eval "$KEEP_RESULTS"; exit $rc; }
 
   captain-env: &captain-env
     MIX_ENV: test
@@ -175,6 +167,13 @@ aliases:
     # Captain requires `project` (a module's `parameterize:`, else empty); it is only bash's $0.
     RETRY_COMMAND: >-
       bash -c 'mix test $FORMATTERS "${@/#/test/}"' 'project={{ project }}' {{ tests }}
+    # Each failed test's error-context.md and artifacts (test_helper.exs's `output_dir`), as ci.yml
+    # uploads them: the artifact `playwright-test-results` (`rwx artifacts download`). Moved there
+    # before each retry, which would delete them (to ExUnit it is a first run), and after a final
+    # failure. No artifact when the first attempt is green.
+    KEEP_RESULTS: >-
+      bash -c 'if [ -d /tmp/playwright-test-results ]; then mkdir -p "$RWX_ARTIFACTS/playwright-test-results" &&
+      mv /tmp/playwright-test-results "$RWX_ARTIFACTS/playwright-test-results/${CAPTAIN_RETRY_COMMAND_ID:+before-retry-}${CAPTAIN_RETRY_COMMAND_ID:-last}"; fi'
 
   selenium-env: &selenium-env
     <<: *captain-env
