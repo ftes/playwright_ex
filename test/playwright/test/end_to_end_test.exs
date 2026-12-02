@@ -497,7 +497,7 @@ defmodule Playwright.Test.EndToEndTest do
     assert one =~ ~r"\*\* \(RuntimeError\) A snapshot doesn't exist at .*writes-a-snapshot-1.aria.yml, writing actual."
 
     assert one =~
-             ~r"code: Expect.to_match_aria_snapshot!\(page\)\n +stacktrace:\n +test/support/test_runner_impl.exs:\d+: \(test\)"
+             ~r"code: Expect.to_match_aria_snapshot!\(page, timeout: 500\)\n +stacktrace:\n +test/support/test_runner_impl.exs:\d+: \(test\)"
 
     refute one =~ "Failure #"
 
