@@ -4,8 +4,8 @@ defmodule Mix.Tasks.Playwright.Flakes.Pick do
   Usage: `mix playwright.flakes.pick DIR [TEST [BROWSER]]`
 
   Picks one of the `new` tests in `DIR/ranking.json`, by its count, that no open PR in `DIR/prs.json` names
-  and that has a failure in main's newest CI runs on RWX (`rwx`, logged in), as CI's counts are from PRs
-  and experiments too. Prints what it skips, and writes the pick with that failure to `DIR/pick.json`, if
+  nor an open issue of the agent's in `DIR/issues.json`, and that has a failure in main's newest CI runs on
+  RWX (`rwx`, logged in), as CI's counts are from PRs and experiments too. Prints what it skips, and writes the pick with that failure to `DIR/pick.json`, if
   there is one. With `TEST` (as the ranking names it; empty is none) it takes that one, whatever its
   status, under the same conditions.
   """
@@ -17,12 +17,12 @@ defmodule Mix.Tasks.Playwright.Flakes.Pick do
 
   @impl Mix.Task
   def run([dir, test, browser]) do
-    [ranking, prs] =
-      for name <- ~w(ranking prs), do: dir |> Path.join(name <> ".json") |> File.read!() |> JSON.decode!()
+    [ranking, prs, issues] =
+      for name <- ~w(ranking prs issues), do: dir |> Path.join(name <> ".json") |> File.read!() |> JSON.decode!()
 
     chosen = if test == "", do: Enum.filter(ranking, &(&1["status"] == "new")), else: [named!(ranking, test, browser)]
-    candidates = Enum.filter(chosen, &(skip(&1, prs) == nil))
-    for flake <- chosen, why = skip(flake, prs), do: Mix.shell().info("- skipped #{name(flake)}: #{why}")
+    candidates = Enum.filter(chosen, &(skip(&1, prs, issues) == nil))
+    for flake <- chosen, why = skip(flake, prs, issues), do: Mix.shell().info("- skipped #{name(flake)}: #{why}")
     flake = if test == "", do: tonight(candidates, Date.utc_today()), else: List.first(candidates)
 
     with %{} <- flake, {:ok, failure} <- newest_failure(flake, dir) do
@@ -60,11 +60,15 @@ defmodule Mix.Tasks.Playwright.Flakes.Pick do
   defp name(flake), do: "#{inspect(flake["test"])} (#{flake["browser"]}, #{flake["count"]} flakes)"
 
   @doc "Why the agent can't work on it, or `nil`."
-  def skip(%{"test" => test, "file" => file, "tasks" => tasks}, prs) do
+  def skip(%{"test" => test, "file" => file, "tasks" => tasks} = flake, prs, issues \\ []) do
+    first = "Test: `#{clean(test)}` on #{flake["browser"]}"
+    issue = Enum.find(issues, &(hd(String.split(&1["body"] || "", ~r/\R/u)) == first))
+
     cond do
       not Enum.any?(tasks, &(&1 =~ @lane)) -> "headed or Selenium only"
       not File.exists?(file) or (id?(test) and not (File.read!(file) =~ test)) -> "not in the tree"
       Enum.any?(prs, &(clean(&1["title"] <> "\n" <> &1["body"]) =~ clean(test))) -> "an open PR names it"
+      issue -> "issue ##{issue["number"]} is open"
       true -> nil
     end
   end

@@ -37,6 +37,13 @@ defmodule Mix.Tasks.Playwright.Flakes.PickTest do
     assert Pick.skip(flake, [%{"title" => "Fix BC-075", "body" => ""}]) =~ "open PR"
     # The agent's own PR of a native test: its name is in the body, as flake-publish.py prints it.
     assert Pick.skip(%{flake | "test" => "a `b` c"}, [%{"title" => "Fix", "body" => "Test: `a 'b' c`"}]) =~ "open PR"
+
+    # As flake-publish.py opens it. The rest of its body is the model's.
+    issue = &[%{"number" => 7, "body" => &1}]
+    flake = Map.merge(flake, %{"test" => "✅ Å", "browser" => "webkit"})
+    assert Pick.skip(flake, [], issue.("Test: `✅ Å` on webkit\r\n\r\nx")) == "issue #7 is open"
+    assert Pick.skip(flake, [], issue.("Test: `✅ Å` on firefox\nTest: `✅ Å` on webkit")) == nil
+    assert Pick.skip(flake, [], issue.(nil)) == nil
   end
 
   test "tonight/2: one of the top seven by count, by the day" do

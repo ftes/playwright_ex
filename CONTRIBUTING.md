@@ -41,15 +41,23 @@ on one, start an agent with the `fix-flake` skill (`.agents/skills/fix-flake`), 
 `.rwx/loop.yml`.
 
 While the repo variable `FLAKE_AGENT` is `true`, it also lets OpenCode work on one a night, in a
-task of `loop.yml` on main (at most 60 minutes, $0.50, on WebKit $0.90), and opens a draft PR or
-reports `UNCLEAR`. The top seven new ones have a night each a week, if one failed in main's newest
-runs. They are picked by plain count, so firefox and the oldest lane, which run less, rank low, and
-a flake fixed outside its test's file may come up for a week. To turn it off, unset the variable, or
-disable the workflow with the ranking. Review the draft, as nothing else has, then mark it ready. It
-needs the RWX vault `flake-agent`, locked to main, with `CLAUDE_CODE_OAUTH_TOKEN`, which the agent's
-shell can read, and the GitHub environment `flake-agent` with `RWX_FLAKE_TOKEN` (`dispatch:run` for
-`playwright_ex-flake-agent`, `run:read`). Limit the environment to the branch `main` before adding
-the secret: else any branch's workflow could read it.
+task of `loop.yml` on main (at most 60 minutes, $0.50, on WebKit $0.90). The top seven new ones have
+a night each a week, if one failed in main's newest runs. They are picked by plain count, so firefox
+and the oldest lane, which run less, rank low, and a flake fixed outside its test's file may come up
+for a week. To turn it off, unset the variable, or disable the workflow with the ranking.
+
+A maintainer follows up on each outcome:
+
+- `FIXED`: a draft PR with the fix. Review it, as nothing else has, then mark it ready.
+- `UPSTREAM`: a draft PR with a PORTING.md entry. Check its evidence, then the same.
+- `UNCLEAR`: an issue with what it found. The agent skips the test on that browser until it's closed.
+
+It needs the RWX vault `flake-agent`, locked to main, with `CLAUDE_CODE_OAUTH_TOKEN`, which the
+agent's shell can read, and the GitHub environment `flake-agent` with `RWX_FLAKE_TOKEN`
+(`dispatch:run` for `playwright_ex-flake-agent`, `run:read`). Limit the environment to the branch
+`main` before adding the secret: else any branch's workflow could read it. To download the artifact,
+the token's service account needs access to the vault, which probably lets the token unlock it on
+other refs too: `rwx vaults access allow --vault flake-agent --service-account flake-agent`.
 
 For a given test now: `gh workflow run flake-ranking.yml -f test=HA-012 -f browser=webkit`.
 

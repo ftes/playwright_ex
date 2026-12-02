@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The agent tasks of loop.yml: OpenCode fixes $TEST on $BROWSER in $LANE. Leaves the artifact `flake` with
-# summary.md (its first line FIXED or UNCLEAR) and, if fixed, fix.patch, as good as public. Fails without
+# summary.md (its first line FIXED, UPSTREAM or UNCLEAR) and, unless unclear, fix.patch, as good as public. Fails without
 # them or if the model's token is in them, and, after leaving them, if the fix fails its checks.
 set -euo pipefail
 fail() { echo "$1"; exit 1; }
@@ -56,11 +56,13 @@ clear_artifacts
 
 [[ -f /tmp/out/summary.md && ! -L /tmp/out/summary.md ]] || fail "The agent left no summary"
 result=$(head -n 1 /tmp/out/summary.md)
-[[ $result == FIXED || $result == UNCLEAR ]] || fail "The agent left no result"
+[[ $result =~ ^(FIXED|UPSTREAM|UNCLEAR)$ ]] || fail "The agent left no result"
 checks() {
+  mix playwright.parity
+  # Only text in PORTING.md, which flake-publish.py enforces.
+  if [[ $result == UPSTREAM ]]; then return; fi
   # The oldest lane has another formatter, and more warnings: ci.yml checks them on the newest only.
   if [[ $LANE == newest ]]; then mix format --check-formatted; mix compile --warnings-as-errors; mix credo; fi
-  mix playwright.parity
   mapfile -t tests < <(git diff --cached --name-only "$base" -- 'test/*_test.exs')
   mix test "$file" "${tests[@]}"
   # The fix may have moved the test.
@@ -74,10 +76,10 @@ checks() {
   done
 }
 checked=0
-if [[ $result == FIXED ]]; then
+if [[ $result != UNCLEAR ]]; then
   git add -A
   git diff --cached --binary --full-index --no-renames "$base" > /tmp/fix.patch
-  [[ -s /tmp/fix.patch ]] || fail "FIXED without a patch"
+  [[ -s /tmp/fix.patch ]] || fail "$result without a patch"
   # Not `checks ||`, which would turn its `set -e` off.
   set +e; (set -e; checks); checked=$?; set -e
 fi
@@ -86,7 +88,7 @@ fi
 clear_artifacts
 mkdir "$RWX_ARTIFACTS/flake"
 cat /tmp/out/summary.md > "$RWX_ARTIFACTS/flake/summary.md"
-if [[ $result == FIXED ]]; then cat /tmp/fix.patch > "$RWX_ARTIFACTS/flake/fix.patch"; fi
+if [[ $result != UNCLEAR ]]; then cat /tmp/fix.patch > "$RWX_ARTIFACTS/flake/fix.patch"; fi
 if grep -rqF -f <(printf '%s\n' "$token") "$RWX_ARTIFACTS"; then clear_artifacts; fail "The model's token is in the output: no artifact"; fi
 [[ $checked == 0 ]] || fail "The fix failed its checks: see the log, and the artifact for the patch"
 echo "$result"
