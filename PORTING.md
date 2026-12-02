@@ -382,11 +382,14 @@ noted. Rates worded otherwise are older and may not compare.
   normally, the next `_newContextForReuse` often hangs. Upstream's client hangs too, with a new
   browser per attempt (41/60 launched, 45/60 connected, on 2 vCPU with a busy core), but not when
   the import hangs, as in upstream's test (0/60 each). Cause unproven.
-- **Video without the last frames** (VI-021, VI-028, VI-030, Chromium): the last frame of the video
-  is sometimes still white, from before the page turned red. Upstream's client does too, with a new
-  browser per attempt (VI-021 6/100 on 2 vCPU with a busy core; VI-028, also a new process, 65/150
-  on 4 vCPU, but 0/150 with a 100 ms pause between `newPage` and `setContent`). VI-028's rate varied
-  a lot between runs, why is unproven; VI-030 (video with tracing) is likely the same.
+- **Video without the last frames** (VI-021, VI-028, VI-029, VI-030, Chromium): the last frame of
+  the video is sometimes still white, from before the page turned red. Upstream's client does too,
+  with a new browser per attempt (VI-021 6/100 on 2 vCPU with a busy core; VI-028, also a new
+  process, 65/150 on 4 vCPU, but 0/150 with a 100 ms pause between `newPage` and `setContent`).
+  VI-028's rate varied a lot between runs, why is unproven; VI-030 (video with tracing) is likely
+  the same, and VI-029 (2/71 on 2 vCPU, oldest lane, new process per attempt; 0/40 with a busy loop
+  per CPU; a failing run's video lasted 1.00 s, a passing one's 5.32 s). We didn't loop upstream's
+  client on VI-029; upstream's CI has 9/1812 on Chromium Linux, the latest with the same error.
 - **Re-added unnamed cookie** (CO-040, WebKit): after the page sets an unnamed cookie and
   `context.cookies()` is re-added, `document.cookie` is sometimes "unnamed-via-add-cookies" instead
   of "unnamed-via-js". Upstream's client does too (1/300 on 2 vCPU with a busy core, in one process
