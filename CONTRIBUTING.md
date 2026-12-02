@@ -67,14 +67,19 @@ job: the tagged commit's tests on RWX, dispatched with the `RWX_RELEASE_TOKEN` s
 
 - RWX outage, or the job lost its connection to RWX: rerun the failed job later
   (`gh run rerun <run-id> --failed`). RWX reuses the tasks that passed on that commit.
-- RWX stays down: wait until `quality` is green on the tagged commit, then cancel the run if
-  `release-tests` still runs, so it can't publish too. Check what the publish job would: the tag is on
-  `main` and matches `@version`, and hex.pm has no live or staged release of the version yet. Then, as an
-  owner of the Hex package, from a clean checkout of the tag, run `mix local.hex --force` (`--wait`
-  needs a recent Hex), `mix deps.get` and `mix hex.publish --wait`. Once the release is live, create
-  the GitHub release with
-  `gh release create v<version> --verify-tag --title "Playwright <version>" --notes-file <file>`
-  (the version's CHANGELOG.md section; `--prerelease` for a release candidate).
+- RWX stays down: publish by hand, only if `release-tests` failed or hangs. If it passed, the
+  workflow publishes.
+  1. Wait until `quality` is green on the tagged commit.
+  2. Stop the workflow, whose publish job starts once `release-tests` passes too: if the run isn't
+     completed, `gh run cancel <run-id>`, until `gh run view <run-id> --json status,conclusion` says
+     `completed`. Don't rerun it afterwards.
+  3. Only then check what the publish job would: the tag is on `main` and matches `@version`. Check
+     that hex.pm has no live or staged release of the version, too.
+  4. As an owner of the Hex package, from a clean checkout of the tag: `mix local.hex --force`
+     (`--wait` needs a recent Hex), `mix deps.get`, `mix hex.publish --wait`.
+  5. Once the release is live, create the GitHub release:
+     `gh release create v<version> --verify-tag --title "Playwright <version>" --notes-file <file>`
+     (the version's CHANGELOG.md section; `--prerelease` for a release candidate).
 
 `## [Unreleased]` gathers every change since the last final release, across the release
 candidates. For a final release, drop the `**RC only:**` entries first: the script refuses while
