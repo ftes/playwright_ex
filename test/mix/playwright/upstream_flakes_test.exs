@@ -48,6 +48,9 @@ defmodule Mix.Playwright.UpstreamFlakesTest do
     assert report =~ "untrusted):\n    red clip link\n    next\n"
     assert report =~ "https://x/1 t\n"
     refute report =~ ~r/(?!\n)[\p{Cc}\p{Cf}]/u
+
+    long = UpstreamFlakes.report(data([%{row | "error" => String.duplicate("x", 5000)}]), "AW-005", [])
+    assert long |> String.graphemes() |> Enum.count(&(&1 == "x")) < 1100
   end
 
   test "newest/1: from the default branch, not a fork's or an expired one" do

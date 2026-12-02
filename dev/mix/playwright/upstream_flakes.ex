@@ -69,11 +69,13 @@ defmodule Mix.Playwright.UpstreamFlakes do
     end
   end
 
-  # Terminal escape sequences, then every other control or invisible formatting character.
+  # Upstream's text can be anybody's: without terminal escape sequences and every other control or
+  # invisible formatting character, and bounded.
   defp clean(text) do
     text
     |> String.replace(~r/\e\[[0-9;?]*[ -\/]*[@-~]|\e\][^\a\e]*(\a|\e\\)/, "")
     |> String.replace(~r/(?!\n)[\p{Cc}\p{Cf}]/u, "")
+    |> String.slice(0, 1000)
   end
 
   @doc "The merged upstream PRs that name the test in their title or description, newest first."
