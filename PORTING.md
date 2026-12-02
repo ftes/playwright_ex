@@ -227,7 +227,7 @@ test, starts with a prefix, then says why:
 | `upstream skip:`, `upstream fixme:`, `upstream fail:` | upstream's `skip`, `fixme` or `fail` annotation | a tag under upstream's condition, on the ported body; unconditional (bodiless) only when the condition holds in every run here (headless, out-of-process driver) |
 | `env:` | host or browser behaviour, confirmed with upstream's Node client | a tag |
 | `ci:` | fails on CI only | a tag |
-| `flaky:` | fails intermittently | a tag |
+| `flaky:` | fails intermittently, and retries aren't enough (below) | a tag |
 | `headed:` | a headed test with no display to run on | a tag |
 
 - Tags keep upstream's conditions: `it.skip(browserName === 'webkit')` is `@tag skip:
@@ -242,6 +242,9 @@ test, starts with a prefix, then says why:
 - A `not ported:` reason that only lists API names (`not ported: Page.emulateMedia`) is stale
   once one of them is ported: port the test then. If the test still needs something missing,
   say so in words (`not ported: Page.removeAllListeners behavior option`).
+- Skip a flaky test (`flaky:`) only if it takes other tests down or retries don't recover it.
+  Otherwise it runs, and is listed under "Upstream issues to re-check" once upstream's own client
+  was seen failing the same way.
 - `PW_UNSKIP=env,flaky` runs the tests those prefixes skip (bump step 6).
 
 ## Bumping the pinned version
@@ -313,32 +316,62 @@ branch. The updater does not edit its own parity checks.
 
 ### Upstream issues to re-check
 
-Problems upstream's own client has too; re-check on each bump, drop what's fixed.
+Problems upstream's own client has too; re-check on each bump, drop what's fixed. A flaky test's
+entry names the test IDs, then the browser, after its title: (AW-005, NE-017, WebKit).
 
 - **macOS WebKit `env:` skips** (9 tests, macOS 26: the proxy for localhost, 127.0.0.1 and
   link-local targets, `colorScheme: null` on a dark host): upstream's client fails them too;
   Linux CI passes.
-- **Chromium worker hang** (`workers_test`, tagged flaky): upstream's client hangs too (6/510
-  under 2-CPU load). A Chromium bug, reproduced with a bare CDP client: microsoft/playwright#43922
-  was closed as https://issues.chromium.org/issues/582409894. Re-check when that is fixed.
+- **Chromium worker hang** (WO-014, Chromium): Chromium sometimes fetches the iframe's `worker.js`
+  but never auto-attaches the worker (no `Target.attachedToTarget`, so no page `worker` event).
+  Upstream's client hangs too (6/510 under 2-CPU load; this client ~3%, on a just-launched Chromium
+  12/157 on a 2-CPU RWX runner). A Chromium bug, reproduced with a bare CDP client:
+  microsoft/playwright#43922 was closed as https://issues.chromium.org/issues/582409894. Re-check
+  when that is fixed.
 - **HTTPS proxy closing mid-handshake**: a FIN during the TLS handshake crashes the driver with an
   unhandled `TLSSocket` error (bundled `https-proxy-agent`), so tests avoid it. Reported as
   microsoft/playwright#43996, GH #130.
-- **Firefox file chooser race** (FC-020, skipped on Firefox): Juggler's `FilePickerOverride`
-  (Firefox 1572) decides interception when the parent process creates the picker, after
-  `Page.fileChooserOpened`. A waiter that unsubscribes on arrival can disable it first, so a native
-  picker opens and the input's next click opens none. Upstream's client fails it too (2/20 on a
-  just-launched Firefox), GH #149, reported as microsoft/playwright#44143.
-- **WebKit empty body after a cut-off request** (NE-143, skipped on WebKit): after
-  `loadingFailed(cancelled)`, WebKit usually answers `Network.getResponseBody` with "Missing content
-  of resource", which the server turns into the "navigated away" error, but sometimes with
-  `{"body": ""}`, so `text()` resolves `""`. Upstream's client does too (1/910 alone, 2/708 under
-  load). microsoft/playwright#43508's fix covers Chromium only. GH #245.
-- **Headed Chromium crash closing a context with a pending beforeunload dialog** (HE-003, tagged
-  flaky on Chromium): on Linux under Xvfb, `context.close()` after the server dismisses the dialog
+- **Firefox file chooser race** (FC-020, Firefox): skipped (`flaky:`), as each retry launches a new
+  Firefox, where this client fails 29/60 on a 2-CPU RWX runner (1 of 32 runs failed after Captain's
+  3 retries too). Juggler's `FilePickerOverride` (Firefox 1572) decides interception when the parent
+  process creates the picker, after `Page.fileChooserOpened`. A waiter that unsubscribes on arrival
+  can disable it first, so a native picker opens and the input's next click opens none. Upstream's
+  client fails it too (2/20 on a just-launched Firefox), GH #149, reported as
+  microsoft/playwright#44143.
+- **WebKit empty body after a cut-off request** (NE-143, WebKit): after `loadingFailed(cancelled)`,
+  WebKit usually answers `Network.getResponseBody` with "Missing content of resource", which the
+  server turns into the "navigated away" error, but sometimes with `{"body": ""}`, so `text()`
+  resolves `""`. Upstream's client does too (1/910 alone, 2/708 under load; this client 59/364 on a
+  just-launched WebKit on a 2-CPU RWX runner). microsoft/playwright#43508's fix covers Chromium
+  only. GH #245.
+- **Headed Chromium crash closing a context with a pending beforeunload dialog** (HE-003, Chromium):
+  skipped (`flaky:`). On Linux under Xvfb, `context.close()` after the server dismisses the dialog
   sometimes crashes the browser (crashpad lines in the browser log), so it raises
   `TargetClosedError` and the next tests on that browser fail too. Upstream's client crashes too
   (4/20 on a 2-CPU RWX runner, this client 1/20; 5 of 74 GHA runs). Not seen on macOS.
+- **WebSocket route races** (BC-082, WS-023, Chromium): BC-082 sends on `window.ws` once the test
+  server has the connection, which can come before the page's mock WebSocket opens ("Still in
+  CONNECTING state"). In WS-023 the server side sometimes sees close code 1001 instead of the
+  route's 3009, or the page logs a late `error` event. Upstream's client fails both under 2-CPU load
+  (BC-082 99/300, WS-023 80/300; this client 72/100 and 8/100).
+- **Clicking a button that closes its popup** (PO-028, Chromium): `click` sometimes raises
+  `TargetClosedError` after "performing click action" (upstream's fixme covers Firefox). Upstream's
+  client does too (9/300 under 2-CPU load; this client 6/100, 6 of 80 GHA runs).
+- **IndexedDB connection after `storageState`** (ST-019, WebKit): a `deleteDatabase` right after
+  `storageState({ indexedDB: true })` is sometimes blocked, so microsoft/playwright#42258's fix
+  doesn't hold on WebKit. Upstream's client is blocked too (133/300 under 2-CPU load; this client
+  55/100).
+- **Form post after a click** (AW-005, NE-017, WebKit): WebKit sometimes reports the navigation a
+  submit button's form post requests only after the click's signal barrier is released
+  (`inputActionEpilogue` is a no-op there), so `click` returns before the request. Upstream's client
+  fails both too (221/300 and 210/300 under 2-CPU load; this client 72/100 and 84/100; 10 and 4 of
+  80 GHA runs).
+- **Video without the last frames** (VI-021, VI-028, VI-030, Chromium): the last frame of the video
+  is sometimes still white, from before the page turned red. Upstream's client does too (VI-021
+  6/100, VI-028 1/100 under 2-CPU load); VI-030 (video with tracing) is likely the same.
+- **Cookie set by the page not stored yet** (CO-040, WebKit): `context.cookies()` sometimes runs
+  before WebKit stored the cookie the page set with `document.cookie`, so re-adding its result
+  restores the old one. Upstream's client does too (1/300 under load; this client 2/100).
 - **`toMatchAriaSnapshot` with `.not` and a missing file**: with `updateSnapshots` `none`, `all` or
   `changed` the matcher compares an empty template, which never matches, so it passes.
   `toHaveScreenshot` rejects this case with `handleMissingNegated`.
