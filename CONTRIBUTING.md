@@ -28,6 +28,23 @@ human and agent reviews alike.
 - A PR fixes its issue. Edge cases and gaps that predate it are follow-ups: note them
   instead of adding code for them in the PR.
 
+## Flaky tests
+
+`mix playwright.flakes AW-005` shows how flaky a test is in upstream's own CI: the counts per browser
+and OS, the latest error, and merged upstream PRs that name it. `upstream-flakes.yml` collects the
+data weekly from the test results database that CI publishes (about a month), from runs of main only.
+
+- Our CI is Linux, so compare with its Linux jobs. Headed runs are only those of its Chromium rolls,
+  counted with the others.
+- "Stopped" (no flake in the last 7 days where the weeks before let expect at least 3) and "newly
+  flaky" (at least 3, and 3 times the expected) are hints. Upstream's fix may reach us only with the
+  next bump.
+- Evidence: the same failure in upstream's CI shows that upstream's client fails this way too, not
+  that the rates match or that our port adds nothing. No sighting proves nothing. For more, loop
+  upstream's own spec with upstream's client under the conditions ours failed in. Note a rate's
+  conditions (driver version, process and browser per attempt, load): rates measured differently
+  don't compare. Call a cause nobody traced unproven.
+
 ## Releasing
 
 Releases run from a checkout of [ftes/ci](https://github.com/ftes/ci), with `gh` logged in as a
