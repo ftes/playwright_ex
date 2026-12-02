@@ -3,13 +3,15 @@
 #
 #   rwx run .rwx/loop.yml --init browser=webkit --init repeat=100 --init 'command=mix test test/a_test.exs:12'
 #
-# No Captain, so that it doesn't distort the flaky counts. The layers below `loop` are ci.yml's, whose
-# text they repeat to share its cache.
+# No Captain, so that it doesn't distort the flaky counts. The layers below `loop` follow ci.yml's, for
+# one lane; those with the same text (code, driver, browser) share its cache.
 on:
   cli:
     init:
       ref: ${{ event.git.sha }}
       browser: chromium
+      lane: newest
+      cpus: "2"
       repeat: "40"
       shards: "2"
       max-failures: "1000"
@@ -26,6 +28,22 @@ defaults:
     memory: 8gb
 
 aliases:
+  # As ci.yml's: what compile doesn't read.
+  code-filter: &code-filter
+    - "!.agents"
+    - "!.claude"
+    - "!.coderabbit.yaml"
+    - "!.github"
+    - "!.gitignore"
+    - "!.rwx"
+    - "!AGENTS.md"
+    - "!CHANGELOG.md"
+    - "!CONTRIBUTING.md"
+    - "!PORTING.md"
+    - "!docs"
+    - "!renovate.json"
+    - "!scripts"
+
   driver-files: &driver-files
     - lib/playwright/driver.ex
     - lib/playwright/application.ex
@@ -50,40 +68,41 @@ tasks:
       repository: https://github.com/ftes/playwright_ex.git
       ref: ${{ init.ref }}
 
-  - key: versions-newest
+  - key: versions
     use: code
-    call: rwx/tool-versions 1.1.0
-    filter: [.tool-versions]
+    filter: [.tool-versions, .tool-versions.oldest]
+    run: |
+      if [ "$LANE" = oldest ]; then file=.tool-versions.oldest; else file=.tool-versions; fi
+      awk '$1 == "erlang" {printf "%s", $2}' "$file" > "$RWX_VALUES/erlang"
+      # elixir-lang/install picks the build for the installed OTP itself.
+      awk '$1 == "elixir" {sub(/-otp-.*/, "", $2); printf "%s", $2}' "$file" > "$RWX_VALUES/elixir"
+    env: {LANE: "${{ init.lane }}"}
 
-  - key: erlang-newest
+  - key: erlang
     call: erlang/install 1.2.1
     with:
-      erlang-version: ${{ tasks.versions-newest.values.erlang }}
+      erlang-version: ${{ tasks.versions.values.erlang }}
 
-  - key: elixir-version
-    run: echo -n "${NEWEST%-otp-*}" > "$RWX_VALUES/newest"
-    env:
-      NEWEST: ${{ tasks.versions-newest.values.elixir }}
-
-  - key: elixir-newest
-    use: erlang-newest
+  - key: elixir
+    use: erlang
     call: elixir-lang/install 1.2.1
     with:
-      elixir-version: ${{ tasks.elixir-version.values.newest }}
+      elixir-version: ${{ tasks.versions.values.elixir }}
 
-  - key: deps-newest
-    use: [code, elixir-newest]
-    env: {MIX_ENV: test, LANE: newest}
-    filter: [mix.exs, mix.lock, config/**/*]
+  - key: deps
+    use: [code, elixir]
+    env: {MIX_ENV: test, LANE: "${{ init.lane }}"}
+    filter: [mix.exs, mix.lock, mix.lock.oldest, config/**/*]
     run: *deps-run
 
-  - key: compile-newest
-    use: deps-newest
+  - key: compile
+    use: deps
     env: {MIX_ENV: test}
-    run: mix compile --warnings-as-errors
+    filter: *code-filter
+    run: mix compile
 
-  - key: driver-newest
-    use: [code, elixir-newest]
+  - key: driver
+    use: [code, elixir]
     filter: *driver-files
     run: elixir -r lib/playwright/application.ex -r lib/playwright/driver.ex -e ':ok = Playwright.Driver.install()'
 
@@ -105,12 +124,13 @@ tasks:
       sudo apt-get clean
     env: {BROWSER: "${{ init.browser }}"}
 
-  # 2 CPUs, as most of ci.yml's test tasks. For WebKit's partitions and connect tasks, which run on 4,
-  # add ci.yml's four-cpus here as `runner` (not to `defaults`, whose change misses the layers' cache).
-  # `max-failures` is per shard. Never a cache hit: the result line's time is this run's. `load`: a busy loop per CPU beside it.
+  # `cpus`: 2, as most of ci.yml's test tasks; WebKit's partitions and connect tasks have 4.
+  # `max-failures` is per shard. `load`: a busy loop per CPU beside it. Never a cache hit: the result
+  # line's time is this run's.
   # A Node script finds the driver's playwright-core in $PW_CORE, as with scripts/linux/run.
   - key: loop
-    use: [compile-newest, driver-newest, browser]
+    use: [compile, driver, browser]
+    runner: {cpus: "${{ init.cpus }}", memory: 8gb}
     cache: false
     timeout: 30m
     parallel: ${{ init.shards }}
@@ -122,6 +142,7 @@ tasks:
       MIX_ENV: test
       DISPLAY: ":99"
       BROWSER: ${{ init.browser }}
+      LANE: ${{ init.lane }}
       HEADED: ${{ init.headed }}
       COMMAND: ${{ init.command }}
       REPEAT: ${{ init.repeat }}
@@ -130,21 +151,22 @@ tasks:
     run: |
       driver=$(echo ~/.cache/playwright/"$(cat DRIVER_VERSION)"/linux-*)
       export PW_CORE="$driver/package" PATH="$driver:$PATH"
+      elixir --version
       mix playwright.upstream
+      passed=
       if [ "$LOAD" = true ]; then for _ in $(seq "$(nproc)"); do (while :; do :; done) & done; fi
       ran=0 failed=0
       while [ $((ran * RWX_PARALLEL_TOTAL + RWX_PARALLEL_INDEX)) -lt "$REPEAT" ] && [ "$failed" -lt "$MAX_FAILURES" ]; do
         ran=$((ran + 1))
-        rc=0; bash -c "$COMMAND" > /tmp/log 2>&1 || rc=$?
-        sed -i 's/\x1b\[[0-9;]*m//g' /tmp/log
-        # Nothing measured: no test ran, or one was skipped. So name a single test.
-        if grep -Eq '^Result: (0 tests|.*skipped)' /tmp/log || { [ "$rc" != 0 ] && [[ $COMMAND == *"mix test"* ]] && ! grep -q '^Failed: ' /tmp/log; }; then
-          cat /tmp/log; exit 1
-        fi
+        rc=0; bash .rwx/attempt.sh "$COMMAND" || rc=$?
+        # Nothing measured, as attempt.sh says: so name a single test. A flaky `setup_all` ends here too.
+        if [ "$rc" -gt 1 ]; then cat /tmp/log; exit 1; fi
         if [ "$rc" != 0 ]; then
           failed=$((failed + 1))
           echo "--- failure $failed, attempt $ran"; tail -n 80 /tmp/log
+        elif [ -z "$passed" ]; then
+          passed=1; echo "--- first pass, attempt $ran"; tail -n 8 /tmp/log
         fi
       done
       kill $(jobs -p) 2> /dev/null || true
-      echo "LOOP failed $failed of $ran, $BROWSER, $(nproc) CPUs, load $LOAD, $(date -u +%FT%TZ)"
+      echo "LOOP failed $failed of $ran, $BROWSER, $LANE lane, $(nproc) CPUs, load $LOAD, $(date -u +%FT%TZ)"
