@@ -105,7 +105,7 @@ tasks:
       sudo apt-get clean
     env: {BROWSER: "${{ init.browser }}"}
 
-  # Never a cache hit: the result line's time is this run's. `load`: a busy loop per CPU beside it.
+  # `max-failures` is per shard. Never a cache hit: the result line's time is this run's. `load`: a busy loop per CPU beside it.
   # A Node script finds the driver's playwright-core in $PW_CORE, as with scripts/linux/run.
   - key: loop
     use: [compile-newest, driver-newest, browser]
@@ -131,11 +131,12 @@ tasks:
       mix playwright.upstream
       if [ "$LOAD" = true ]; then for _ in $(seq "$(nproc)"); do (while :; do :; done) & done; fi
       ran=0 failed=0
-      while [ $((ran * RWX_PARALLEL_TOTAL)) -lt "$REPEAT" ] && [ "$failed" -lt "$MAX_FAILURES" ]; do
+      while [ $((ran * RWX_PARALLEL_TOTAL + RWX_PARALLEL_INDEX)) -lt "$REPEAT" ] && [ "$failed" -lt "$MAX_FAILURES" ]; do
         ran=$((ran + 1))
         rc=0; bash -c "$COMMAND" > /tmp/log 2>&1 || rc=$?
+        sed -i 's/\x1b\[[0-9;]*m//g' /tmp/log
         # Nothing measured: no test ran, or one was skipped. So name a single test.
-        if grep -Eq '^Result: (0 tests|.*skipped)' /tmp/log || { [ "$rc" != 0 ] && [[ $COMMAND == mix* ]] && ! grep -q '^Failed: ' /tmp/log; }; then
+        if grep -Eq '^Result: (0 tests|.*skipped)' /tmp/log || { [ "$rc" != 0 ] && [[ $COMMAND == *"mix test"* ]] && ! grep -q '^Failed: ' /tmp/log; }; then
           cat /tmp/log; exit 1
         fi
         if [ "$rc" != 0 ]; then

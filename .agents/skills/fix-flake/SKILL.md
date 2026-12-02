@@ -7,7 +7,7 @@ description: Use when asked to investigate or fix a flaky test, by its ID or the
 
 The goal is that the test reliably checks what upstream's test checks, by removing the cause of the
 flake. A skip, a retry, a weaker assertion, a longer timeout or a sleep only hides it. Never run
-headed tests on the Mac: use RWX (`headed=1` below).
+headed tests on the Mac: use RWX (`--init headed=1` below).
 
 ## 1. Pick it
 

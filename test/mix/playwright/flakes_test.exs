@@ -70,7 +70,7 @@ defmodule Mix.Playwright.FlakesTest do
   end
 
   defp row(id, browser, os, flaky, recent_flaky) do
-    %{"id" => id, "browser" => browser, "os" => os, "flaky" => flaky, "runs" => 700}
+    %{"id" => id, "browser" => browser, "os" => os, "flaky" => flaky, "runs" => 700, "error" => "untrusted"}
     |> Map.merge(%{"recent_flaky" => recent_flaky, "recent_runs" => 100})
   end
 
@@ -80,8 +80,10 @@ defmodule Mix.Playwright.FlakesTest do
     upstream = data([row("AA-001", "webkit", "linux", 4, 4), row("AA-002", "webkit", "macos", 4, 4)])
     counts = %{"newest-webkit" => [flake("AA-001 a", 1), flake("AA-002 b", 9)]}
 
-    assert [%{test: "AA-001", trend: "newly flaky", status: "rare"}, %{test: "AA-002", upstream: nil}] =
+    assert [%{test: "AA-001", trend: "newly flaky", status: "rare"} = first, %{test: "AA-002", upstream: nil}] =
              rank(counts, upstream: upstream)
+
+    refute Map.has_key?(first.upstream, "error")
   end
 
   test "summary/3" do

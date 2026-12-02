@@ -77,7 +77,8 @@ defmodule Mix.Playwright.Flakes do
         count: count,
         tasks: tasks,
         status: status(key in known, count),
-        upstream: linux,
+        # Only numbers: `mix playwright.flakes` cleans and labels upstream's texts.
+        upstream: linux && Map.take(linux, ~w(flaky runs recent_flaky recent_runs)),
         trend: linux && UpstreamFlakes.trend(linux)
       }
     end)

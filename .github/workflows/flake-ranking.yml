@@ -3,7 +3,7 @@ name: Flake ranking
 # Ranks the tests RWX's retries recovered. See CONTRIBUTING.md, "Flaky tests".
 on:
   schedule:
-    # Captain counts the last 7 days, so weekly misses nothing. After upstream-flakes.yml (02:17).
+    # Weekly, as Captain counts the last 7 days. After upstream-flakes.yml (02:17).
     - cron: "17 8 * * 1"
   workflow_dispatch:
 
