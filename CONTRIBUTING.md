@@ -67,11 +67,12 @@ job: the tagged commit's tests on RWX, dispatched with the `RWX_RELEASE_TOKEN` s
 
 - RWX outage, or the job lost its connection to RWX: rerun the failed job later
   (`gh run rerun <run-id> --failed`). RWX reuses the tasks that passed on that commit.
-- RWX stays down: cancel the run if it still runs, so it can't publish too. Check what the publish
-  job would: `quality` is green on the tagged commit, the tag is on `main` and matches `@version`, and
-  hex.pm has no live or staged release of the version yet. Then, as an owner of the Hex package, from
-  a clean checkout of the tag, run `mix local.hex --force` (`--wait` needs a recent Hex),
-  `mix deps.get` and `mix hex.publish --wait`. Once the release is live, create the GitHub release with
+- RWX stays down: wait until `quality` is green on the tagged commit, then cancel the run if
+  `release-tests` still runs, so it can't publish too. Check what the publish job would: the tag is on
+  `main` and matches `@version`, and hex.pm has no live or staged release of the version yet. Then, as an
+  owner of the Hex package, from a clean checkout of the tag, run `mix local.hex --force` (`--wait`
+  needs a recent Hex), `mix deps.get` and `mix hex.publish --wait`. Once the release is live, create
+  the GitHub release with
   `gh release create v<version> --verify-tag --title "Playwright <version>" --notes-file <file>`
   (the version's CHANGELOG.md section; `--prerelease` for a release candidate).
 
