@@ -43,7 +43,9 @@ defmodule Playwright.SupervisorTest do
   @tag :tmp_dir
   test "a driver that exits before it answers initialize fails the start", %{tmp_dir: tmp_dir} do
     executable = Path.join(tmp_dir, "playwright")
-    File.write!(executable, "#!/bin/sh\nexit 3\n")
+    # Reads of `initialize` first: a write after the exit closes the port with `:epipe`, without the
+    # exit status.
+    File.write!(executable, "#!/bin/sh\nhead -c 1 >/dev/null\nexit 3\n")
     File.chmod!(executable, 0o755)
 
     assert {:error, {{:shutdown, {:failed_to_start_child, _, {:shutdown, {:driver_closed, 3}}}}, _}} =
