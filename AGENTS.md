@@ -28,7 +28,14 @@ Read them before changing ported code. When reviewing a change or fixing review 
   `rwx lint .rwx/ci.yml`, and `rwx run .rwx/ci.yml` runs it without pushing, from a git checkout:
   it patches only the uncommitted changes git sees ("Included a git patch" in its output); without
   `.git`, as in a jj workspace, it silently runs the pushed commit.
-- Several PRs for one goal go in a GitHub stack: `ci.yml` runs Build and lint and the tests only
+- CI runs cost money: open PRs as drafts (no CI) and keep them in draft until done, then mark ready.
+  Done: `mix check` is green, and a subagent with fresh context has reviewed the whole diff against
+  [Reviewing](CONTRIBUTING.md#reviewing) and its valid findings are fixed. This replaces rounds of
+  CodeRabbit feedback, fix and rerun. Agents on RWX and the nightly improvement do the same before
+  they open a PR; upstream ports open as drafts, so review them before marking ready. Answer the PR's
+  review in one push, with all fixes. RWX runs firefox and the oldest lane only on main, for releases,
+  on PRs labelled `full-ci` and with `rwx run .rwx/ci.yml --init full=true`.
+- Several PRs for one goal go in a GitHub stack: `ci.yml` and RWX run lint and the tests only
   on a stack's top PR, and not on drafts. Open drafts, each `--base` the previous branch, run
   `gh stack link --base main <bottom> … <top>` (a `--base` chain alone isn't a stack), then mark
   ready top first.

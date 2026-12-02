@@ -29,12 +29,17 @@ defmodule Mix.Playwright.FlakesTest do
     Flakes.rank(counts, @suites, Flakes.known(@porting), opts[:upstream])
   end
 
-  test "suites/1: every CI task with a suite, with its browser" do
+  # `:repo_files`: reads files that `.rwx/ci.yml` hides from its test tasks. Its parity task runs these.
+  @tag :repo_files
+  test "suites/1 and known/1 parse .rwx/ci.yml and PORTING.md" do
     suites = ".rwx/ci.yml" |> File.read!() |> Flakes.suites()
 
     assert suites["playwright_ex-newest-webkit"] == %{browser: "webkit", task: "test-newest-webkit"}
     assert suites["playwright_ex-newest-firefox-headful"] == %{browser: "firefox", task: "headful-firefox"}
+    assert {"AW-005", "webkit"} in ("PORTING.md" |> File.read!() |> Flakes.known())
+  end
 
+  test "suites/1: every CI task with a suite, with its browser" do
     parsed = "  - key: a\n    env: {CAPTAIN_SUITE_ID: a, BROWSER: webkit}\n"
     assert Flakes.suites(parsed) == %{"a" => %{browser: "webkit", task: "a"}}
     unparsed = "  - key: b\n    env:\n      CAPTAIN_SUITE_ID: b\n      BROWSER: webkit\n"
@@ -44,7 +49,6 @@ defmodule Mix.Playwright.FlakesTest do
 
   test "known/1: the IDs and browsers after an entry's title" do
     assert Flakes.known(@porting) == MapSet.new([{"AW-005", "webkit"}, {"NE-017", "webkit"}])
-    assert {"AW-005", "webkit"} in ("PORTING.md" |> File.read!() |> Flakes.known())
   end
 
   test "rank/4: sums the suites of a browser, most frequent first, without undefined suites" do
