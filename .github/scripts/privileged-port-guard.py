@@ -64,7 +64,7 @@ def main(mode):
         branch = os.environ["BRANCH"]
         expected = None if mode == "snapshot" else os.environ["EXPECTED_HEAD"]
         pr = json.loads(capture("gh", "api", f"repos/{repo}/pulls/{number}"))
-        review_nightly = (mode == "review" and re.fullmatch(r"opencode/nightly-[0-9]+", branch) is not None
+        review_nightly = (mode == "review" and re.fullmatch(r"opencode/nightly-[0-9]+|flaky/[\w./-]+", branch) is not None
                           and pr["user"]["login"] == "opencode-agent[bot]")
         head = current_head(pr, repo, branch, expected, review_nightly=review_nightly)
         if head and subprocess.run(["git", "cat-file", "-e", f"{head}^{{commit}}"],

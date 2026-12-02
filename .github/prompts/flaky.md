@@ -1,5 +1,10 @@
-Find out why one test is flaky: it sometimes fails, and passes when retried. Read `AGENTS.md`,
-`PORTING.md` and `tmp/flake.json`:
+A test is flaky: it sometimes fails, and passes when retried. The goal is that it reliably checks what
+upstream's test checks, by removing the cause of the flake. A change that only makes the failure less
+visible (a skip, a retry, a weaker assertion, a longer timeout, a sleep) isn't a fix: if that's all
+you have, answer `unclear`. Where our test differs from upstream's, make it match, assertions and
+timeouts included, and name the upstream source (file and test) in the summary.
+
+Read `AGENTS.md`, `PORTING.md` and `tmp/flake.json`:
 
 - `test`, `browser`, `file`: the test. `count`: its flakes in 7 days of our CI.
 - `failure`: one failure on main, with ExUnit's report.
@@ -24,19 +29,13 @@ Verdicts:
   failure. Make them match.
 - `unclear`: anything else. Make no edits. This is a good answer.
 
-Rules:
+Separate what was observed (the failure, upstream's sightings, a difference in the code) from the cause
+you infer. A cause nobody traced is "unproven": say so, in the entry and in the summary. Upstream
+failing the same way doesn't prove that the rates match: give a rate only with its conditions (driver
+version, process and browser per attempt, load), and don't compare rates measured under different ones.
+No sighting upstream proves nothing.
 
-- Separate what was observed (the failure, upstream's sightings, a difference in the code) from the
-  cause you infer. A cause nobody traced is "unproven": say so, in the entry and in the summary.
-- Upstream failing the same way doesn't prove that the rates match. Don't compare rates measured
-  under different conditions (driver version, process and browser per attempt, load), and give a
-  rate only with its conditions. No sighting upstream proves nothing.
-- Never add a skip, an exclusion or a retry to a test.
-- A fix may edit or remove assertions, and add timeouts, sleeps or tags in tests, where that makes
-  our test match upstream's spec or is the faithful port. Justify each such change by upstream's
-  source, naming the file and the test's identifier in the summary.
-- Never weaken an assertion or raise a timeout only to make the test pass: answer `unclear`.
-- Keep a fix to what the cause needs: at most 15 files and 500 changed lines.
+At most 15 files and 500 changed lines, in existing files.
 
 The summary is the PR's description: plain sentences, at most 3000
 characters, without Markdown, links, backticks, brackets, angle brackets, # or @.

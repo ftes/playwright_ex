@@ -27,6 +27,8 @@ human and agent reviews alike.
 - Follow how the codebase already does the same thing. A new pattern needs a reason.
 - A PR fixes its issue. Edge cases and gaps that predate it are follow-ups: note them
   instead of adding code for them in the PR.
+- On a `flaky/` PR, check that the change removes the cause of the flake rather than hiding the
+  failure.
 
 ## Flaky tests
 
@@ -42,11 +44,11 @@ entry, or nothing. Try the ranking with a dry run (the dispatch default). It nee
   count; a Playwright bump resets that), nor for 30 days after an attempt (3 if the agent's session
   failed), whose result is the run's `flaky-attempt-*` artifact. Tests that flake only headed or
   with Selenium, or share their name with another in the file, are ranked, not looked at.
-- A fix has at most 15 files and 500 changed lines. It may change assertions, timeouts, sleeps and
-  tags in tests where upstream's source justifies it; skips, exclusions and retries in tests are
-  rejected. The notice at the top of the PR names the changed test files and what stands out in
-  them. It is a reading aid, not a check: review every test change. The fixed test must pass 20 times
-  in a row; its result under CPU load is only reported.
+- The workflow checks a patch's scope only: the paths, at most 15 files and 500 changed lines, and for
+  a fix that the picked test passed 20 times in a row (its result under CPU load is only reported).
+  Whether it is a good fix is for review. Nothing reviews or tests a draft (CodeRabbit may even
+  approve it as skipped): mark it ready to get CI, CodeRabbit and OpenCode's review, then decide.
+  OpenCode only comments, as the PR is its own app's, and reads the diff from a checkout of main.
 - Evidence: the same failure in upstream's CI shows that upstream's client fails this way too, not
   that the rates match or that our port adds nothing. No sighting proves nothing. For more, loop
   upstream's own spec with upstream's client under the conditions ours failed in. Note a rate's

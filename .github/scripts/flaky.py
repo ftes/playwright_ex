@@ -23,16 +23,6 @@ MAX_FILES, MAX_LINES = 15, 500
 # 500 scattered lines with their context.
 MAX_PATCH = 400_000
 VERDICTS = {"upstream": "Record upstream flake", "port": "Fix flaky", "test": "Fix flaky"}
-# In the changed lines of a test file. Never: test_helper.exs excludes these tags.
-HIDES = r"^\+.*(skip|exclude|retr(y|ies)|tag\W+(stress|perf|headed)\b)"
-ASSERTIONS = "edits or removes assertions"
-# Allowed where upstream's source has it: the PR points the reviewer to them.
-NOTES = {
-    ASSERTIONS: r"^-.*(assert|refute|expect)",
-    "adds or changes a timeout": r"^\+.*timeout",
-    "adds or changes a sleep": r"^\+.*sleep",
-    "adds or changes a tag": r"^\+.*@\w*tag\b",
-}
 
 
 def slug(flake):
@@ -154,17 +144,15 @@ def changes(name, **options):
 
 
 def check(verdict, flake, **options):
-    """Check the staged patch, which the model wrote, on both sides of the artifact.
+    """Check the scope of the staged patch, which the model wrote, on both sides of the artifact.
 
-    Returns what a reviewer should look at closely: `[(note, file)]`."""
+    Its quality is for the PR's reviews."""
     raw = git("diff", "--cached", "--raw", "--no-renames", "-z", "HEAD", **options)
     fields = raw.rstrip(b"\0").split(b"\0") if raw else []
     names = [os.fsdecode(name) for name in fields[1::2]]
     require(0 < len(names) <= MAX_FILES, "Unexpected number of changed files")
     for header, name in zip(fields[::2], names, strict=True):
-        # The names go into the PR's Markdown.
-        require(allowed(name) and re.fullmatch(r"[\w./-]+", name, re.ASCII)
-                and header[1:].split()[:2] == [b"100644"] * 2, f"Unexpected path or mode: {name!r}")
+        require(allowed(name) and header[1:].split()[:2] == [b"100644"] * 2, f"Unexpected path or mode: {name!r}")
     lines = {name: changes(name, **options) for name in names}
     require(sum(map(len, lines.values())) <= MAX_LINES, "The patch is too long")
     if verdict == "upstream":
@@ -173,20 +161,8 @@ def check(verdict, flake, **options):
         added = " ".join(" ".join(line[1:].split()) for line in entry)
         require(all(line[0] == "+" for line in entry) and flake["evidence"] and flake["evidence"] in added
                 and flake["test"] in added, "Expected a PORTING.md entry with the given evidence")
-        return []
+        return
     require("PORTING.md" not in names, "A fix doesn't record an upstream flake")
-    notes = []
-    for name in names:
-        if not name.startswith("test/"):
-            continue
-        text = "\n".join(lines[name])
-        require(not re.search(HIDES, text, re.IGNORECASE | re.MULTILINE), "The patch adds a skip, exclude or retry to a test")
-        found = [(note, name) for note, pattern in NOTES.items() if re.search(pattern, text, re.IGNORECASE | re.MULTILINE)]
-        # Changed code can weaken an assertion it doesn't name: one of its later lines, `|| true`, `if`.
-        if (ASSERTIONS, name) not in found and re.search(r"^[+-][^\S\n]*[^\s#]", text, re.MULTILINE):
-            found.append(("changes other test code, maybe around an assertion", name))
-        notes += found
-    return notes
 
 
 def infer(context, proposal):
@@ -248,7 +224,8 @@ def load(proposal):
     require(flake["verdict"] in VERDICTS, "Unexpected verdict")
     require((proposal / "patch").stat().st_size <= MAX_PATCH, "The patch is too large")
     git("apply", "--index", "--whitespace=nowarn", proposal / "patch")
-    return flake, check(flake["verdict"], flake)
+    check(flake["verdict"], flake)
+    return flake
 
 
 def load_result():
@@ -259,18 +236,13 @@ def load_result():
     return f"Under CPU load it passed {passed} of 20 runs (not compared with the unpatched code)."
 
 
-def body(flake, notes, text):
-    files = {}
-    for note, name in notes:
-        files.setdefault(note, []).append(f"`{name}`")
-    warning = "; ".join(f"{note} ({', '.join(names)})" for note, names in files.items())
-    warning = f"> [!WARNING]\n> Check closely: {warning}.\n\n" if warning else ""
+def body(flake, text):
     summary = flake["summary"]
     # The model read logs and upstream's output: no markup, links or mentions from it.
     if re.search(r"[<>`@#\[\]]|://|/agent\b", summary) or len(summary) > 3000:
         summary = "The agent's summary is in the run's artifact."
     upstream = f"\n\nUpstream: {flake['evidence']}." if flake["evidence"] else ""
-    return (f"{warning}{summary}{upstream}\n\nOurs: {flake['count']} flakes in 7 days on RWX (all branches, Captain's retries), e.g. "
+    return (f"{summary}{upstream}\n\nOurs: {flake['count']} flakes in 7 days on RWX (all branches, Captain's retries), e.g. "
             f"[this run](https://cloud.rwx.com/ftes/runs/{flake['failure']['run']}). {text}\n\n"
             f"Investigated in https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
 
@@ -278,13 +250,13 @@ def body(flake, notes, text):
 def publish(proposal, context):
     # Not the proposal's copy: the job that ran the model wrote that one.
     trusted = json.loads((context / "flake.json").read_text())
-    flake, notes = load(proposal)
+    flake = load(proposal)
     require(all(flake[key] == value for key, value in trusted.items()), "The proposal is for another test")
     fix = flake["verdict"] != "upstream"
     url = publication().publish_draft(
         repository="ftes/playwright_ex", base=os.environ["BASE"], parent=os.environ["EXPECTED_BASE"], branch=branch(flake),
         title=f"{VERDICTS[flake['verdict']]} {slug(flake)}",
-        body=body(flake, notes, f"The test passed 20 times in a row; that doesn't prove the fix. {load_result()}" if fix else ""),
+        body=body(flake, f"The test passed 20 times in a row; that doesn't prove the fix. {load_result()}" if fix else ""),
         commit_body=f"Verdict: {flake['verdict']}",
     )
     print(url or "Already handled.")
@@ -299,7 +271,7 @@ def main(phase):
     elif phase == "infer":
         infer(context, proposal)
     elif phase == "apply":
-        failed = load(proposal)[0]
+        failed = load(proposal)
         report("file", failed["file"])
         report("name", failed["failure"]["name"])
         report("tests", failed["failure"]["tests"])
