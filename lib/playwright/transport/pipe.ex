@@ -21,8 +21,8 @@ defmodule Playwright.Transport.Pipe do
       concatenation per chunk.
     * The connection process (`Playwright.Runtime.Conn`) hands over the messages of one of its
       turns together (`send_messages/2`), written with one port command.
-    * `on_close` gets the driver's exit status (`nil` after `close/1`), for the log of a lost
-      driver (`Playwright.OutOfProcess`); upstream's `onclose` takes none.
+    * `on_close` gets the driver's exit status (`nil` after `close/1`, or if the port closed without
+      one), for the log of a lost driver (`Playwright.OutOfProcess`); upstream's `onclose` takes none.
     * A message that cannot be encoded (a string that is not UTF-8, a term JSON has no form for)
       is not written, and this process lives on: a call is answered with an error through
       `on_message`, so only it fails; another message is logged. Upstream, `JSON.stringify`
@@ -48,7 +48,8 @@ defmodule Playwright.Transport.Pipe do
   @doc """
   Options: `:executable` (`{program, args}`, see `Playwright.Driver.executable/1`),
   `:env`, `:on_message` (1-arity, called in this process), `:on_close` (1-arity, called
-  once when the driver exits, with its exit status, or `close/1` is called, with `nil`).
+  once when the driver exits, with its exit status, or with `nil` when `close/1` is called or a
+  message is sent to a port that closed without an exit status).
   """
   def start_link(opts), do: GenServer.start_link(__MODULE__, Map.new(opts))
 
