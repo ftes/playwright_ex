@@ -27,9 +27,17 @@ on:
         ref: ${{ event.git.sha }}
         pr: ""
         fresh: "false"
+  # A release's tests: ci.yml's release-tests job dispatches the tagged commit, whose definition and
+  # code RWX then runs. No ref parameter: it could name other code than `--ref`, the commit RWX reports.
+  dispatch:
+    key: playwright_ex-release-tests
+    init:
+      ref: ${{ event.git.sha }}
+      pr: ""
+      fresh: "false"
 
 # A new push to a PR cancels its running CI (keyed on the PR number: forks can share a branch
-# name); main and cli runs stay outside, so every push gets a result.
+# name); main, cli and dispatched runs stay outside, so every push gets a result.
 concurrency-pools:
   - id: ftes/playwright_ex:pr-${{ init.pr }}
     if: ${{ init.pr != '' }}
