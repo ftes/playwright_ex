@@ -242,9 +242,9 @@ test, starts with a prefix, then says why:
 - A `not ported:` reason that only lists API names (`not ported: Page.emulateMedia`) is stale
   once one of them is ported: port the test then. If the test still needs something missing,
   say so in words (`not ported: Page.removeAllListeners behavior option`).
-- Skip a flaky test (`flaky:`) only if it takes other tests down or retries don't recover it.
-  Otherwise it runs, and is listed under "Upstream issues to re-check" once upstream's own client
-  was seen failing the same way.
+- Skip a flaky test (`flaky:`) only if it takes other tests down or Captain's 3 retries on RWX don't
+  recover it. Otherwise it runs, and is listed under "Upstream issues to re-check" once upstream's
+  own client was seen failing the same way.
 - `PW_UNSKIP=env,flaky` runs the tests those prefixes skip (bump step 6).
 
 ## Bumping the pinned version
@@ -341,9 +341,9 @@ entry names the test IDs, then the browser, after its title: (AW-005, NE-017, We
 - **WebKit empty body after a cut-off request** (NE-143, WebKit): after `loadingFailed(cancelled)`,
   WebKit usually answers `Network.getResponseBody` with "Missing content of resource", which the
   server turns into the "navigated away" error, but sometimes with `{"body": ""}`, so `text()`
-  resolves `""`. Upstream's client does too (1/910 alone, 2/708 under load; this client 59/364 on a
-  just-launched WebKit on a 2-CPU RWX runner). microsoft/playwright#43508's fix covers Chromium
-  only. GH #245.
+  resolves `""`. Upstream's client does too: 26/300 with a new process and WebKit per attempt, as
+  `mix test` has (this client 30/300), and 96/300 in one process (1.65.2, unloaded 2-CPU RWX
+  runner). microsoft/playwright#43508's fix covers Chromium only. GH #245.
 - **Headed Chromium crash closing a context with a pending beforeunload dialog** (HE-003, Chromium):
   skipped (`flaky:`). On Linux under Xvfb, `context.close()` after the server dismisses the dialog
   sometimes crashes the browser (crashpad lines in the browser log), so it raises
@@ -353,25 +353,22 @@ entry names the test IDs, then the browser, after its title: (AW-005, NE-017, We
   server has the connection, which can come before the page's mock WebSocket opens ("Still in
   CONNECTING state"). In WS-023 the server side sometimes sees close code 1001 instead of the
   route's 3009, or the page logs a late `error` event. Upstream's client fails both under 2-CPU load
-  (BC-082 99/300, WS-023 80/300; this client 72/100 and 8/100).
+  (BC-082 99/300, WS-023 80/300).
 - **Clicking a button that closes its popup** (PO-028, Chromium): `click` sometimes raises
   `TargetClosedError` after "performing click action" (upstream's fixme covers Firefox). Upstream's
-  client does too (9/300 under 2-CPU load; this client 6/100, 6 of 80 GHA runs).
+  client does too (9/300 under 2-CPU load).
 - **IndexedDB connection after `storageState`** (ST-019, WebKit): a `deleteDatabase` right after
-  `storageState({ indexedDB: true })` is sometimes blocked, so microsoft/playwright#42258's fix
-  doesn't hold on WebKit. Upstream's client is blocked too (133/300 under 2-CPU load; this client
-  55/100).
-- **Form post after a click** (AW-005, NE-017, WebKit): WebKit sometimes reports the navigation a
-  submit button's form post requests only after the click's signal barrier is released
-  (`inputActionEpilogue` is a no-op there), so `click` returns before the request. Upstream's client
-  fails both too (221/300 and 210/300 under 2-CPU load; this client 72/100 and 84/100; 10 and 4 of
-  80 GHA runs).
+  `storageState({ indexedDB: true })` is sometimes blocked. Upstream's client is blocked too
+  (133/300 under 2-CPU load).
+- **Form post after a click** (AW-005, NE-017, WebKit): `click` on a submit button sometimes returns
+  before the form post's request or navigation is seen. Upstream's client fails both too (221/300
+  and 210/300 under 2-CPU load).
 - **Video without the last frames** (VI-021, VI-028, VI-030, Chromium): the last frame of the video
   is sometimes still white, from before the page turned red. Upstream's client does too (VI-021
   6/100, VI-028 1/100 under 2-CPU load); VI-030 (video with tracing) is likely the same.
-- **Cookie set by the page not stored yet** (CO-040, WebKit): `context.cookies()` sometimes runs
-  before WebKit stored the cookie the page set with `document.cookie`, so re-adding its result
-  restores the old one. Upstream's client does too (1/300 under load; this client 2/100).
+- **Re-added unnamed cookie** (CO-040, WebKit): after the page sets an unnamed cookie and
+  `context.cookies()` is re-added, `document.cookie` is sometimes "unnamed-via-add-cookies" instead
+  of "unnamed-via-js". Upstream's client does too (1/300 under load).
 - **`toMatchAriaSnapshot` with `.not` and a missing file**: with `updateSnapshots` `none`, `all` or
   `changed` the matcher compares an empty template, which never matches, so it passes.
   `toHaveScreenshot` rejects this case with `handleMissingNegated`.
