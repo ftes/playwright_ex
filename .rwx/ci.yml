@@ -18,14 +18,19 @@ on:
     pull_request:
       - actions: [opened, reopened, synchronize, ready_for_review]
         if: ${{ !event.github.pull_request.pull_request.draft }}
+        # A fork's run waits for an org member to start it: pending until then, not green (the default).
+        status-checks: &pr-status
+          start-manually-behavior: waiting
         init:
           ref: ${{ event.git.sha }}
           pr: ${{ event.github.pull_request.number }}
           fresh: "false"
           full: "false"
-      # Only a `labeled` event has `label`: an expression referencing a missing field fails the trigger.
+      # RWX evaluates `if` on every pull_request event, and a missing field fails the run ("failed to
+      # start", as this check's status). Only a `labeled` event has `label`, so `action` comes first.
       - actions: [labeled]
-        if: ${{ !event.github.pull_request.pull_request.draft && event.github.pull_request.label.name == 'full-ci' }}
+        if: ${{ event.github.pull_request.action == 'labeled' && !event.github.pull_request.pull_request.draft && event.github.pull_request.label.name == 'full-ci' }}
+        status-checks: *pr-status
         init:
           ref: ${{ event.git.sha }}
           pr: ${{ event.github.pull_request.number }}
