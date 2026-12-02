@@ -318,8 +318,9 @@ branch. The updater does not edit its own parity checks.
 
 Problems upstream's own client has too; re-check on each bump, drop what's fixed. A flaky test's
 entry names the test IDs, then the browser, after its title: (AW-005, NE-017, WebKit). Several fail
-far more on few CPUs, and upstream's main Linux jobs have 64 cores. "2 vCPU" and "4 vCPU" below are
-RWX runners, unloaded unless noted. Rates worded otherwise are older and may not compare.
+far more on few CPUs: upstream's main Linux jobs have 64 cores; when measured, our RWX tasks had 2
+vCPU with two test modules at once. "2 vCPU" and "4 vCPU" below are RWX runners, unloaded unless
+noted. Rates worded otherwise are older and may not compare.
 
 - **macOS WebKit `env:` skips** (9 tests, macOS 26: the proxy for localhost, 127.0.0.1 and
   link-local targets, `colorScheme: null` on a dark host): upstream's client fails them too;
