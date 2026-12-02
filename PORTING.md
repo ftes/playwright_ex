@@ -261,14 +261,19 @@ branch. The updater does not edit its own parity checks.
 
 1. Start in upstream with `git diff --name-status vA vB` (no path filter). Use the full list
    to spot new, moved or deleted sources as well as changes to existing ports. Then run
-   `mix playwright.checksums <driver> <node>` in this repo (Node bumped only if Python's `NODE_VERSION`
-   was): writes the repo-root `DRIVER_VERSION` and `NODE_VERSION` and the checksums.
+   `mix playwright.checksums <driver> <node>` in this repo: writes the repo-root `DRIVER_VERSION`
+   and `NODE_VERSION` and the checksums. `<node>` is the latest Node LTS (the first with `lts` in
+   https://nodejs.org/dist/index.json), the rule of upstream's `utils/build/update-playwright-node.mjs`
+   and playwright-python's `scripts/update_node_version.py`. Don't look it up by Python's release
+   tag: its patch numbers differ from the driver's (Python 1.65.3 drives 1.65.2).
 2. `mix playwright.gen.protocol` and `mix playwright.gen.api`, commit the generated diff.
 3. Read the upstream hunks (`git diff vA vB -- <paths>`) for the sources in
    [Where things go](#where-things-go), including hand-ported helpers such as
    `packages/isomorphic/stringUtils.ts` and `packages/protocol/src/serializers.ts`.
    The [updater's `paths` list](.github/scripts/upstream-port.sh) selects its detailed diff;
    check the remaining filenames from step 1 for changes that affect the port too.
+   A `jest-*` bump in `package.json` or `package-lock.json` can change
+   `Playwright.Matchers.MatcherUtils`, ported from Jest: read Jest's own diff.
    Port the applicable hunks, including changed spec bodies and skip conditions.
    - Read the runner's diff as well, from this repo:
      `git -C <upstream> diff vA vB -- $(mix playwright.runner_sources)`: every runner file
