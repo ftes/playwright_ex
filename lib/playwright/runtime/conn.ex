@@ -332,23 +332,7 @@ defmodule Playwright.Runtime.Conn do
   def handle_call({:run, fun, token}, from, state) do
     {result, steps, wakes} = collect(fn -> catch_run(fun) end)
     state = drop_unwakes(state)
-    frame = %{steps: steps, blocked: nil, from: from, result: result, wakes: wakes}
-    nested = nested?(state, token)
-
-    state =
-      cond do
-        steps == [] ->
-          GenServer.reply(from, result)
-          # Part of the running dispatch (a listener the barrier waits for): held back.
-          if nested, do: hold_wakes(state, wakes), else: send_wakes(state, wakes)
-
-        nested or state.frames == [] ->
-          push_frame(state, frame)
-
-        true ->
-          %{state | queue: :queue.in({:frame, frame}, state.queue)}
-      end
-
+    state = schedule(state, new_frame(steps, wakes, from, result), nested?(state, token))
     {:noreply, state |> drain() |> flush_out()}
   end
 
@@ -378,16 +362,7 @@ defmodule Playwright.Runtime.Conn do
     with {:raise, kind, reason, stacktrace} <- result,
          do: Logger.error("Uncaught in connection: " <> Exception.format(kind, reason, stacktrace))
 
-    frame = %{steps: steps, blocked: nil, from: nil, result: nil, wakes: wakes}
-
-    state =
-      cond do
-        steps == [] -> send_wakes(state, wakes)
-        state.frames == [] -> push_frame(state, frame)
-        true -> %{state | queue: :queue.in({:frame, frame}, state.queue)}
-      end
-
-    {:noreply, state |> drain() |> flush_out()}
+    {:noreply, state |> schedule(new_frame(steps, wakes), false) |> drain() |> flush_out()}
   end
 
   @impl true
@@ -503,6 +478,21 @@ defmodule Playwright.Runtime.Conn do
   defp nested?(%{frames: [%{blocked: {inv, _, _}} | _]}, inv), do: true
   defp nested?(_state, _token), do: false
 
+  # `from` and `result` are the reply of a `run/2` call, nil for a cast or a dispatch.
+  defp new_frame(steps, wakes, from \\ nil, result \\ nil),
+    do: %{steps: steps, blocked: nil, from: from, result: result, wakes: wakes}
+
+  # A run's frame: done at once without steps (the reply, then its wake-ups), else on top of the
+  # stack when nested or idle, else queued. A cast's frame is never nested.
+  defp schedule(state, %{steps: []} = frame, nested) do
+    if frame.from, do: GenServer.reply(frame.from, frame.result)
+    # Part of the running dispatch (a listener the barrier waits for): held back.
+    if nested, do: hold_wakes(state, frame.wakes), else: send_wakes(state, frame.wakes)
+  end
+
+  defp schedule(%{frames: frames} = state, frame, nested) when nested or frames == [], do: push_frame(state, frame)
+  defp schedule(state, frame, _nested), do: %{state | queue: :queue.in({:frame, frame}, state.queue)}
+
   # A frame's wake-ups are held until the stack is empty.
   defp push_frame(state, frame),
     do: hold_wakes(%{state | frames: [Map.delete(frame, :wakes) | state.frames]}, frame.wakes)
@@ -551,7 +541,7 @@ defmodule Playwright.Runtime.Conn do
       {{:value, {:msg, message}}, queue} ->
         {_, steps, wakes} = collect(fn -> dispatch(message, state) end)
         state = %{state | queue: queue}
-        drain(push_frame(state, %{steps: steps, blocked: nil, from: nil, result: nil, wakes: wakes}))
+        drain(push_frame(state, new_frame(steps, wakes)))
 
       {{:value, {:frame, frame}}, queue} ->
         drain(push_frame(%{state | queue: queue}, frame))
