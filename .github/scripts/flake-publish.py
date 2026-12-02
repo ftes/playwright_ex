@@ -78,6 +78,7 @@ def main(artifact):
     if verdict == "UNCLEAR":
         print(report(first, f"Unclear: {title}", f"{intro}The agent skips this test on this browser while the issue is open. [This run]({run})"))
         return
+    require(verdict == "FIXED" or re.fullmatch("[A-Z]{2}-[0-9]{3}", name), "UPSTREAM is only for tests with an upstream ID")
     commit = os.environ["COMMIT"]
     require(re.fullmatch(port.SHA, commit), "Invalid commit")
     git("merge-base", "--is-ancestor", commit, "HEAD")

@@ -62,7 +62,7 @@ defmodule Mix.Tasks.Playwright.Flakes.Pick do
   @doc "Why the agent can't work on it, or `nil`."
   def skip(%{"test" => test, "file" => file, "tasks" => tasks} = flake, prs, issues \\ []) do
     first = "Test: `#{clean(test)}` on #{flake["browser"]}"
-    issue = Enum.find(issues, &(hd(String.split(&1["body"] || "", ~r/\R/)) == first))
+    issue = Enum.find(issues, &(hd(String.split(&1["body"] || "", ~r/\R/u)) == first))
 
     cond do
       not Enum.any?(tasks, &(&1 =~ @lane)) -> "headed or Selenium only"

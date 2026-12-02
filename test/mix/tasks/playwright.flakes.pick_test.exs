@@ -40,9 +40,9 @@ defmodule Mix.Tasks.Playwright.Flakes.PickTest do
 
     # As flake-publish.py opens it. The rest of its body is the model's.
     issue = &[%{"number" => 7, "body" => &1}]
-    flake = Map.put(flake, "browser", "webkit")
-    assert Pick.skip(flake, [], issue.("Test: `BC-075` on webkit\r\n\r\nx")) == "issue #7 is open"
-    assert Pick.skip(flake, [], issue.("Test: `BC-075` on firefox\nTest: `BC-075` on webkit")) == nil
+    flake = Map.merge(flake, %{"test" => "✅ Å", "browser" => "webkit"})
+    assert Pick.skip(flake, [], issue.("Test: `✅ Å` on webkit\r\n\r\nx")) == "issue #7 is open"
+    assert Pick.skip(flake, [], issue.("Test: `✅ Å` on firefox\nTest: `✅ Å` on webkit")) == nil
     assert Pick.skip(flake, [], issue.(nil)) == nil
   end
 

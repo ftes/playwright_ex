@@ -24,7 +24,7 @@ Finish with /tmp/out/summary.md, at most 2500 characters. Its first line is the 
 
 - `FIXED`: the skill's conditions for a fix are met.
 - `UPSTREAM`: those for a PORTING.md entry are, with a failure from your own run. Say "likely" or
-  "unproven" in the entry where it is.
+  "unproven" in the entry where it is. Only for a test with an upstream ID (AW-005), not a native one.
 - `UNCLEAR`: neither. Revert your changes. Name the best hypothesis and what would test it. That is a good
   result, a guessed fix isn't.
 
