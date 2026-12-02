@@ -28,6 +28,25 @@ human and agent reviews alike.
 - A PR fixes its issue. Edge cases and gaps that predate it are follow-ups: note them
   instead of adding code for them in the PR.
 
+## Flaky tests
+
+`flaky-nightly.yml` ranks the tests that RWX's retries recovered (Captain's counts of the last 7
+days) in its job summary, next to how often upstream's own CI saw them flaky. OpenCode looks at one
+new one a night, if it failed on main too: it opens a draft PR with a small fix or with a PORTING.md
+entry, or nothing. Try the ranking with a dry run (the dispatch default). It needs the
+`RWX_ACCESS_TOKEN` secret.
+
+- Known upstream flakes are the entries under PORTING.md's "Upstream issues to re-check" that name
+  test IDs and a browser. The workflow skips them until their rate on RWX triples within a week.
+- A test is not looked at again while it has a `flaky/<driver>/<test>-<browser>` PR (closed ones
+  count; a Playwright bump resets that), nor for 30 days after an attempt, whose result is the run's
+  `flaky-attempt-*` artifact.
+- Evidence: the same failure in upstream's CI shows that upstream's client fails this way too, not
+  that the rates match or that our port adds nothing. No sighting proves nothing. For more, loop
+  upstream's own spec with upstream's client under the conditions ours failed in. Note a rate's
+  conditions (driver version, process and browser per attempt, load): rates measured differently
+  don't compare. Call a cause nobody traced unproven.
+
 ## Releasing
 
 Releases run from a checkout of [ftes/ci](https://github.com/ftes/ci), with `gh` logged in as a

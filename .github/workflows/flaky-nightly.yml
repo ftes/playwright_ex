@@ -1,0 +1,230 @@
+name: OpenCode flaky tests
+
+# Ranks the tests RWX saw flaky, and lets OpenCode look at one new one a night. See CONTRIBUTING.md,
+# "Flaky tests".
+on:
+  schedule:
+    # After RWX's nightly CI (03:00).
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Only rank and pick; no agent, no PR"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: flaky-nightly
+  cancel-in-progress: false
+
+env:
+  BASE: ${{ github.event.repository.default_branch }}
+  EXPECTED_BASE: ${{ github.sha }}
+  MIX_ENV: test
+
+jobs:
+  # `if` can't read secrets.
+  gate:
+    if: >-
+      github.repository == 'ftes/playwright_ex' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      ((github.event_name == 'schedule' && github.run_attempt == '1') ||
+       (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      token: ${{ steps.token.outputs.set }}
+    steps:
+      - id: token
+        env:
+          SET: ${{ secrets.RWX_ACCESS_TOKEN != '' }}
+        run: |
+          echo "set=$SET" >> "$GITHUB_OUTPUT"
+          if [[ $SET != true ]]; then echo "::notice::Skipped: the RWX_ACCESS_TOKEN secret is not set."; fi
+
+  rank:
+    needs: gate
+    if: needs.gate.outputs.token == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      slug: ${{ steps.pick.outputs.slug }}
+      browser: ${{ steps.pick.outputs.browser }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ftes/ci/setup@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+        with:
+          cache: "false"
+      - name: Install the RWX and DuckDB CLIs
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o bin/rwx https://github.com/rwx-cloud/rwx/releases/download/v3.39.1/rwx-linux-x86_64
+          curl -fsSL --retry 3 -o duckdb.tar.gz https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-cli-linux-amd64.tar.gz
+          sha256sum -c - <<'SUMS'
+          5ad2510f909d767e9f098ec53380f3c8d1ecb656e774adc6dc20ea7a63716cee  bin/rwx
+          b676268be4d39e4e41a904442c9796c9914e645cc085c7505f048f2c992b5eca  duckdb.tar.gz
+          SUMS
+          tar -xzf duckdb.tar.gz -C bin
+          chmod +x bin/rwx bin/duckdb
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Fetch our flaky tests from RWX
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RWX_ACCESS_TOKEN: ${{ secrets.RWX_ACCESS_TOKEN }}
+        run: bash .github/scripts/flaky-fetch.sh "$RUNNER_TEMP/flaky-data"
+      # 1.3 GB, 3 GB unpacked. Optional: without it the ranking says so, and nothing is recorded as
+      # an upstream flake.
+      - name: Fetch the flaky tests of upstream's CI
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sql="$PWD/.github/scripts/upstream-flakes.sql"
+          cd "$RUNNER_TEMP/flaky-data"
+          id=$(gh api "repos/microsoft/playwright/actions/artifacts?name=test-results-db&per_page=20" --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].id')
+          gh api "repos/microsoft/playwright/actions/artifacts/$id/zip" > db.zip
+          unzip -q db.zip test-results.duckdb
+          duckdb -readonly test-results.duckdb < "$sql"
+          rm db.zip test-results.duckdb
+      - name: Rank
+        run: |
+          mix compile
+          mix playwright.flakes "$RUNNER_TEMP/flaky-data" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flaky-ranking
+          path: ${{ runner.temp }}/flaky-data/ranking.json
+          if-no-files-found: error
+          retention-days: 14
+      - &publisher
+        uses: ftes/ci/trusted-publication@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+      - id: pick
+        name: Pick a flaky test that failed on main too
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RWX_ACCESS_TOKEN: ${{ secrets.RWX_ACCESS_TOKEN }}
+        run: python3 -I -B .github/scripts/flaky.py pick
+      - name: Add the pinned upstream sources
+        if: steps.pick.outputs.slug != ''
+        run: |
+          upstream=$(mix playwright.upstream | tail -n 1)
+          tar -czf "$RUNNER_TEMP/flaky-context/upstream.tar.gz" -C "$upstream" \
+            packages/playwright-core/src packages/playwright/src packages/injected/src packages/isomorphic \
+            tests/page tests/library tests/config
+      - id: upload
+        if: steps.pick.outputs.slug != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flaky-context-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/flaky-context
+          if-no-files-found: error
+          retention-days: 7
+
+  infer:
+    needs: rank
+    if: >-
+      needs.rank.outputs.slug != '' && !inputs.dry-run &&
+      (github.run_attempt == '1' || github.triggering_actor == github.repository_owner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.infer.outputs.verdict }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - *checkout
+      - &context
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.rank.outputs.artifact }}
+          path: ${{ runner.temp }}/flaky-context
+          merge-multiple: true
+      - uses: ftes/ci/opencode-install@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+      - *publisher
+      - id: infer
+        name: Investigate without shell access
+        env:
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: python3 -I -B .github/scripts/flaky.py infer
+      # Also the record that this test was looked at: it isn't picked again until this expires.
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flaky-attempt-${{ needs.rank.outputs.slug }}
+          path: ${{ runner.temp }}/flaky-proposal
+          if-no-files-found: error
+          retention-days: 30
+
+  verify:
+    needs: [rank, infer]
+    if: needs.infer.outputs.verdict == 'port' || needs.infer.outputs.verdict == 'test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    cache-mode: none
+    permissions:
+      contents: read
+    env:
+      BROWSER: ${{ needs.rank.outputs.browser }}
+    steps:
+      - *checkout
+      - &proposal
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.infer.outputs.artifact }}
+          path: ${{ runner.temp }}/flaky-proposal
+          merge-multiple: true
+      - uses: ftes/ci/setup@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+        with:
+          cache: "false"
+      - uses: ftes/ci/playwright-browser@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+        with:
+          cache: "false"
+          browser: ${{ needs.rank.outputs.browser }}
+          driver-dir: .
+      - id: apply
+        run: python3 -I -B .github/scripts/flaky.py apply
+      - name: Check the patch; the PR's CI runs the rest
+        run: |
+          mix format --check-formatted
+          mix compile --warnings-as-errors
+          mix credo
+          mix playwright.parity
+      - name: Repeat the test
+        env:
+          TEST: ${{ steps.apply.outputs.test }}
+        run: for _ in $(seq 20); do xvfb-run -a mix test "$TEST"; done
+
+  publish:
+    if: >-
+      !cancelled() && (github.run_attempt == '1' || github.triggering_actor == github.repository_owner) &&
+      (needs.verify.result == 'success' ||
+      (needs.infer.outputs.verdict == 'upstream' && needs.verify.result == 'skipped'))
+    needs: [rank, infer, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - *checkout
+      - *context
+      - *proposal
+      - *publisher
+      - name: Publish the checked patch as a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I -B .github/scripts/flaky.py publish
