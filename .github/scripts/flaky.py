@@ -182,9 +182,9 @@ def check(verdict, flake, **options):
         text = "\n".join(lines[name])
         require(not re.search(HIDES, text, re.IGNORECASE | re.MULTILINE), "The patch adds a skip, exclude or retry to a test")
         found = [(note, name) for note, pattern in NOTES.items() if re.search(pattern, text, re.IGNORECASE | re.MULTILINE)]
-        # An assertion's later lines don't name it.
-        if (ASSERTIONS, name) not in found and re.search(r"^-[^\S\n]*[^\s#]", text, re.MULTILINE):
-            found.append(("edits or removes other lines, maybe of an assertion", name))
+        # Changed code can weaken an assertion it doesn't name: one of its later lines, `|| true`, `if`.
+        if (ASSERTIONS, name) not in found and re.search(r"^[+-][^\S\n]*[^\s#]", text, re.MULTILINE):
+            found.append(("changes other test code, maybe around an assertion", name))
         notes += found
     return notes
 
