@@ -4,6 +4,13 @@ defmodule Playwright.Isomorphic.StringUtilsTest do
 
   import Playwright.Isomorphic.StringUtils, only: [normalize_white_space: 1]
 
+  test "normalize_white_space/1 leaves printable ASCII with single interior spaces unchanged" do
+    assert normalize_white_space("! Row 1 name ~") == "! Row 1 name ~"
+    assert normalize_white_space(" Row 1 name") == "Row 1 name"
+    assert normalize_white_space("Row 1 name ") == "Row 1 name"
+    assert normalize_white_space("Row 1  name") == "Row 1 name"
+  end
+
   test "normalize_white_space/1 strips zero-width spaces and soft hyphens" do
     assert normalize_white_space("a\u{200b}b\u{00ad}c") == "abc"
   end

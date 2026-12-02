@@ -56,13 +56,25 @@ defmodule Playwright.Isomorphic.StringUtils do
 
   def normalize_white_space(text) do
     # let result = normalizedWhitespaceCache?.get(text);  -- not ported
-    text
-    |> String.replace(~r/[\x{200b}\x{00ad}]/u, "")
-    |> String.replace(~r/\A#{@js_white_space}+|#{@js_white_space}+\z/u, "")
-    |> String.replace(~r/#{@js_white_space}+/u, " ")
 
-    # normalizedWhitespaceCache?.set(text, result);  -- not ported
+    # Elixir only: skip regex compilation and replacement for normalized printable ASCII.
+    if normalized_ascii?(text, true) do
+      text
+    else
+      text
+      |> String.replace(~r/[\x{200b}\x{00ad}]/u, "")
+      |> String.replace(~r/\A#{@js_white_space}+|#{@js_white_space}+\z/u, "")
+      |> String.replace(~r/#{@js_white_space}+/u, " ")
+
+      # normalizedWhitespaceCache?.set(text, result);  -- not ported
+    end
   end
+
+  # Elixir only: a space is allowed only between printable non-space bytes.
+  defp normalized_ascii?(<<?\s, rest::binary>>, false), do: normalized_ascii?(rest, true)
+  defp normalized_ascii?(<<byte, rest::binary>>, _) when byte in 0x21..0x7E, do: normalized_ascii?(rest, false)
+  defp normalized_ascii?(<<>>, after_space?), do: not after_space?
+  defp normalized_ascii?(_text, _after_space?), do: false
 
   def normalize_escaped_regex_quotes(source) do
     # This function reverses the effect of escapeRegexForSelector below.
