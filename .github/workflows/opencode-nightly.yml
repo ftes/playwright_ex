@@ -57,13 +57,13 @@ jobs:
           )
           echo "area=${areas[$((10#$(date -u +%j) % ${#areas[@]}))]}" >> "$GITHUB_OUTPUT"
       - id: select
-        uses: ftes/ci/opencode-nightly@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+        uses: ftes/ci/opencode-nightly@07b1a482d7b8fb1a8985a017112be74e7388bf05 # v1.0.29
         with:
           phase: select
           focus: ${{ env.ORIGINAL_FOCUS || steps.focus.outputs.area }}
       - name: Set up the trusted Mix formatter
         if: steps.select.outputs.eligible == 'true'
-        uses: ftes/ci/setup@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+        uses: ftes/ci/setup@07b1a482d7b8fb1a8985a017112be74e7388bf05 # v1.0.29
         with:
           cache: "false"
       # Only the repair job receives a sealed proposal from a rejected check.
@@ -75,7 +75,7 @@ jobs:
           path: ${{ runner.temp }}/failed
       - id: infer
         if: steps.select.outputs.eligible == 'true'
-        uses: ftes/ci/opencode-nightly@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+        uses: ftes/ci/opencode-nightly@07b1a482d7b8fb1a8985a017112be74e7388bf05 # v1.0.29
         with:
           phase: ${{ env.EDITOR_PHASE }}
           repair-diagnostic: ${{ env.CHECK_DIAGNOSTIC }}
@@ -115,7 +115,7 @@ jobs:
       diagnostic: ${{ steps.check.outputs.diagnostic }}
     steps: &check_steps
       - *checkout
-      - uses: ftes/ci/setup@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+      - uses: ftes/ci/setup@07b1a482d7b8fb1a8985a017112be74e7388bf05 # v1.0.29
         with:
           cache: "false"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -123,7 +123,7 @@ jobs:
           artifact-ids: ${{ env.PROPOSAL_ARTIFACT }}
           path: ${{ runner.temp }}/proposal
       - id: normalize
-        uses: ftes/ci/opencode-nightly@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+        uses: ftes/ci/opencode-nightly@07b1a482d7b8fb1a8985a017112be74e7388bf05 # v1.0.29
         with:
           phase: normalize
           edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
@@ -137,7 +137,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - if: steps.seal.outputs.artifact-id != ''
-        uses: ftes/ci/playwright-browser@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+        uses: ftes/ci/playwright-browser@07b1a482d7b8fb1a8985a017112be74e7388bf05 # v1.0.29
         with:
           cache: "false"
           browser: chromium
@@ -157,7 +157,7 @@ jobs:
         id: check
         continue-on-error: ${{ env.CAPTURE_DIAGNOSTIC == 'true' }}
         if: steps.seal.outputs.artifact-id != ''
-        uses: ftes/ci/opencode-nightly@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+        uses: ftes/ci/opencode-nightly@07b1a482d7b8fb1a8985a017112be74e7388bf05 # v1.0.29
         with:
           phase: verify
           capture-diagnostic: ${{ env.CAPTURE_DIAGNOSTIC == 'true' }}
@@ -221,7 +221,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.recheck.outputs.artifact || needs.verify.outputs.artifact }}
           path: ${{ runner.temp }}/normalized
-      - uses: ftes/ci/opencode-nightly@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+      - uses: ftes/ci/opencode-nightly@07b1a482d7b8fb1a8985a017112be74e7388bf05 # v1.0.29
         with:
           phase: publish
           edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
