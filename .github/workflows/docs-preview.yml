@@ -1,11 +1,10 @@
 name: ExDoc preview
 
-# CI calls this on labelled pushes. Adding the label to an existing PR only
-# needs the deployment check; RWX serves the HTML from its docs task.
+# The deployment check of a PR labelled `preview-docs`, on its pushes and when the label is added;
+# RWX serves the HTML from its docs task.
 on:
-  workflow_call:
   pull_request:
-    types: [labeled]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled]
 
 permissions: {}
 
@@ -14,7 +13,8 @@ jobs:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) &&
-      (github.event.action != 'labeled' || github.event.label.name == 'preview-docs')
+      (github.event.action == 'labeled' && github.event.label.name == 'preview-docs' ||
+      github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'preview-docs'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     concurrency:

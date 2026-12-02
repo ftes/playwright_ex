@@ -27,15 +27,12 @@ ExUnit.configure(exclude: exclude)
 
 # Our own tests (not mirrored from upstream, which get upstream's 30 s): tight, so a hang fails
 # fast. The slowest takes ~5 s (a 5 s navigation timeout) on each browser (2026-11-05, macOS);
-# longer ones carry their own `@tag timeout:` with the measurement. CI sets PW_GITHUB_FORMATTER
-# for GitHub Actions annotations, on its rerun of the failures too.
+# longer ones carry their own `@tag timeout:` with the measurement.
 ExUnit.start(
   timeout: 20_000,
   assert_receive_timeout: 10_000,
   max_cases: max_cases,
-  formatters:
-    [ExUnit.CLIFormatter, Playwright.FailuresFormatter, Playwright.ModuleTimesFormatter] ++
-      if(System.get_env("PW_GITHUB_FORMATTER", "") != "", do: [Playwright.Test.GitHubFormatter], else: [])
+  formatters: [ExUnit.CLIFormatter]
 )
 
 # The artifacts dirs of `Playwright.UpstreamCase`'s drivers. Registered first, so it runs after

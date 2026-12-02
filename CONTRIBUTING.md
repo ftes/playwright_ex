@@ -2,7 +2,8 @@
 
 1. `mix setup` installs dependencies, the pinned Playwright driver and Chromium.
 2. `mix test`, or `mix check` for CI's lint and one browser's tests (`BROWSER`); CI also runs the
-   other browsers, partitioned, and the Selenium and headed tests.
+   other browsers, partitioned, and the Selenium and headed tests. Firefox and the oldest lane run only
+   on main, for releases and on PRs labelled `full-ci`.
 3. Porting rules: [`PORTING.md`](PORTING.md); the why behind the design:
    [`docs/architecture.md`](docs/architecture.md); agent instructions: [`AGENTS.md`](AGENTS.md).
 
@@ -15,7 +16,8 @@ copy `.tool-versions.oldest` to `.tool-versions` and `mix.lock.oldest` to `mix.l
 unchanged from an empty `deps/`, as CI runs it. Then restore `.tool-versions` and `mix.lock`.
 Renovate never updates `mix.lock.oldest`. When `mix.exs` no longer accepts what it locks (a raised
 floor, or a dev dependency's new major), CI's oldest lane fails at setup with "deps.get changed
-mix.lock.oldest"; update the lock as above.
+mix.lock.oldest"; update the lock as above. Label a PR that changes `mix.exs`'s dependencies or
+`mix.lock.oldest` `full-ci`, so that lane runs on it.
 
 ## Previewing the docs
 
@@ -24,8 +26,7 @@ build. On a draft, only the docs and their prerequisites run. Marking it ready l
 that build. Pushes update the same URL, `https://playwright-ex-docs-pr-<number>--ftes.rwx.run/`.
 The usual stack rule applies. To retire the URL, remove the label, cancel or let any in-flight
 preview finish, then run `rwx apps disable playwright-ex-docs-pr-<number>` (RWX CLI v3.39.2).
-Idle sleep alone leaves the URL accessible. If RWX is unavailable, remove the label and push
-a new commit to have Actions check the docs; rerunning the old workflow uses its original labels.
+Idle sleep alone leaves the URL accessible.
 
 ## Reviewing
 
@@ -37,6 +38,15 @@ human and agent reviews alike.
 - Follow how the codebase already does the same thing. A new pattern needs a reason.
 - A PR fixes its issue. Edge cases and gaps that predate it are follow-ups: note them
   instead of adding code for them in the PR.
+
+## Pull requests from forks
+
+CI runs on RWX, which runs a fork's PR only with "Enable runs on forks" on in its settings for this
+repo. A maintainer then starts each run by hand, after looking at the changes, and again after each
+push. The check should stay pending until then, which no fork PR has confirmed yet: merge a fork's
+PR only after a link to its green RWX run on the PR's head. The logs need access to the RWX
+organization, so a maintainer posts the failures. `mix check` runs lint, parity and one browser's
+tests locally.
 
 ## Flaky tests
 
@@ -94,19 +104,18 @@ release/release.exs playwright_ex <version>
 ```
 
 It clones this repo into a temporary directory, commits "Release <version>" and "Start the next
-release", pushes `main` and tags the first commit. The tag runs CI (`ci.yml`) on the tagged
-commit; once every job passed, its publish job stages the release on Hex. Approve it on hex.pm;
-the job then creates the GitHub release.
-
-With the repo variable `RWX_RELEASE_TESTS` set to `true`, publishing also needs the `release-tests`
-job: the tagged commit's tests on RWX, dispatched with the `RWX_RELEASE_TOKEN` secret of the
-`release-tests` environment (limited to `v*` tags).
+release", pushes `main` and tags the first commit. The tag runs `.github/workflows/ci.yml`: its
+`release-tests` job runs the tagged commit's tests on RWX, dispatched with the `RWX_RELEASE_TOKEN`
+secret of the `release-tests` environment (limited to `v*` tags). Once they passed, its publish job
+stages the release on Hex. Approve it on hex.pm; the job then creates the GitHub release.
 
 - RWX outage, or the job lost its connection to RWX: rerun the failed job later
   (`gh run rerun <run-id> --failed`). RWX reuses the tasks that passed on that commit.
 - RWX stays down: publish by hand, only if `release-tests` failed or hangs. If it passed, the
   workflow publishes.
-  1. Wait until `quality` is green on the tagged commit.
+  1. No CI tests the tagged commit then. Check that `RWX: ci.yml (push)` is green on the "Start the
+     next release" commit after it, which `main`'s push ran and which should differ from the tag only in
+     the version and the changelog (`git diff <tag> <commit>`), and that `mix check` passes on the tag.
   2. Stop the workflow, whose publish job starts once `release-tests` passes too: if the run isn't
      completed, `gh run cancel <run-id>`, until `gh run view <run-id> --json status,conclusion` says
      `completed`. Don't rerun it afterwards.

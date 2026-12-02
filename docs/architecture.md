@@ -570,15 +570,15 @@ Stress and perf runs are manual, not CI.
 
 ## CI
 
-One matrix runs chromium, firefox and webkit on one Xvfb per job, split by `mix test --partitions`
-(test files round-robin) into 6 jobs for firefox and 3 each for the others; the aggregate `quality`
-job is the check to require, and every job blocks it. Test failures (exit 2) are rerun once with `--failed`; compile
-errors (exit 1) are not. One rerun rather than upstream's `retries: 3`, so flakes stay visible.
-`max_cases` is half the schedulers on CI, like Playwright's default workers (`PW_MAX_CASES`, or the
-workflow_dispatch input `max_cases`, overrides it). Headed tests run under xvfb with
-`HEADED=1 --only headed`, in each browser's first partition. deps and `_build` are cached, written
-on main only. A new push to a PR cancels its running CI; other runs (main, dispatched
-experiments) get a group of their own, so they are never cancelled or queued. Drafts and PRs below
-the top of a stack skip every job but `quality`, which reports green: the top PR's run tests the
-whole stack. A daily workflow checks npm for a new release and opens a draft PR that ports it per
-PORTING.
+CI runs on RWX (`.rwx/ci.yml`): lint, parity, and chromium, firefox and webkit, each split into
+partitions by Captain, under Xvfb. Firefox and the oldest lane run only on main, for releases and on
+PRs labelled `full-ci`. The check to require is RWX's status `RWX: ci.yml (pull request)`. Captain
+retries failed tests up to 3 times, as upstream's `retries: 3`, and counts the flaky ones; over 10
+failures aren't retried. `max_cases` is 2 (`PW_MAX_CASES`) in the partitions and connect
+tasks, and half the schedulers (1 on 2 vCPU) in the Selenium and headed ones. Headed tests run with
+`HEADED=1 --only headed` in a task per browser. A new push to a PR cancels its running CI; main,
+dispatched and CLI runs are never cancelled. RWX tests the PR's head, not its merge with main. Drafts
+start no run but a `preview-docs` label's docs preview; below the top of a stack CI is skipped, and
+the top PR's run tests the whole stack.
+GitHub Actions (`ci.yml`) only releases. A daily workflow checks npm for a new release and opens a
+draft PR that ports it per PORTING.
