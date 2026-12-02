@@ -6,7 +6,7 @@ on:
     # A release tag, from ftes/ci's release/release.exs.
     tags: ["v*"]
   # Runs no job: ftes/ci's usage-rules-sync.yml dispatches its `ci-workflow` after its push, and fails
-  # when it can't. The push itself starts RWX's run.
+  # when it can't. The push itself should start RWX's run (not seen yet with a GITHUB_TOKEN push).
   workflow_dispatch:
 
 # Each job asks for what it needs.

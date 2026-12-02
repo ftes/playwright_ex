@@ -574,7 +574,8 @@ CI runs on RWX (`.rwx/ci.yml`): lint, parity, and chromium, firefox and webkit, 
 partitions by Captain, under Xvfb. Firefox and the oldest lane run only on main, for releases and on
 PRs labelled `full-ci`. The check to require is RWX's status `RWX: ci.yml (pull request)`. Captain
 retries failed tests up to 3 times, as upstream's `retries: 3`, and counts the flaky ones; over 10
-failures aren't retried. `max_cases` is 2 (`PW_MAX_CASES`). Headed tests run with
+failures aren't retried. `max_cases` is 2 (`PW_MAX_CASES`) in the partitions and connect
+tasks, and half the schedulers (1 on 2 vCPU) in the Selenium and headed ones. Headed tests run with
 `HEADED=1 --only headed` in a task per browser. A new push to a PR cancels its running CI; main,
 dispatched and CLI runs are never cancelled. RWX tests the PR's head, not its merge with main. Drafts
 start no run; below the top of a stack the tests are skipped, and the top PR's run tests the whole stack.

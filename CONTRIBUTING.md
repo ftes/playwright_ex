@@ -30,9 +30,11 @@ human and agent reviews alike.
 
 ## Pull requests from forks
 
-CI runs on RWX. A fork's run starts only when a maintainer starts it, after looking at the changes, and
-again after each push; until then its check is pending. Its logs need access to the RWX organization,
-so a maintainer posts the failures. `mix check` runs lint, parity and one browser's tests locally.
+CI runs on RWX, which runs a fork's PR only with "Enable runs on forks" on in its settings for this
+repo. A maintainer then starts each run by hand, after looking at the changes, and again after each
+push. The check should stay pending until then; if it is green without a started run, nothing was
+tested. The logs need access to the RWX organization, so a maintainer posts the failures. `mix check`
+runs lint, parity and one browser's tests locally.
 
 ## Flaky tests
 
