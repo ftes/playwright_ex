@@ -64,12 +64,21 @@ base:
 
 defaults:
   # 4 vCPU (as GitHub Actions' test jobs) cost $1.47 a full run, 2 vCPU with more partitions $1.03
-  # (before later savings: $0.80 now).
+  # (before later savings: $0.80 and $0.95 in two runs). WebKit on 4 vCPU (four-cpus) adds about
+  # $0.03-0.08 a run.
   runner:
     cpus: 2
     memory: 8gb
 
 aliases:
+  # For WebKit's partitions and connect tasks: AW-004, AW-005 and NE-017 failed 13-20% on 2 vCPU, at
+  # most 2 of 800 on 4; RO-150 54 and 0 of 400. ST-019 improves but stays flaky (142 and 15 of 400).
+  # Still PW_MAX_CASES=2, as more would compete for the CPUs again. 8 GB as on 2 vCPU, and cheaper per
+  # vCPU than 16 GB.
+  four-cpus: &four-cpus
+    cpus: 4
+    memory: 8gb
+
   # What neither compile nor these test tasks read: a change to only these reuses their results. Compile
   # too, as its rebuilt output would miss the tests' cache. Not README.md and guides/, which tests read.
   # Negated only, so it keeps the rest of the workspace (deps and _build too). A test that does read
@@ -395,8 +404,9 @@ tasks:
 
   - key: test-newest-webkit
     <<: *test
+    runner: *four-cpus
     use: [compile-newest, driver-newest, browser-webkit, captain]
-    parallel: 7
+    parallel: 4
     env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-newest-webkit, BROWSER: webkit, WARNINGS_AS_ERRORS: "1"}
 
   - key: test-oldest-chromium
@@ -419,6 +429,7 @@ tasks:
 
   - key: connect-newest-webkit
     <<: *connect
+    runner: *four-cpus
     use: [compile-newest, driver-newest, browser-webkit, captain]
     env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-newest-webkit-connect, BROWSER: webkit, PART: "${{ parallel.part }}", WARNINGS_AS_ERRORS: "1"}
 
