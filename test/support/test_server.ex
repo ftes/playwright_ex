@@ -311,18 +311,43 @@ defmodule Playwright.TestServer do
   def send_resp(conn, status, status_message, body \\ "") do
     socket = raw_socket(conn)
     date = Calendar.strftime(DateTime.utc_now(), "%a, %d %b %Y %H:%M:%S GMT")
-    # Plug's default `cache-control` (Node sends none)
-    headers = conn.resp_headers -- [{"cache-control", "max-age=0, private, must-revalidate"}]
 
     ThousandIsland.Socket.send(socket, [
       "HTTP/1.1 #{status} #{status_message}\r\n",
-      for({name, value} <- headers, do: "#{name}: #{value}\r\n"),
+      raw_headers(conn),
       "date: #{date}\r\nconnection: close\r\ncontent-length: #{byte_size(body)}\r\n\r\n",
       body
     ])
 
     ThousandIsland.Socket.shutdown(socket, :write)
     TestServer.WebSocket._destroy(socket)
+  end
+
+  @doc """
+  `res.setHeader('Content-Length', content_length); res.end(body)` with a shorter `body`: Bandit
+  sends the body's own length, so this writes the response to the socket. Closes the connection
+  after 6 s, as Node does (`keepAliveTimeout` 5 s and 1 s of buffer).
+  """
+  @spec send_short_resp(Plug.Conn.t(), non_neg_integer(), iodata()) :: no_return()
+  def send_short_resp(conn, content_length, body) do
+    socket = raw_socket(conn)
+
+    ThousandIsland.Socket.send(socket, [
+      "HTTP/1.1 200 OK\r\n",
+      raw_headers(conn),
+      "connection: keep-alive\r\nkeep-alive: timeout=5\r\ncontent-length: #{content_length}\r\n\r\n",
+      body
+    ])
+
+    # Returns early once the client closes the connection.
+    ThousandIsland.Socket.recv(socket, 0, 6_000)
+    TestServer.WebSocket._destroy(socket)
+  end
+
+  # Without Plug's default `cache-control` (Node sends none).
+  defp raw_headers(conn) do
+    for {name, value} <- conn.resp_headers -- [{"cache-control", "max-age=0, private, must-revalidate"}],
+        do: "#{name}: #{value}\r\n"
   end
 
   defp raw_socket(%Plug.Conn{adapter: {Bandit.Adapter, %{transport: %{socket: socket}}}}), do: socket

@@ -57,6 +57,17 @@ defmodule Playwright.TestServerTest do
     assert {404, _, "File not found: " <> _} = request(server.prefix <> "/nope.html")
   end
 
+  test "send_short_resp/3 announces more than it sends and keeps the connection open", %{server: server} do
+    TestServer.set_route(server, "/short", &TestServer.send_short_resp(&1, 1000, "1"))
+    {:ok, socket} = :gen_tcp.connect({127, 0, 0, 1}, server.port, [:binary, active: false])
+    :ok = :gen_tcp.send(socket, "GET /short HTTP/1.1\r\nhost: localhost\r\n\r\n")
+    assert {:ok, response} = :gen_tcp.recv(socket, 0)
+    assert response =~ "content-length: 1000\r\n"
+    assert String.ends_with?(response, "\r\n\r\n1")
+    assert {:error, :timeout} = :gen_tcp.recv(socket, 0, 200)
+    :gen_tcp.close(socket)
+  end
+
   test "HTTP cache for the cached prefix", %{server: server} do
     assert {200, %{"last-modified" => _, "cache-control" => "public, max-age=31536000, no-cache"}, _} =
              request(server.prefix <> "/cached/one-style.html")

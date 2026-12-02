@@ -207,8 +207,7 @@ defmodule Playwright.Library.BrowsercontextReuseTest do
           |> Plug.Conn.put_resp_header("content-type", "application/javascript")
           # Sending excessive content length makes importScripts hang for
           # 5 seconds in Chromium, 6 seconds in Firefox and long time in WebKit.
-          |> Plug.Conn.put_resp_header("content-length", "1000")
-          |> Plug.Conn.send_resp(200, "1")
+          |> TestServer.send_short_resp(1000, "1")
         end)
 
         context = reused_context.(nil)
