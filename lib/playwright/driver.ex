@@ -58,8 +58,9 @@ defmodule Playwright.Driver do
   @external_resource @checksums_file
   @checksums @checksums_file |> File.read!() |> Code.eval_string() |> elem(0)
 
-  # One line each at the repo root, as playwright-python's DRIVER_VERSION and NODE_VERSION (whose
-  # Node version we follow). CI keys caches on them; upstream-check.sh reads DRIVER_VERSION.
+  # One line each at the repo root, as playwright-python's DRIVER_VERSION and NODE_VERSION (the
+  # latest Node LTS at the bump, see PORTING.md). CI keys caches on them; upstream-check.sh reads
+  # DRIVER_VERSION.
   @driver_version_file Path.join([__DIR__, "..", "..", "DRIVER_VERSION"])
   @node_version_file Path.join([__DIR__, "..", "..", "NODE_VERSION"])
   @external_resource @driver_version_file

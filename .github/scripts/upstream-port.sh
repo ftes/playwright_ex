@@ -77,12 +77,9 @@ case "$1" in
     FROM_SHA=$(tag_commit "$upstream" "$from")
     TO_SHA=$(tag_commit "$upstream" "$TO")
     fetch_sources
-    NODE=$(<NODE_VERSION)
-    python_sha=$(tag_commit https://github.com/microsoft/playwright-python.git "$TO")
-    if [[ -n $python_sha ]]; then
-      [[ $python_sha =~ $commit ]]
-      NODE=$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/microsoft/playwright-python/$python_sha/NODE_VERSION")
-    fi
+    # The latest LTS, as upstream's utils/build/update-playwright-node.mjs.
+    NODE=$(curl -fsSL --retry 3 https://nodejs.org/dist/index.json |
+      jq -er 'first(.[] | select(.lts)).version | ltrimstr("v")')
     install_deps
     generate_pins_and_protocol
     mkdir "$context"
@@ -90,7 +87,8 @@ case "$1" in
     {
       printf 'Playwright %s (%s) → %s (%s)\n\n' "$from" "$FROM_SHA" "$TO" "$TO_SHA"
       git -C "$PW_UPSTREAM" diff --stat "$FROM_SHA" "$TO_SHA"
-      git -C "$PW_UPSTREAM" diff --no-ext-diff --no-textconv "$FROM_SHA" "$TO_SHA" -- "${paths[@]}"
+      git -C "$PW_UPSTREAM" diff --no-ext-diff --no-textconv "$FROM_SHA" "$TO_SHA" -- "${paths[@]}" \
+        package.json package-lock.json
     } > "$context/upstream.diff"
     git -C "$PW_UPSTREAM" archive --format=tar.gz --output="$context/upstream.tar.gz" "$TO_SHA" -- "${paths[@]}"
     # Parity can fail until the semantic port. Preserve diagnostics for the model.
