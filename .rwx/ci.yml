@@ -90,19 +90,20 @@ aliases:
       - key: xvfb
         run: Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp
         ready-check: test -S /tmp/.X11-unix/X99
+    # Captain reads the suite from $CAPTAIN_SUITE_ID: given as an argument too, it would go to mix test.
     # Captain picks each partition's test files, balanced by their recorded durations (free for
     # results uploaded from RWX); RWX gives it the partition's index and total. Our JSON report's
     # paths are relative to test/ (upstream's rootDir), hence the trim. Without a report (a crash, a
     # compile error) or with a failed `setup_all` (whose error Captain can't parse) the task fails,
     # nothing retried. A failure in a module with several `parameterize:` sets of one project name can
-    # stay failed: Captain can't tell the sets' results apart.
+    # stay failed, as Captain can't tell the sets' results apart: name them (`parameters(name: …)`).
     run: |
       # Playwright.ModuleTimesFormatter's wall ms per module (setup_all included): the floor of a
       # partition's time, printed at the end.
       export PW_MODULE_TIMES_FILE=/tmp/module-times.txt
       # Keeps the tests' exit status: `head` closing the pipe fails sort (SIGPIPE) under pipefail.
       trap 'rc=$?; echo "Slowest modules:"; sort -rn /tmp/module-times.txt 2>/dev/null | head -n 5 || true; exit $rc' EXIT
-      captain run "$CAPTAIN_SUITE_ID" \
+      captain run \
         --language JavaScript --framework Playwright --test-results results/report.json \
         --partition-globs 'test/**/*_test.exs' --partition-trim-prefix test/ \
         --partition-command "mix test ${WARNINGS_AS_ERRORS:+--warnings-as-errors} --exclude module:$CONNECT_TEST $FORMATTERS --formatter Playwright.ModuleTimesFormatter {{ testFiles }}" \
@@ -133,7 +134,7 @@ aliases:
         run-server) filter="--only kind:run-server" ;;
         rest) filter="--exclude kind" ;;
       esac
-      captain run "$CAPTAIN_SUITE_ID" \
+      captain run \
         --language JavaScript --framework Playwright --test-results results/report.json \
         --command "mix test ${WARNINGS_AS_ERRORS:+--warnings-as-errors} test/upstream/library/browsertype_connect_test.exs $filter $FORMATTERS" \
         --retries 3 --max-tests-to-retry 10 --retry-command "$RETRY_COMMAND" \
@@ -149,29 +150,23 @@ aliases:
       npx --yes "playwright-core@$(cat DRIVER_VERSION)" install --with-deps "$BROWSER" chromium
       sudo apt-get clean
 
-  # Selenium and headful: one task per browser, each next to the browser's partitions.
+  # Selenium and headful: one task per browser, each next to the browser's partitions. $TESTS are
+  # its mix test arguments. Captain suites of their own, as the connect tasks'.
   extra: &extra
     cache: ${{ init.fresh != 'true' }}
     background-processes:
       - key: xvfb
         run: Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp
         ready-check: test -S /tmp/.X11-unix/X99
+    run: |
+      captain run \
+        --language JavaScript --framework Playwright --test-results results/report.json \
+        --command "mix test $TESTS $FORMATTERS" \
+        --retries 3 --max-tests-to-retry 10 --retry-command "$RETRY_COMMAND" \
+        --print-summary
 
-  extra-env: &extra-env
+  captain-env: &captain-env
     MIX_ENV: test
-    DISPLAY: ":99"
-
-  selenium-run: &selenium-run |
-    export PWTEST_SELENIUM=$HOME/selenium PWTEST_CHROMEDRIVER=/opt/chromedriver/chromedriver
-    mix test test/upstream/library/browsertype_launch_selenium_test.exs || { [ $? -eq 2 ] && mix test --failed; }
-
-  headful-run: &headful-run mix test --only headed || { [ $? -eq 2 ] && mix test --failed; }
-
-  test-env: &test-env
-    MIX_ENV: test
-    CONNECT_TEST: Playwright.Library.BrowsertypeConnectTest
-    # GitHub Actions' 4-CPU runners default to 2 (half the schedulers); 2 CPUs to 1.
-    PW_MAX_CASES: "2"
     DISPLAY: ":99"
     PLAYWRIGHT_JSON_OUTPUT_DIR: results
     PLAYWRIGHT_JSON_OUTPUT_NAME: report.json
@@ -180,6 +175,21 @@ aliases:
     # Captain requires `project` (a module's `parameterize:`, else empty); it is only bash's $0.
     RETRY_COMMAND: >-
       bash -c 'mix test $FORMATTERS "${@/#/test/}"' 'project={{ project }}' {{ tests }}
+
+  selenium-env: &selenium-env
+    <<: *captain-env
+    TESTS: test/upstream/library/browsertype_launch_selenium_test.exs
+
+  headful-env: &headful-env
+    <<: *captain-env
+    TESTS: --only headed
+    HEADED: "1"
+
+  test-env: &test-env
+    <<: *captain-env
+    CONNECT_TEST: Playwright.Library.BrowsertypeConnectTest
+    # GitHub Actions' 4-CPU runners default to 2 (half the schedulers); 2 CPUs to 1.
+    PW_MAX_CASES: "2"
 
 tasks:
   # A public repo: no `github-token` (the `github` context isn't available to pull_request runs).
@@ -388,41 +398,37 @@ tasks:
       curl -fsSL --retry 3 -o ~/selenium/selenium-server-standalone-3.141.59.jar \
         https://github.com/SeleniumHQ/selenium/releases/download/selenium-3.141.59/selenium-server-standalone-3.141.59.jar
       echo "/usr/lib/jvm/java-17-openjdk-amd64/bin" > "$RWX_ENV/PATH"
+      echo -n "$HOME/selenium" > "$RWX_ENV/PWTEST_SELENIUM"
+      echo -n /opt/chromedriver/chromedriver > "$RWX_ENV/PWTEST_CHROMEDRIVER"
 
   - key: selenium-chromium
     <<: *extra
-    use: [compile-newest, driver-newest, browser-chromium, selenium-tools]
-    env: {<<: *extra-env, BROWSER: chromium}
-    run: *selenium-run
+    use: [compile-newest, driver-newest, browser-chromium, captain, selenium-tools]
+    env: {<<: *selenium-env, CAPTAIN_SUITE_ID: playwright_ex-newest-chromium-selenium, BROWSER: chromium}
 
   - key: selenium-firefox
     <<: *extra
-    use: [compile-newest, driver-newest, browser-firefox, selenium-tools]
-    env: {<<: *extra-env, BROWSER: firefox}
-    run: *selenium-run
+    use: [compile-newest, driver-newest, browser-firefox, captain, selenium-tools]
+    env: {<<: *selenium-env, CAPTAIN_SUITE_ID: playwright_ex-newest-firefox-selenium, BROWSER: firefox}
 
   - key: selenium-webkit
     <<: *extra
-    use: [compile-newest, driver-newest, browser-webkit, selenium-tools]
-    env: {<<: *extra-env, BROWSER: webkit}
-    run: *selenium-run
+    use: [compile-newest, driver-newest, browser-webkit, captain, selenium-tools]
+    env: {<<: *selenium-env, CAPTAIN_SUITE_ID: playwright_ex-newest-webkit-selenium, BROWSER: webkit}
 
   # Upstream's headed runs (headful.spec.ts, `test.skip(headless)`): the tests tagged :headed,
   # HEADED=1 (Playwright.TestBrowser's `headless: false`), under Xvfb.
   - key: headful-chromium
     <<: *extra
-    use: [compile-newest, driver-newest, browser-chromium]
-    env: {<<: *extra-env, BROWSER: chromium, HEADED: "1"}
-    run: *headful-run
+    use: [compile-newest, driver-newest, browser-chromium, captain]
+    env: {<<: *headful-env, CAPTAIN_SUITE_ID: playwright_ex-newest-chromium-headful, BROWSER: chromium}
 
   - key: headful-firefox
     <<: *extra
-    use: [compile-newest, driver-newest, browser-firefox]
-    env: {<<: *extra-env, BROWSER: firefox, HEADED: "1"}
-    run: *headful-run
+    use: [compile-newest, driver-newest, browser-firefox, captain]
+    env: {<<: *headful-env, CAPTAIN_SUITE_ID: playwright_ex-newest-firefox-headful, BROWSER: firefox}
 
   - key: headful-webkit
     <<: *extra
-    use: [compile-newest, driver-newest, browser-webkit]
-    env: {<<: *extra-env, BROWSER: webkit, HEADED: "1"}
-    run: *headful-run
+    use: [compile-newest, driver-newest, browser-webkit, captain]
+    env: {<<: *headful-env, CAPTAIN_SUITE_ID: playwright_ex-newest-webkit-headful, BROWSER: webkit}
