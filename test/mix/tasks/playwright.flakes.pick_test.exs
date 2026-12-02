@@ -39,8 +39,21 @@ defmodule Mix.Tasks.Playwright.Flakes.PickTest do
     assert Pick.skip(%{flake | "test" => "a `b` c"}, [%{"title" => "Fix", "body" => "Test: `a 'b' c`"}]) =~ "open PR"
   end
 
-  test "tonight/2: one of the top seven by the day" do
-    assert for(day <- 0..6, do: Pick.tonight(Enum.to_list(1..8), Date.add(~D[2026-01-07], day))) == Enum.to_list(1..7)
-    assert Pick.tonight([1], ~D[2026-01-08]) == nil
+  test "tonight/2: one of the top seven by count, by the day" do
+    flakes = for count <- 1..8, do: %{"count" => count}
+    assert for(day <- 0..6, do: Pick.tonight(flakes, Date.add(~D[2026-01-07], day))["count"]) == Enum.to_list(8..2//-1)
+    assert Pick.tonight([%{"count" => 1}], ~D[2026-01-08]) == nil
+  end
+
+  test "named!/3" do
+    ranking =
+      for {test, browser} <- [{"HA-012", "webkit"}, {"BT-034", "chromium"}, {"BT-034", "firefox"}],
+          do: %{"test" => test, "browser" => browser, "count" => 1, "status" => "known"}
+
+    assert %{"browser" => "webkit"} = Pick.named!(ranking, "HA-012", "")
+    assert %{"browser" => "firefox"} = Pick.named!(ranking, "BT-034", "firefox")
+    assert_raise Mix.Error, ~r/chromium and firefox/, fn -> Pick.named!(ranking, "BT-034", "") end
+    assert_raise Mix.Error, ~r/"HA-01".*"HA-012" \(webkit/s, fn -> Pick.named!(ranking, "HA-01", "") end
+    assert_raise Mix.Error, fn -> Pick.named!(ranking, "HA-012", "firefox") end
   end
 end

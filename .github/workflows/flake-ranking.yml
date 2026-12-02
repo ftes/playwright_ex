@@ -7,6 +7,13 @@ on:
     # Nightly, for the agent: Captain counts the last 7 days.
     - cron: "47 3 * * *"
   workflow_dispatch:
+    inputs:
+      test:
+        description: "The agent's test, as the ranking names it (HA-012), whatever its status. Default: the day's"
+        type: string
+      browser:
+        description: "Its browser, if it flakes on several"
+        type: string
 
 permissions: {}
 
@@ -85,13 +92,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RWX_ACCESS_TOKEN: ${{ secrets.RWX_ACCESS_TOKEN }}
+          TEST: ${{ inputs.test }}
+          BROWSER: ${{ inputs.browser }}
         run: |
           cd "$RUNNER_TEMP/flakes"
           gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json title,body > prs.json
           cd "$GITHUB_WORKSPACE"
-          mix playwright.flakes.pick "$RUNNER_TEMP/flakes" | tee -a "$GITHUB_STEP_SUMMARY"
+          mix playwright.flakes.pick "$RUNNER_TEMP/flakes" "$TEST" "$BROWSER" | tee -a "$GITHUB_STEP_SUMMARY"
           pick=$RUNNER_TEMP/flakes/pick.json
-          if [[ ! -f $pick ]]; then echo "::notice::Nothing new to fix tonight."; exit 0; fi
+          if [[ ! -f $pick ]]; then echo "::notice::Nothing to fix: see the job summary."; exit 0; fi
           jq -r '"test=\(.at)", "browser=\(.browser)", "lane=\(.lane)", "name=\(.test)", "failure=\(.report | @base64)",
             "title=Fix flaky \(if .test | test("^[A-Z]{2}-[0-9]{3}$") then .test else .at end) (\(.browser))"' "$pick" >> "$GITHUB_OUTPUT"
 
