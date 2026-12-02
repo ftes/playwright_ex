@@ -8,8 +8,8 @@ import sys
 
 
 PINS = ("DRIVER_VERSION", "NODE_VERSION", "priv/driver_checksums.exs")
-GUARDED_BRANCHES = ("upstream/", "upstream-pilot/", "opencode/nightly-")
-NIGHTLY_COMMIT_BODY = "Nightly improvement verified with mix check."
+GUARDED_BRANCHES = ("upstream/", "upstream-pilot/", "opencode/nightly-", "opencode/flaky-")
+NIGHTLY_COMMIT_BODIES = ("Nightly improvement verified with mix check.", "Flaky test fix from OpenCode.")
 NIGHTLY_AUTHOR = "219766164+opencode-agent[bot]@users.noreply.github.com"
 SHA = r"[0-9a-f]{40}"
 
@@ -45,9 +45,9 @@ def same_pins(trusted, head):
 
 
 def unmerged_nightly(trusted, head):
-    commits = git("log", "-z", "--format=%ae%x00%b", "--fixed-strings", f"--grep={NIGHTLY_COMMIT_BODY}",
+    commits = git("log", "-z", "--format=%ae%x00%b", "--fixed-strings", *(f"--grep={body}" for body in NIGHTLY_COMMIT_BODIES),
                   f"{trusted}..{head}").rstrip("\0").split("\0")
-    return any(author == NIGHTLY_AUTHOR and body.strip() == NIGHTLY_COMMIT_BODY
+    return any(author == NIGHTLY_AUTHOR and body.strip() in NIGHTLY_COMMIT_BODIES
                for author, body in zip(commits[::2], commits[1::2]))
 
 
@@ -64,7 +64,7 @@ def main(mode):
         branch = os.environ["BRANCH"]
         expected = None if mode == "snapshot" else os.environ["EXPECTED_HEAD"]
         pr = json.loads(capture("gh", "api", f"repos/{repo}/pulls/{number}"))
-        review_nightly = (mode == "review" and re.fullmatch(r"opencode/nightly-[0-9]+", branch) is not None
+        review_nightly = (mode == "review" and re.fullmatch(r"opencode/(nightly|flaky)-[0-9]+", branch) is not None
                           and pr["user"]["login"] == "opencode-agent[bot]")
         head = current_head(pr, repo, branch, expected, review_nightly=review_nightly)
         if head and subprocess.run(["git", "cat-file", "-e", f"{head}^{{commit}}"],

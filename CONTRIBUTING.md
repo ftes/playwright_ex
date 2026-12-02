@@ -34,11 +34,20 @@ human and agent reviews alike.
 and OS, the latest error, and merged upstream PRs that name it. `upstream-flakes.yml` collects the
 data weekly from the test results database that CI publishes (about a month), from runs of main only.
 
-`flake-ranking.yml` ranks the tests that RWX's retries recovered, weekly, in its job summary and an
+`flake-ranking.yml` ranks the tests that RWX's retries recovered, nightly, in its job summary and an
 artifact: Captain's counts of the last 7 days, from experiments with CI's suites too, next to
 PORTING.md's known flakes and upstream's. It needs the `RWX_ACCESS_TOKEN` secret (`run:read`). To work
 on one, start an agent with the `fix-flake` skill (`.agents/skills/fix-flake`), which measures with
 `.rwx/loop.yml`.
+
+While the repo variable `FLAKE_AGENT` is `true`, it also lets OpenCode work on one a night, in a task of
+`loop.yml` on main (at most 60 minutes, $0.50, on WebKit $0.90), and opens a draft PR or reports
+`UNCLEAR`. The top seven new ones have a night each a week, if one failed in main's newest runs. They are
+picked by plain count, so firefox and the oldest lane, which run less, rank low, and a flake fixed
+outside its test's file may come up for a week. To turn it off, unset the variable, or disable the workflow with the ranking. Review the draft, as nothing else
+has, then mark it ready. It needs the `flake-agent` environment's `RWX_FLAKE_TOKEN` (`dispatch:run` for
+`playwright_ex-flake-agent`, `run:read`) and the RWX vault `flake-agent`, locked to main, with
+`CLAUDE_CODE_OAUTH_TOKEN`, which the agent's shell can read.
 
 - Our CI is Linux, so compare with its Linux jobs. Headed runs are only those of its Chromium rolls,
   counted with the others.
