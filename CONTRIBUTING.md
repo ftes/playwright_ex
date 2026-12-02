@@ -42,6 +42,10 @@ entry, or nothing. Try the ranking with a dry run (the dispatch default). It nee
   count; a Playwright bump resets that), nor for 30 days after an attempt (3 if the agent's session
   failed), whose result is the run's `flaky-attempt-*` artifact. Tests that flake only headed or
   with Selenium are ranked, not looked at.
+- A fix has at most 15 files and 500 changed lines. It may change assertions, timeouts, sleeps and
+  tags in tests where upstream's source justifies it; the publisher, not the agent, then lists those
+  files at the top of the PR. Skips, exclusions and retries in tests are rejected. The fixed test must
+  pass 20 times in a row; its result under CPU load is only reported.
 - Evidence: the same failure in upstream's CI shows that upstream's client fails this way too, not
   that the rates match or that our port adds nothing. No sighting proves nothing. For more, loop
   upstream's own spec with upstream's client under the conditions ours failed in. Note a rate's

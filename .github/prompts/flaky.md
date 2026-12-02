@@ -31,9 +31,12 @@ Rules:
 - Upstream failing the same way doesn't prove that the rates match. Don't compare rates measured
   under different conditions (driver version, process and browser per attempt, load), and give a
   rate only with its conditions. No sighting upstream proves nothing.
-- Never add a skip, a retry, a sleep or a longer timeout, and never edit or remove a line of a test
-  that asserts (`assert`, `refute`, `expect`). If the fix needs that, answer `unclear` and describe
-  it.
-- Keep a fix small: at most 5 files and 150 changed lines.
+- Never add a skip, an exclusion or a retry to a test.
+- A fix may edit or remove assertions, and add timeouts, sleeps or tags in tests, where that makes
+  our test match upstream's spec or is the faithful port. Justify each such change by upstream's
+  source, naming the file and the test's identifier in the summary.
+- Never weaken an assertion or raise a timeout only to make the test pass: answer `unclear`.
+- Keep a fix to what the cause needs: at most 15 files and 500 changed lines.
 
-The summary is the PR's description: a few plain sentences without Markdown, links, code or mentions.
+The summary is the PR's description: plain sentences, at most 3000
+characters, without Markdown, links, backticks, brackets, angle brackets, # or @.

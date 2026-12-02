@@ -18,8 +18,19 @@ port = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(port)
 git, require, report = port.git, port.require, port.report
 
-MAX_FILES, MAX_LINES = 5, 150
+MAX_FILES, MAX_LINES = 15, 500
+# 500 scattered lines with their context.
+MAX_PATCH = 400_000
 VERDICTS = {"upstream": "Record upstream flake", "port": "Fix flaky", "test": "Fix flaky"}
+# In the changed lines of a test file. Never: test_helper.exs excludes these tags.
+HIDES = r"^\+.*(skip|exclude|retr(y|ies)|tag\W+(stress|perf|headed)\b)"
+# Allowed where upstream's source has it: the PR points the reviewer to them.
+NOTES = {
+    "edits or removes assertions": r"^-.*(assert|refute|expect)",
+    "adds or changes a timeout": r"^\+.*timeout",
+    "adds or changes a sleep": r"^\+.*sleep",
+    "adds or changes a tag": r"^\+.*@\w*tag\b",
+}
 
 
 def slug(flake):
@@ -116,28 +127,45 @@ def allowed(name):
                                     and name.startswith(("lib/playwright/", "test/", "CHANGELOG.md")))
 
 
+def changes(name, **options):
+    """A file's removed and added lines, with their sign. Only hunks: a line can look like a header."""
+    diff = git("--literal-pathspecs", "diff", "--cached", "--text", "--unified=0", "--no-renames", "--no-ext-diff",
+               "--no-textconv", "HEAD", "--", name, **options).decode()
+    lines = diff.split("\n")
+    start = next((number for number, line in enumerate(lines) if line.startswith("@@")), len(lines))
+    return [line for line in lines[start:] if line.startswith(("+", "-"))]
+
+
 def check(verdict, flake, **options):
-    """Both sides of the artifact check the staged patch: the model wrote it."""
+    """Check the staged patch, which the model wrote, on both sides of the artifact.
+
+    Returns what a reviewer should look at closely: `[(note, file)]`."""
     raw = git("diff", "--cached", "--raw", "--no-renames", "-z", "HEAD", **options)
     fields = raw.rstrip(b"\0").split(b"\0") if raw else []
     names = [os.fsdecode(name) for name in fields[1::2]]
     require(0 < len(names) <= MAX_FILES, "Unexpected number of changed files")
     for header, name in zip(fields[::2], names, strict=True):
-        require(allowed(name) and header[1:].split()[:2] == [b"100644"] * 2, f"Unexpected path or mode: {name!r}")
-    diff = git("diff", "--cached", "--unified=0", "--no-ext-diff", "--no-textconv", "HEAD", **options).decode()
-    lines = [line for line in diff.splitlines() if re.match(r"[+-](?!\+\+ |-- )", line)]
-    require(len(lines) <= MAX_LINES, "The patch is too long")
+        # The names go into the PR's Markdown.
+        require(allowed(name) and re.fullmatch(r"[\w./-]+", name, re.ASCII)
+                and header[1:].split()[:2] == [b"100644"] * 2, f"Unexpected path or mode: {name!r}")
+    lines = {name: changes(name, **options) for name in names}
+    require(sum(map(len, lines.values())) <= MAX_LINES, "The patch is too long")
     if verdict == "upstream":
-        added = " ".join(" ".join(line[1:].split()) for line in lines if line[0] == "+")
-        require(names == ["PORTING.md"] and all(line[0] == "+" for line in lines) and flake["evidence"] and flake["evidence"] in added and flake["test"] in added,
-                "Expected a PORTING.md entry with the given evidence")
-        return
+        require(names == ["PORTING.md"], "An upstream flake changes PORTING.md only")
+        entry = lines["PORTING.md"]
+        added = " ".join(" ".join(line[1:].split()) for line in entry)
+        require(all(line[0] == "+" for line in entry) and flake["evidence"] and flake["evidence"] in added
+                and flake["test"] in added, "Expected a PORTING.md entry with the given evidence")
+        return []
     require("PORTING.md" not in names, "A fix doesn't record an upstream flake")
-    tests = git("diff", "--cached", "--unified=0", "--no-ext-diff", "--no-textconv", "HEAD", "--", "test", **options).decode()
-    for line in tests.splitlines():
-        require(not re.match(r"\+(?!\+\+ ).*(skip|exclude|timeout|sleep|retr(y|ies)|@tag)", line, re.IGNORECASE),
-                "The patch adds a skip, tag, timeout, sleep or retry to a test")
-        require(not re.match(r"-(?!-- ).*(assert|refute|expect)", line, re.IGNORECASE), "The patch removes or edits an assertion")
+    notes = []
+    for name in names:
+        if not name.startswith("test/"):
+            continue
+        text = "\n".join(lines[name])
+        require(not re.search(HIDES, text, re.IGNORECASE | re.MULTILINE), "The patch adds a skip, exclude or retry to a test")
+        notes += [(note, name) for note, pattern in NOTES.items() if re.search(pattern, text, re.IGNORECASE | re.MULTILINE)]
+    return notes
 
 
 def infer(context, proposal):
@@ -197,10 +225,9 @@ def infer(context, proposal):
 def load(proposal):
     flake = json.loads((proposal / "flake.json").read_text())
     require(flake["verdict"] in VERDICTS, "Unexpected verdict")
-    require((proposal / "patch").stat().st_size <= 100_000, "The patch is too large")
+    require((proposal / "patch").stat().st_size <= MAX_PATCH, "The patch is too large")
     git("apply", "--index", "--whitespace=nowarn", proposal / "patch")
-    check(flake["verdict"], flake)
-    return flake
+    return flake, check(flake["verdict"], flake)
 
 
 def location(flake):
@@ -211,13 +238,26 @@ def location(flake):
     return flake["file"]
 
 
-def body(flake, text):
+def load_result():
+    """How the test did under CPU load. From the job that ran the patch, so only a number."""
+    passed = os.environ.get("LOADED_PASSES", "")
+    if not re.fullmatch(r"1?[0-9]|20", passed):
+        return "The runs under CPU load didn't finish."
+    return f"Under CPU load it passed {passed} of 20 runs (not compared with the unpatched code)."
+
+
+def body(flake, notes, text):
+    files = {}
+    for note, name in notes:
+        files.setdefault(note, []).append(f"`{name}`")
+    warning = "; ".join(f"{note} ({', '.join(names)})" for note, names in files.items())
+    warning = f"> [!WARNING]\n> Check closely: {warning}.\n\n" if warning else ""
     summary = flake["summary"]
     # The model read logs and upstream's output: no markup, links or mentions from it.
-    if re.search(r"[<>`@#\[\]]|://|/agent\b", summary) or len(summary) > 1500:
+    if re.search(r"[<>`@#\[\]]|://|/agent\b", summary) or len(summary) > 3000:
         summary = "The agent's summary is in the run's artifact."
     upstream = f"\n\nUpstream: {flake['evidence']}." if flake["evidence"] else ""
-    return (f"{summary}{upstream}\n\nOurs: {flake['count']} flakes in 7 days on RWX (all branches, Captain's retries), e.g. "
+    return (f"{warning}{summary}{upstream}\n\nOurs: {flake['count']} flakes in 7 days on RWX (all branches, Captain's retries), e.g. "
             f"[this run](https://cloud.rwx.com/ftes/runs/{flake['failure']['run']}). {text}\n\n"
             f"Investigated in https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
 
@@ -225,13 +265,13 @@ def body(flake, text):
 def publish(proposal, context):
     # Not the proposal's copy: the job that ran the model wrote that one.
     trusted = json.loads((context / "flake.json").read_text())
-    flake = load(proposal)
+    flake, notes = load(proposal)
     require(all(flake[key] == value for key, value in trusted.items()), "The proposal is for another test")
     fix = flake["verdict"] != "upstream"
     url = publication().publish_draft(
         repository="ftes/playwright_ex", base=os.environ["BASE"], parent=os.environ["EXPECTED_BASE"], branch=branch(flake),
         title=f"{VERDICTS[flake['verdict']]} {slug(flake)}",
-        body=body(flake, "The test passed 20 times in a row; that doesn't prove the fix." if fix else ""),
+        body=body(flake, notes, f"The test passed 20 times in a row; that doesn't prove the fix. {load_result()}" if fix else ""),
         commit_body=f"Verdict: {flake['verdict']}",
     )
     print(url or "Already handled.")
@@ -246,7 +286,7 @@ def main(phase):
     elif phase == "infer":
         infer(context, proposal)
     elif phase == "apply":
-        report("test", location(load(proposal)))
+        report("test", location(load(proposal)[0]))
     elif phase == "publish":
         publish(proposal, context)
     else:
