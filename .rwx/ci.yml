@@ -3,6 +3,8 @@
 # and the tests only, an unchanged commit nothing. Publishing stays on GitHub Actions (Hex's
 # workload identity names that workflow). Try a change without pushing: `rwx run .rwx/ci.yml`
 # (needs access to the RWX org; see AGENTS.md).
+# To save money, firefox and the oldest lane run only with `full`: on main, for releases, on PRs
+# labelled `full-ci` and with `--init full=true`.
 on:
   cli:
     # `--init fresh=true` reruns the tests, which are otherwise cache hits on an unchanged commit.
@@ -10,23 +12,32 @@ on:
       ref: ${{ event.git.sha }}
       pr: ""
       fresh: "false"
+      full: "false"
   github:
-    # Draft PRs skip CI until marked ready. Not yet as ci.yml: in a stack only the top PR. The
-    # webhook has `pull_request.stack` only in a stack, and an expression referencing a missing
-    # field fails the trigger.
+    # Draft PRs skip CI until marked ready, and in a stack only the top PR runs it (the scope task).
     pull_request:
-      actions: [opened, reopened, synchronize, ready_for_review]
-      if: ${{ !event.github.pull_request.pull_request.draft }}
-      init:
-        ref: ${{ event.git.sha }}
-        pr: ${{ event.github.pull_request.number }}
-        fresh: "false"
+      - actions: [opened, reopened, synchronize, ready_for_review]
+        if: ${{ !event.github.pull_request.pull_request.draft }}
+        init:
+          ref: ${{ event.git.sha }}
+          pr: ${{ event.github.pull_request.number }}
+          fresh: "false"
+          full: "false"
+      # Only a `labeled` event has `label`: an expression referencing a missing field fails the trigger.
+      - actions: [labeled]
+        if: ${{ !event.github.pull_request.pull_request.draft && event.github.pull_request.label.name == 'full-ci' }}
+        init:
+          ref: ${{ event.git.sha }}
+          pr: ${{ event.github.pull_request.number }}
+          fresh: "false"
+          full: "true"
     push:
       if: ${{ event.git.branch == 'main' }}
       init:
         ref: ${{ event.git.sha }}
         pr: ""
         fresh: "false"
+        full: "true"
   # A release's tests: ci.yml's release-tests job dispatches the tagged commit, whose definition and
   # code RWX then runs. No ref parameter: it could name other code than `--ref`, the commit RWX reports.
   dispatch:
@@ -35,6 +46,7 @@ on:
       ref: ${{ event.git.sha }}
       pr: ""
       fresh: "false"
+      full: "true"
 
 # A new push to a PR cancels its running CI (keyed on the PR number: forks can share a branch
 # name); main, cli and dispatched runs stay outside, so every push gets a result.
@@ -51,13 +63,33 @@ base:
   config: rwx/base 1.2.2
 
 defaults:
-  # 4 vCPU (as GitHub Actions' test jobs) took 2.7 min for $1.47 a run, 2 vCPU with more
-  # partitions 3.0 min for $1.03.
+  # 4 vCPU (as GitHub Actions' test jobs) cost $1.47 a full run, 2 vCPU with more partitions $1.03
+  # (before later savings: $0.80 now).
   runner:
     cpus: 2
     memory: 8gb
 
 aliases:
+  # What neither compile nor these test tasks read: a change to only these reuses their results. Compile
+  # too, as its rebuilt output would miss the tests' cache. Not README.md and guides/, which tests read.
+  # Negated only, so it keeps the rest of the workspace (deps and _build too). A test that does read
+  # one of these is tagged :repo_files and belongs in test/mix: the parity task, which sees every file,
+  # runs those.
+  code-filter: &code-filter
+    - "!.agents"
+    - "!.claude"
+    - "!.coderabbit.yaml"
+    - "!.github"
+    - "!.gitignore"
+    - "!.rwx"
+    - "!AGENTS.md"
+    - "!CHANGELOG.md"
+    - "!CONTRIBUTING.md"
+    - "!PORTING.md"
+    - "!docs"
+    - "!renovate.json"
+    - "!scripts"
+
   driver-files: &driver-files
     - lib/playwright/driver.ex
     - lib/playwright/application.ex
@@ -85,6 +117,7 @@ aliases:
   # end_to_end_test.exs starts; DIR and NAME rank below it. --formatter replaces test_helper.exs's.
   test: &test
     timeout: 30m
+    filter: *code-filter
     cache: ${{ init.fresh != 'true' }}
     background-processes:
       - key: xvfb
@@ -106,7 +139,7 @@ aliases:
       captain run \
         --language JavaScript --framework Playwright --test-results results/report.json \
         --partition-globs 'test/**/*_test.exs' --partition-trim-prefix test/ \
-        --partition-command "mix test ${WARNINGS_AS_ERRORS:+--warnings-as-errors} --exclude module:$CONNECT_TEST $FORMATTERS --formatter Playwright.ModuleTimesFormatter {{ testFiles }}" \
+        --partition-command "mix test ${WARNINGS_AS_ERRORS:+--warnings-as-errors} --exclude module:$CONNECT_TEST --exclude repo_files $FORMATTERS --formatter Playwright.ModuleTimesFormatter {{ testFiles }}" \
         --retries 3 --max-tests-to-retry 10 --retry-command "$RETRY_COMMAND" \
         --pre-retry "$KEEP_RESULTS" --print-summary || { rc=$?; eval "$KEEP_RESULTS"; exit $rc; }
 
@@ -118,6 +151,7 @@ aliases:
   # (one line).
   connect: &connect
     timeout: 30m
+    filter: *code-filter
     cache: ${{ init.fresh != 'true' }}
     background-processes:
       - key: xvfb
@@ -153,6 +187,7 @@ aliases:
   # Selenium and headful: one task per browser, each next to the browser's partitions. $TESTS are
   # its mix test arguments. Captain suites of their own, as the connect tasks'.
   extra: &extra
+    filter: *code-filter
     cache: ${{ init.fresh != 'true' }}
     background-processes:
       - key: xvfb
@@ -199,8 +234,32 @@ aliases:
     PW_MAX_CASES: "2"
 
 tasks:
+  # What to run. `top`: false below the top of a stack, whose top PR holds every change below it; the
+  # skipped `code` then skips every task that needs it. `full`: see the top of this file. From the API,
+  # not the event, whose `stack` exists only in a stack. Anonymous, as `code`; when the API fails (60
+  # requests an hour per IP) as for a PR without stack and label.
+  - key: scope
+    cache: false
+    env:
+      PR: ${{ init.pr }}
+      FULL: ${{ init.full }}
+    run: |
+      top=true full=$FULL
+      if [ -n "$PR" ]; then
+        if curl -fsSL --retry 3 -o /tmp/pr.json "https://api.github.com/repos/ftes/playwright_ex/pulls/$PR"; then
+          top=$(jq '.stack == null or .stack.position == .stack.size' /tmp/pr.json)
+          if jq -e 'any(.labels[]; .name == "full-ci")' /tmp/pr.json > /dev/null; then full=true; fi
+        else
+          echo "No answer from the GitHub API: ignoring the PR's stack and labels"
+        fi
+      fi
+      echo "top=$top full=$full"
+      echo -n "$top" > "$RWX_VALUES/top"
+      echo -n "$full" > "$RWX_VALUES/full"
+
   # A public repo: no `github-token` (the `github` context isn't available to pull_request runs).
   - key: code
+    if: ${{ tasks.scope.values.top == 'true' }}
     call: git/clone 2.4.1
     with:
       repository: https://github.com/ftes/playwright_ex.git
@@ -225,7 +284,9 @@ tasks:
     with:
       erlang-version: ${{ tasks.versions-newest.values.erlang }}
 
+  # Not versions-oldest: elixir-version, which the newest lane needs too, reads it.
   - key: erlang-oldest
+    if: ${{ tasks.scope.values.full == 'true' }}
     call: erlang/install 1.2.1
     with:
       erlang-version: ${{ tasks.versions-oldest.values.erlang }}
@@ -258,6 +319,7 @@ tasks:
     run: *deps-run
 
   - key: deps-oldest
+    if: ${{ tasks.scope.values.full == 'true' }}
     use: [code, elixir-oldest]
     env: {MIX_ENV: test, LANE: oldest}
     filter: [mix.exs, mix.lock.oldest, config/**/*]
@@ -266,11 +328,14 @@ tasks:
   - key: compile-newest
     use: deps-newest
     env: {MIX_ENV: test}
+    filter: *code-filter
     run: mix compile --warnings-as-errors
 
   - key: compile-oldest
+    if: ${{ tasks.scope.values.full == 'true' }}
     use: deps-oldest
     env: {MIX_ENV: test}
+    filter: *code-filter
     run: mix compile
 
   # The driver (Node and playwright-core, in Playwright.Driver's cache dir), per lane: plain
@@ -281,6 +346,7 @@ tasks:
     run: elixir -r lib/playwright/application.ex -r lib/playwright/driver.ex -e ':ok = Playwright.Driver.install()'
 
   - key: driver-oldest
+    if: ${{ tasks.scope.values.full == 'true' }}
     use: [code, elixir-oldest]
     filter: *driver-files
     run: elixir -r lib/playwright/application.ex -r lib/playwright/driver.ex -e ':ok = Playwright.Driver.install()'
@@ -301,6 +367,7 @@ tasks:
     env: {BROWSER: chromium}
 
   - key: browser-firefox
+    if: ${{ tasks.scope.values.full == 'true' }}
     <<: *browser
     env: {BROWSER: firefox}
 
@@ -311,32 +378,32 @@ tasks:
   - key: captain
     call: rwx/install-captain 1.2.0
 
-  # The tests: each lane and browser in its partitions (the oldest lane chromium only), ~100 s of
-  # tests each: fewer raise the wall time, more save nothing (the largest files are the floor).
-  # More than GitHub Actions' (firefox 6, the others 3): a partition here costs ~25 s of
-  # overhead, not a job's 1-2 min of setup.
+  # The tests: each lane and browser in its partitions (the oldest lane chromium only), ~200 s of
+  # tests each. More partitions are faster, but each costs ~25 s of overhead.
   - key: test-newest-chromium
     <<: *test
     use: [compile-newest, driver-newest, browser-chromium, captain]
-    parallel: 8
+    parallel: 4
     env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-newest-chromium, BROWSER: chromium, WARNINGS_AS_ERRORS: "1"}
 
   - key: test-newest-firefox
+    if: ${{ tasks.scope.values.full == 'true' }}
     <<: *test
     use: [compile-newest, driver-newest, browser-firefox, captain]
-    parallel: 20
+    parallel: 10
     env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-newest-firefox, BROWSER: firefox, WARNINGS_AS_ERRORS: "1"}
 
   - key: test-newest-webkit
     <<: *test
     use: [compile-newest, driver-newest, browser-webkit, captain]
-    parallel: 13
+    parallel: 7
     env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-newest-webkit, BROWSER: webkit, WARNINGS_AS_ERRORS: "1"}
 
   - key: test-oldest-chromium
+    if: ${{ tasks.scope.values.full == 'true' }}
     <<: *test
     use: [compile-oldest, driver-oldest, browser-chromium, captain]
-    parallel: 8
+    parallel: 4
     env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-oldest-chromium, BROWSER: chromium}
 
   - key: connect-newest-chromium
@@ -345,6 +412,7 @@ tasks:
     env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-newest-chromium-connect, BROWSER: chromium, PART: "${{ parallel.part }}", WARNINGS_AS_ERRORS: "1"}
 
   - key: connect-newest-firefox
+    if: ${{ tasks.scope.values.full == 'true' }}
     <<: *connect
     use: [compile-newest, driver-newest, browser-firefox, captain]
     env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-newest-firefox-connect, BROWSER: firefox, PART: "${{ parallel.part }}", WARNINGS_AS_ERRORS: "1"}
@@ -355,6 +423,7 @@ tasks:
     env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-newest-webkit-connect, BROWSER: webkit, PART: "${{ parallel.part }}", WARNINGS_AS_ERRORS: "1"}
 
   - key: connect-oldest-chromium
+    if: ${{ tasks.scope.values.full == 'true' }}
     <<: *connect
     use: [compile-oldest, driver-oldest, browser-chromium, captain]
     env: {<<: *test-env, CAPTAIN_SUITE_ID: playwright_ex-oldest-chromium-connect, BROWSER: chromium, PART: "${{ parallel.part }}"}
@@ -379,7 +448,9 @@ tasks:
     use: compile-newest
     env: {MIX_ENV: test}
     cache: ${{ init.fresh != 'true' }}
-    run: mix playwright.parity
+    run: |
+      mix playwright.parity
+      mix test --only repo_files test/mix
 
   # tests/library/browsertype-launch-selenium.spec.ts as upstream's installation test sets it up:
   # the two Selenium Server jars, Google Chrome and its ChromeDriver, Java 17 (Selenium 3.141.59
@@ -414,6 +485,7 @@ tasks:
     env: {<<: *selenium-env, CAPTAIN_SUITE_ID: playwright_ex-newest-chromium-selenium, BROWSER: chromium}
 
   - key: selenium-firefox
+    if: ${{ tasks.scope.values.full == 'true' }}
     <<: *extra
     use: [compile-newest, driver-newest, browser-firefox, captain, selenium-tools]
     env: {<<: *selenium-env, CAPTAIN_SUITE_ID: playwright_ex-newest-firefox-selenium, BROWSER: firefox}
@@ -431,6 +503,7 @@ tasks:
     env: {<<: *headful-env, CAPTAIN_SUITE_ID: playwright_ex-newest-chromium-headful, BROWSER: chromium}
 
   - key: headful-firefox
+    if: ${{ tasks.scope.values.full == 'true' }}
     <<: *extra
     use: [compile-newest, driver-newest, browser-firefox, captain]
     env: {<<: *headful-env, CAPTAIN_SUITE_ID: playwright_ex-newest-firefox-headful, BROWSER: firefox}

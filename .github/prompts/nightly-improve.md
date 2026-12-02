@@ -21,3 +21,8 @@ upstream tests alone. Upstream parity is checked before publication. Do not add
 features, fix unrelated bugs, weaken tests, or change dependencies or configuration.
 If a promising candidate requires a read-only file, consider the next eligible
 candidate before deciding to leave no edits.
+
+Before you finish, have a fresh survey subagent review your edits: give it the changed
+files and the diff, and have it look for defects, changed behavior and what
+`CONTRIBUTING.md` ("Reviewing") asks for. Fix its valid findings, then repeat the final
+formatting and summary steps. This saves a round of PR review and CI.
