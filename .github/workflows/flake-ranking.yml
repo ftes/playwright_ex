@@ -33,6 +33,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      issues: read
       pull-requests: read
     outputs:
       test: ${{ steps.pick.outputs.test }}
@@ -97,12 +98,14 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/flakes"
           gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json title,body > prs.json
+          # The agent's own, for UNCLEAR: anyone can open one.
+          gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" > issues.json
           cd "$GITHUB_WORKSPACE"
           mix playwright.flakes.pick "$RUNNER_TEMP/flakes" "$TEST" "$BROWSER" | tee -a "$GITHUB_STEP_SUMMARY"
           pick=$RUNNER_TEMP/flakes/pick.json
           if [[ ! -f $pick ]]; then echo "::notice::Nothing to fix: see the job summary."; exit 0; fi
           jq -r '"test=\(.at)", "browser=\(.browser)", "lane=\(.lane)", "name=\(.test)", "failure=\(.report | @base64)",
-            "title=Fix flaky \(if .test | test("^[A-Z]{2}-[0-9]{3}$") then .test else .at end) (\(.browser))"' "$pick" >> "$GITHUB_OUTPUT"
+            "title=flaky \(if .test | test("^[A-Z]{2}-[0-9]{3}$") then .test else .at end) (\(.browser))"' "$pick" >> "$GITHUB_OUTPUT"
 
   agent:
     needs: rank
@@ -149,6 +152,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      issues: write
       pull-requests: read
       id-token: write
     steps:
@@ -163,11 +167,12 @@ jobs:
           artifact-ids: ${{ needs.agent.outputs.artifact }}
           path: ${{ runner.temp }}/flake
       - uses: ftes/ci/trusted-publication@07b1a482d7b8fb1a8985a017112be74e7388bf05 # v1.0.29
-      - name: Publish the checked patch as a draft
+      - name: Open a draft PR or an issue
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.event.repository.default_branch }}
           COMMIT: ${{ needs.agent.outputs.commit }}
           TITLE: ${{ needs.rank.outputs.title }}
           NAME: ${{ needs.rank.outputs.name }}
+          BROWSER: ${{ needs.rank.outputs.browser }}
         run: python3 -I -B .github/scripts/flake-publish.py "$RUNNER_TEMP/flake"
