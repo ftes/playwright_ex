@@ -134,6 +134,10 @@ tasks:
     filter: *driver-files
     run: elixir -r lib/playwright/application.ex -r lib/playwright/driver.ex -e ':ok = Playwright.Driver.install()'
 
+  - key: upstream
+    use: [code, elixir]
+    call: ${{ run.dir }}/packages/upstream.yml
+
   - key: node
     use: code
     call: nodejs/install 1.2.1
@@ -169,6 +173,7 @@ tasks:
         ready-check: test -S /tmp/.X11-unix/X99
     env:
       MIX_ENV: test
+      PW_UPSTREAM: &upstream ${{ tasks.upstream.tasks.fetch.artifacts.sources }}
       DISPLAY: ":99"
       BROWSER: ${{ init.browser }}
       LANE: ${{ init.lane }}
@@ -181,7 +186,6 @@ tasks:
       driver=$(echo ~/.cache/playwright/"$(cat DRIVER_VERSION)"/linux-*)
       export PW_CORE="$driver/package" PATH="$driver:$PATH"
       elixir --version
-      mix playwright.upstream
       passed=
       if [ "$LOAD" = true ]; then for _ in $(seq "$(nproc)"); do (while :; do :; done) & done; fi
       ran=0 failed=0
@@ -221,6 +225,7 @@ tasks:
       run: bash .rwx/flake-agent.sh
       env:
         MIX_ENV: test
+        PW_UPSTREAM: *upstream
         DISPLAY: ":99"
         BROWSER: ${{ init.browser }}
         LANE: ${{ init.lane }}

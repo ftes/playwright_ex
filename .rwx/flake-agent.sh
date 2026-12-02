@@ -22,7 +22,6 @@ base64 -d <<< "$FAILURE" > /tmp/failure.log
   cat .rwx/flake-agent.md
   echo "The test: $TEST on $BROWSER, $LANE lane, $(nproc) CPUs. It is $(date -u +%H:%M) UTC, and you have 40 minutes: write the summary by minute 35."
 } > /tmp/prompt
-mix playwright.upstream
 # For a Node script on upstream's client, as in the `loop` task.
 PW_CORE=$(echo ~/.cache/playwright/"$(cat DRIVER_VERSION)"/linux-*/package)
 export PW_CORE

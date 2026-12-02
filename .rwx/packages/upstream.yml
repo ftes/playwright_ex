@@ -1,0 +1,18 @@
+package: true
+
+tasks:
+  # Both lanes read the same sources. Pass the directory as PW_UPSTREAM so consumers don't
+  # inherit the Elixir toolchain that ran the installer.
+  - key: fetch
+    use: package.use
+    filter:
+      - DRIVER_VERSION
+      - NODE_VERSION
+      - priv/driver_checksums.exs
+      - lib/playwright/application.ex
+      - lib/playwright/driver.ex
+      - dev/playwright/upstream.ex
+    run: |
+      sources=$(elixir -r lib/playwright/application.ex -r lib/playwright/driver.ex \
+        -r dev/playwright/upstream.ex -e 'IO.puts(Playwright.Upstream.ensure!())')
+      mv "$sources" "$RWX_ARTIFACTS/sources"

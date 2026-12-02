@@ -218,6 +218,7 @@ aliases:
 
   captain-env: &captain-env
     MIX_ENV: test
+    PW_UPSTREAM: &upstream ${{ tasks.upstream.tasks.fetch.artifacts.sources }}
     DISPLAY: ":99"
     PLAYWRIGHT_JSON_OUTPUT_DIR: results
     PLAYWRIGHT_JSON_OUTPUT_NAME: report.json
@@ -367,6 +368,10 @@ tasks:
     filter: *driver-files
     run: elixir -r lib/playwright/application.ex -r lib/playwright/driver.ex -e ':ok = Playwright.Driver.install()'
 
+  - key: upstream
+    use: [code, elixir-newest]
+    call: ${{ run.dir }}/packages/upstream.yml
+
   # Each browser and its system packages, with the driver's own CLI (playwright-core at
   # DRIVER_VERSION on NODE_VERSION) and no Erlang: a lane's tests merge this layer with their own
   # toolchain. Chromium too: the recorder (codegen, GN-017) needs a chromium-based browser
@@ -464,7 +469,7 @@ tasks:
 
   - key: parity
     use: compile-newest
-    env: {MIX_ENV: test}
+    env: {MIX_ENV: test, PW_UPSTREAM: *upstream}
     cache: ${{ init.fresh != 'true' }}
     run: |
       mix playwright.parity
