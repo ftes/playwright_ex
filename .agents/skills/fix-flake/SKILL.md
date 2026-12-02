@@ -13,7 +13,7 @@ Never run headed tests on the Mac: use RWX (`--init headed=1`).
 ## 1. Pick it
 
 The given one, else the first `new` one of the newest ranking (`gh run list --workflow
-flake-ranking.yml --branch main --status success`, then
+flake-ranking.yml --branch main`, the newest that has the artifact, as a failed agent doesn't matter:
 `gh run download <id> -n flake-ranking -D tmp/flake-ranking-<id>`). Stop if PORTING.md's
 "Upstream issues to re-check" or an open PR covers it on that browser.
 

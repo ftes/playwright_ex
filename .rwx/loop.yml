@@ -5,9 +5,37 @@
 #
 # No Captain, so that it doesn't distort the flaky counts. The layers below `loop` follow ci.yml's, for
 # one lane; those with the same text (code, driver, browser) share its cache.
+#
+# The `agent` tasks, which fix a flake instead, are for flake-ranking.yml's dispatch only.
 on:
+  # By a token that may start only this, on main. flake-agent.sh checks the parameters, which are in no
+  # command or runner specification.
+  dispatch:
+    key: playwright_ex-flake-agent
+    params:
+      - {key: test, required: true}
+      - {key: browser, required: true}
+      - {key: lane, required: true}
+      - {key: failure, required: true}
+    init:
+      agent: "true"
+      ref: ${{ event.git.sha }}
+      test: ${{ event.dispatch.params.test }}
+      browser: ${{ event.dispatch.params.browser }}
+      failure: ${{ event.dispatch.params.failure }}
+      lane: ${{ event.dispatch.params.lane }}
+      shards: "1"
+      cpus: "2"
+      command: "false"
+      repeat: "0"
+      max-failures: "0"
+      load: "false"
+      headed: ""
   cli:
     init:
+      agent: "false"
+      test: ""
+      failure: ""
       ref: ${{ event.git.sha }}
       browser: chromium
       lane: newest
@@ -129,6 +157,7 @@ tasks:
   # line's time is this run's.
   # A Node script finds the driver's playwright-core in $PW_CORE, as with scripts/linux/run.
   - key: loop
+    if: ${{ init.agent != 'true' }}
     use: [compile, driver, browser]
     runner: {cpus: "${{ init.cpus }}", memory: 8gb}
     cache: false
@@ -170,3 +199,38 @@ tasks:
       done
       kill $(jobs -p) 2> /dev/null || true
       echo "LOOP failed $failed of $ran, $BROWSER, $LANE lane, $(nproc) CPUs, load $LOAD, $(date -u +%FT%TZ)"
+
+  # OpenCode, headless, with a shell. The model's token is visible to it; nothing else is: RWX's own is
+  # emptied, there is no GitHub one, and sudo is taken away. The vault is locked to main.
+  - key: agent-cli
+    if: ${{ init.agent == 'true' }}
+    use: node
+    filter: []
+    run: |
+      sudo apt-get update
+      sudo apt-get install -y --no-install-recommends ripgrep jq
+      sudo apt-get clean
+      npm install --global @anthropic-ai/claude-code@2.1.332 @opencode/cli@2.4.2
+
+  - key: agent
+    if: ${{ init.agent == 'true' && init.browser != 'webkit' }}
+    <<: &agent
+      use: [compile, driver, browser, agent-cli]
+      cache: false
+      timeout: 60m
+      run: bash .rwx/flake-agent.sh
+      env:
+        MIX_ENV: test
+        DISPLAY: ":99"
+        BROWSER: ${{ init.browser }}
+        LANE: ${{ init.lane }}
+        TEST: ${{ init.test }}
+        FAILURE: ${{ init.failure }}
+        RWX_ACCESS_TOKEN: ""
+        CLAUDE_CODE_OAUTH_TOKEN: ${{ vaults.flake-agent.secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  # On 4 CPUs, as CI's WebKit tasks.
+  - key: agent-webkit
+    if: ${{ init.agent == 'true' && init.browser == 'webkit' }}
+    <<: *agent
+    runner: {cpus: 4, memory: 8gb}
