@@ -13,8 +13,9 @@ Never run headed tests on the Mac: use RWX (`--init headed=1`).
 ## 1. Pick it
 
 The given one, else the first `new` one of the newest ranking (`gh run list --workflow
-flake-ranking.yml --branch main --status success`, then `gh run download <id> -n flake-ranking`). Stop if
-PORTING.md's "Upstream issues to re-check" or an open PR covers it on that browser.
+flake-ranking.yml --branch main --status success`, then
+`gh run download <id> -n flake-ranking -D tmp/flake-ranking-<id>`). Stop if PORTING.md's
+"Upstream issues to re-check" or an open PR covers it on that browser.
 
 ## 2. Collect what is known
 
@@ -45,7 +46,8 @@ rwx run .rwx/loop.yml --wait --init browser=webkit --init cpus=4 --init repeat=1
 - It takes the differences to the pushed commit from a git checkout ("Included a git patch"; missing
   without any, and in a jj workspace, which has no `.git`). Edit on once the run's URL is printed. Don't
   pipe it through `tail`, which hides the URL until the end.
-- About 10 s an attempt, $0.0042 per vCPU-minute: 100 attempts on 2 vCPU cost about $0.15.
+- About 10 s an attempt, $0.0042 per vCPU-minute on 2 vCPU, $0.0037 on 4 (both with 8 GB): 100 attempts
+  cost about $0.15 or $0.25.
 - Choose the sample size before. After a flake of rate p, n passes happen by chance with (1-p)^n: at 5%
   that is 36% for 20 and under 5% for 59.
 - Check the `LOOP` line of each `loop` task: its time must be this run's. Note the conditions with each
