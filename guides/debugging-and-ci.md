@@ -166,7 +166,7 @@ network is slow or you run offline: the driver goes to `~/.cache/playwright`
 
 Or run the job in Playwright's image, which has every browser (at `PLAYWRIGHT_BROWSERS_PATH`)
 and its system packages, so only the driver is installed. Its tag is the pinned driver's
-version, not this package's: `mix playwright.cli --version` prints it (`Version 1.65.1`, or
+version, not this package's: `mix playwright.cli --version` prints it (`Version 1.65.2`, or
 with `executable:` that CLI's version, the tag then), and the README names it. Install with
 `--no-browsers` there: an image that lacks the driver's browsers then fails at launch with
 Playwright's "Please update docker image as well", instead of `mix playwright.install`
@@ -179,7 +179,7 @@ in the image too. Services are reached by name, not `localhost`.
 ```yaml
 runs-on: ubuntu-24.04
 container:
-  image: mcr.microsoft.com/playwright:v1.65.1-noble
+  image: mcr.microsoft.com/playwright:v1.65.2-noble
 env:
   MIX_ENV: test
   ImageOS: ubuntu22
@@ -324,8 +324,8 @@ image), run only the browsers there and connect to them. The image's version mus
 driver's (`Playwright.Driver.version/0`):
 
 ```sh
-docker run -p 3000:3000 --rm --init -it mcr.microsoft.com/playwright:v1.65.1-noble \
-  npx -y playwright@1.65.1 run-server --port 3000 --host 0.0.0.0
+docker run -p 3000:3000 --rm --init -it mcr.microsoft.com/playwright:v1.65.2-noble \
+  npx -y playwright@1.65.2 run-server --port 3000 --host 0.0.0.0
 ```
 
 ```elixir
