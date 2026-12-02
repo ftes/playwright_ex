@@ -160,6 +160,8 @@ jobs:
       - *publisher
       - id: infer
         name: Investigate without shell access
+        # Below the job's: reaching that one cancels the job, and the upload below with it.
+        timeout-minutes: 30
         env:
           OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -185,6 +187,7 @@ jobs:
       contents: read
     env:
       BROWSER: ${{ needs.rank.outputs.browser }}
+      DISPLAY: ':99'
     steps:
       - *checkout
       - &proposal
@@ -209,12 +212,22 @@ jobs:
           mix compile --warnings-as-errors
           mix credo
           mix playwright.parity
+      - name: Start Xvfb
+        run: |
+          Xvfb "$DISPLAY" -screen 0 1280x1024x24 -nolisten tcp > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 100); do
+            if kill -0 "$pid" 2> /dev/null && [[ -S /tmp/.X11-unix/X${DISPLAY#:} ]]; then exit 0; fi
+            sleep 0.1
+          done
+          cat "$RUNNER_TEMP/xvfb.log"
+          exit 1
       - name: Repeat the test
         env:
           TEST: ${{ steps.apply.outputs.test }}
         run: |
           for _ in $(seq 20); do
-            xvfb-run -a mix test "$TEST" | tee "$RUNNER_TEMP/test.log"
+            mix test "$TEST" | tee "$RUNNER_TEMP/test.log"
             # A skipped test exits 0 too.
             grep -Eq '^Result: [1-9][0-9]* passed' "$RUNNER_TEMP/test.log"
           done
