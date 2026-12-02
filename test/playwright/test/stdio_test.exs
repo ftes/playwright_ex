@@ -7,9 +7,9 @@ defmodule Playwright.Test.StdioTest do
   alias Playwright.Test.Stdio
 
   # Runs `fun` in a "test" process whose former group leader is a `StringIO`, then takes its
-  # chunks after it exited, as `Playwright.Test`'s finish does: the chunks, what the `StringIO`
-  # got, and `fun`'s result.
-  defp with_stdio(fun, former \\ :string_io) do
+  # chunks after it exited (and after `before_take`), as `Playwright.Test`'s finish does: the
+  # chunks, what the `StringIO` got, and `fun`'s result.
+  defp with_stdio(fun, former \\ :string_io, before_take \\ fn -> :ok end) do
     Playwright.Test.Pool.ensure_started()
     {:ok, string_io} = StringIO.open("")
     parent = self()
@@ -23,6 +23,7 @@ defmodule Playwright.Test.StdioTest do
 
     assert_receive {:result, result}, 5000
     assert_receive {:DOWN, ^ref, :process, _, _}
+    before_take.()
     {Stdio.take(pid), StringIO.contents(string_io) |> elem(1), result}
   end
 
@@ -72,6 +73,63 @@ defmodule Playwright.Test.StdioTest do
     assert former != stdio
     assert Agent.get(agent, fn _ -> IO.write("late") end) == :ok
     Agent.stop(agent)
+  end
+
+  # As ExUnit stops a `start_supervised` process: after the test process's exit, before the
+  # `on_exit` callbacks, the first of which takes the chunks.
+  test "what a linked process prints at the test's exit is captured" do
+    parent = self()
+
+    {chunks, written, _result} =
+      with_stdio(
+        fn ->
+          test_pid = self()
+
+          spawn_link(fn ->
+            Process.flag(:trap_exit, true)
+            send(test_pid, :trapping)
+            receive(do: ({:EXIT, ^test_pid, _reason} -> IO.write("teardown")))
+            send(parent, :written)
+          end)
+
+          receive(do: (:trapping -> IO.write("before ")))
+        end,
+        :string_io,
+        fn -> assert_receive :written, 5000 end
+      )
+
+    assert chunks == ["before ", "teardown"]
+    assert written == "before teardown"
+  end
+
+  # ExUnit killed the finish past its timeout: nothing takes the chunks, the capture ends anyway.
+  test "the runner's exit ends the capture without a take/1" do
+    Playwright.Test.Pool.ensure_started()
+    {:ok, string_io} = StringIO.open("")
+    parent = self()
+
+    {runner, runner_ref} =
+      spawn_monitor(fn ->
+        spawn(fn ->
+          Process.group_leader(self(), string_io)
+          stdio = Stdio.start(self())
+          IO.write("before")
+          send(parent, {:started, self(), stdio})
+          receive(do: (:exit -> :ok))
+        end)
+
+        receive(do: (:never -> :ok))
+      end)
+
+    assert_receive {:started, test_pid, stdio}
+    ref = Process.monitor(stdio)
+    test_ref = Process.monitor(test_pid)
+    send(test_pid, :exit)
+    assert_receive {:DOWN, ^test_ref, :process, _, _}
+    Process.exit(runner, :kill)
+    assert_receive {:DOWN, ^runner_ref, :process, _, _}
+    assert_receive {:DOWN, ^ref, :process, _, _}, 5000
+    assert Stdio.take(test_pid) == ["before"]
   end
 
   # The CI hang: a process the test linked exits with it, between the pass's `Process.info/2` and
