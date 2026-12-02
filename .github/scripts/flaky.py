@@ -24,9 +24,10 @@ MAX_PATCH = 400_000
 VERDICTS = {"upstream": "Record upstream flake", "port": "Fix flaky", "test": "Fix flaky"}
 # In the changed lines of a test file. Never: test_helper.exs excludes these tags.
 HIDES = r"^\+.*(skip|exclude|retr(y|ies)|tag\W+(stress|perf|headed)\b)"
+ASSERTIONS = "edits or removes assertions"
 # Allowed where upstream's source has it: the PR points the reviewer to them.
 NOTES = {
-    "edits or removes assertions": r"^-.*(assert|refute|expect)",
+    ASSERTIONS: r"^-.*(assert|refute|expect)",
     "adds or changes a timeout": r"^\+.*timeout",
     "adds or changes a sleep": r"^\+.*sleep",
     "adds or changes a tag": r"^\+.*@\w*tag\b",
@@ -164,7 +165,11 @@ def check(verdict, flake, **options):
             continue
         text = "\n".join(lines[name])
         require(not re.search(HIDES, text, re.IGNORECASE | re.MULTILINE), "The patch adds a skip, exclude or retry to a test")
-        notes += [(note, name) for note, pattern in NOTES.items() if re.search(pattern, text, re.IGNORECASE | re.MULTILINE)]
+        found = [(note, name) for note, pattern in NOTES.items() if re.search(pattern, text, re.IGNORECASE | re.MULTILINE)]
+        # An assertion's later lines don't name it.
+        if (ASSERTIONS, name) not in found and re.search(r"^-[^\S\n]*[^\s#]", text, re.MULTILINE):
+            found.append(("edits or removes other lines, maybe of an assertion", name))
+        notes += found
     return notes
 
 
