@@ -424,10 +424,12 @@ defmodule Playwright.Test do
   still printed where ExUnit prints it. For that the test gets a group leader of its own, which
   forwards every IO request to ExUnit's: `ExUnit.CaptureIO.capture_io/1` and `with_io/1` work as
   without it (what they capture isn't the test's stdout), and so do `IO.gets/1` and `IEx.pry/0`.
-  A process the test started that outlives it gets ExUnit's group leader back soon after the
-  test's end. A trace has what the test printed while it was recorded: from its start with
-  `trace: :on`, else from its first context. 500 trivial tests took 0.9–1.1 s with it and
-  without.
+  What the test's `start_supervised` processes print as ExUnit stops them is the test's too, as a
+  fixture's teardown upstream, and so is what its surviving processes print until its `on_exit`
+  callbacks ran (those registered after `use Playwright.Test`'s). A process the test started that
+  outlives it gets ExUnit's group leader back soon after that. A trace has what the test printed
+  while it was recorded: from its start with `trace: :on`, else from its first context. 500 trivial
+  tests took 0.9–1.1 s with it and without.
 
   `config :playwright, :test, capture_stdout: false` turns it off, for a test that needs
   ExUnit's group leader itself (one that checks `Process.group_leader/0`); the reports' `stdout`

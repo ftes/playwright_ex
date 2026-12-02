@@ -13,7 +13,14 @@ defmodule Playwright.Test.Stdio do
   # group leader) are captured too, and `ExUnit.CaptureIO.capture_io/1` works: it replaces the
   # group leader for its function, then puts this one back.
   #
-  # When the test exits, this process keeps its chunks in its row for `take/1` first, then
+  # The capture ends once the test has exited and its finish asks for the chunks (`take/1`), as
+  # upstream's `_currentTest` stays set through the fixtures' teardown. Not at the test's exit:
+  # ExUnit then stops the test's `start_supervised` processes, before its `on_exit` callbacks, and
+  # the VM signals the exit to the linked supervisor before the monitoring processes, so what a
+  # `terminate/2` prints could come before or after the `:DOWN`. Without a `take/1` (ExUnit
+  # killed the finish past its timeout, or the runner is gone) it ends once the runner has exited.
+  #
+  # At its end, this process keeps its chunks in its row for `take/1` first, then
   # `Playwright.Test.Stdio.HandBack` gives the processes it still leads back to the former group
   # leader, in passes over the process list until one finds none. Meanwhile this process relays their IO requests
   # (a writer's `:io.request/2` fails once its group leader is gone), and it exits once none is
@@ -26,7 +33,7 @@ defmodule Playwright.Test.Stdio do
   # The processes this one doesn't own, and what each can do:
   #   * the former group leader: each request is sent to it without waiting; on its exit
   #     (monitored) this one keeps its chunks and exits, so the writers get `{:error, :terminated}`
-  #     as they would without it, rather than wait for a reply to a lost request; after the test's
+  #     as they would without it, rather than wait for a reply to a lost request; after the capture's
   #     end each relayed request has a monitor of it;
   #   * a led process: given back by `HandBack` (an exited one is skipped); one started by a led
   #     process during a pass is still led, so passes repeat, and requests `@retries` times; past
@@ -42,6 +49,7 @@ defmodule Playwright.Test.Stdio do
   # deviation: not captured: stderr (`:standard_error` is the VM's one device, which the tests
   # running at once share), Logger's output, and the output of `setup_all` and `on_exit` callbacks.
 
+  alias Playwright.Test.Pool
   alias Playwright.Test.Recorder
   alias Playwright.Test.Results
   alias Playwright.Test.TestTracing
@@ -57,17 +65,21 @@ defmodule Playwright.Test.Stdio do
   @doc "Makes a group leader that captures the stdout of the calling test process."
   def start(test_pid) do
     former = Process.group_leader()
+    runner = Pool.parent(test_pid)
 
     pid =
       spawn(fn ->
         Process.monitor(test_pid)
+        runner_ref = runner && Process.monitor(runner)
         former_ref = Process.monitor(former)
 
         loop(%{
           test_pid: test_pid,
           former: former,
           former_ref: former_ref,
+          runner_ref: runner_ref,
           chunks: [],
+          exited: false,
           ended: false,
           takers: [],
           helper: nil,
@@ -143,18 +155,17 @@ defmodule Playwright.Test.Stdio do
         :ok
 
       {:DOWN, _ref, :process, pid, _reason} when pid == state.test_pid ->
-        # First the chunks (unless `take/1` gave up on them and took the row already), so `take/1`
-        # has them whatever happens next.
-        :ets.update_element(Results.table(), {:stdio, pid}, {3, {:done, Enum.reverse(state.chunks)}})
-        for taker <- state.takers, do: send(taker, {taker, :ended})
-        loop(start_helper(%{state | ended: true, chunks: [], takers: []}))
+        loop(maybe_end(%{state | exited: true}))
+
+      {:DOWN, ref, :process, _pid, _reason} when ref == state.runner_ref ->
+        loop(maybe_end(%{state | runner_ref: nil}))
 
       {:take, ref} when state.ended ->
         send(ref, {ref, :ended})
         loop(state)
 
       {:take, ref} ->
-        loop(%{state | takers: [ref | state.takers]})
+        loop(maybe_end(%{state | takers: [ref | state.takers]}))
 
       {:given_back, ref, left} when ref == state.helper ->
         Process.demonitor(ref, [:flush])
@@ -174,6 +185,17 @@ defmodule Playwright.Test.Stdio do
       if(state.left == 0 and state.helper == nil and state.relays == %{}, do: 0, else: :infinity) -> :ok
     end
   end
+
+  # The capture's end: the test exited, and its finish asked for the chunks, or its runner exited.
+  defp maybe_end(%{exited: true, ended: false} = state) when state.takers != [] or state.runner_ref == nil do
+    # First the chunks (unless `take/1` gave up on them and took the row already), so `take/1`
+    # has them whatever happens next.
+    :ets.update_element(Results.table(), {:stdio, state.test_pid}, {3, {:done, Enum.reverse(state.chunks)}})
+    for taker <- state.takers, do: send(taker, {taker, :ended})
+    start_helper(%{state | ended: true, chunks: [], takers: []})
+  end
+
+  defp maybe_end(state), do: state
 
   # Another helper, unless the last one found none or none is left to start.
   defp retry(%{left: 0} = state), do: state
@@ -207,7 +229,7 @@ defmodule Playwright.Test.Stdio do
   defp evaluate({:requests, requests}), do: {:requests, Enum.map(requests, &evaluate/1)}
   defp evaluate(request), do: request
 
-  # A `put_chars` request's text: in the trace now, in the result at the test's end. An error
+  # A `put_chars` request's text: in the trace now, in the result at the capture's end. An error
   # adding it to the trace (the runner stopped) loses the trace event, not the group leader.
   defp capture(state, request) do
     case IO.iodata_to_binary(text(request)) do

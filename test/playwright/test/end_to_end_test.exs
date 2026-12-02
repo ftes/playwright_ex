@@ -374,7 +374,9 @@ defmodule Playwright.Test.EndToEndTest do
       "in capture_log\n",
       "init\n",
       "from a supervised task\n",
-      "ünïcode\n"
+      "ünïcode\n",
+      # The supervised process's `terminate/2`, after the test process's exit.
+      "(terminate=>printed)\n"
     ]
 
     # Still printed where ExUnit prints, but not what `capture_io` and `with_io` captured, nor the
@@ -384,16 +386,15 @@ defmodule Playwright.Test.EndToEndTest do
     refute output =~ "with_io"
     refute output =~ "logged"
     refute output =~ "(tagged=>log)"
-    # Printed after the test's end: the supervised process's `terminate/2`, and the agent the test
-    # started, led by the former group leader again; the ticker printed throughout and stopped.
-    assert output =~ "(terminate=>printed)"
+    # Printed after the capture's end: the agent the test started, led by the former group leader
+    # again; the ticker printed throughout and stopped.
     assert output =~ "(late=>written)"
     assert output =~ "(agent=>true)"
     assert output =~ "(ticker=>normal)"
 
     report = JSON.decode!(File.read!(Path.join(tmp_dir, "report.json")))
     [%{"specs" => [%{"tests" => [%{"results" => [result]}]}]}] = report["suites"]
-    # The ticker's chunks up to the test's end, among the test's.
+    # The ticker's chunks up to the capture's end, among the test's.
     {ticks, stdout} = Enum.split_with(result["stdout"], &(&1 == %{"text" => "tick\n"}))
     assert stdout == Enum.map(chunks, &%{"text" => &1})
     assert result["stderr"] == []
