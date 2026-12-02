@@ -1,7 +1,7 @@
 # Linux test container
 
 Manual tooling (not run by CI, `mix test` or any alias) for failures that only show on CI's
-Linux runners, and for flake rates under load. The image matches CI's test job: Elixir/OTP from
+Linux runners, and for flake rates under load. The image matches CI's test tasks: Elixir/OTP from
 `.tool-versions`, xvfb, the driver and browsers installed by
 `mix playwright.install <browsers> --with-deps`.
 
