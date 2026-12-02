@@ -166,8 +166,9 @@ Node 26.14.0.
   tests with the same title in two modules of one file get distinct ids.
 - **RC only:** GitHub annotations, `error-context.md` and the trace's error messages replace bytes
   that aren't UTF-8 with U+FFFD.
-- **RC only:** what a test's `start_supervised` processes print as ExUnit stops them is always in
-  the test's captured stdout, where it mostly was not.
+- **RC only:** what a test's `start_supervised` processes print as ExUnit stops them is in the
+  test's captured stdout, where it mostly was not, and so is what its surviving processes print
+  until its `on_exit` callbacks ran.
 - **RC only:** a closed page, context or browser stays readable from any process while its
   connection retains it: up to 50,000 rows of closed objects per connection (about 50 MB), the
   oldest freed first (what one close frees, a context with its pages or a browser, stays readable
