@@ -1,0 +1,67 @@
+name: Upstream flaky tests
+
+# Collects the flaky tests of upstream's own CI for `mix playwright.flakes`.
+# See CONTRIBUTING.md, "Flaky tests".
+on:
+  schedule:
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: upstream-flakes
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  collect:
+    if: github.repository == 'ftes/playwright_ex' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Install the DuckDB CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o duckdb.tar.gz https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-cli-linux-amd64.tar.gz
+          echo "b676268be4d39e4e41a904442c9796c9914e645cc085c7505f048f2c992b5eca  duckdb.tar.gz" | sha256sum -c -
+          tar -xzf duckdb.tar.gz
+      # 1.3 GB, 3 GB unpacked.
+      - name: Download upstream's test results
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/microsoft/playwright/actions/artifacts?name=test-results-db&per_page=100" --jq '
+            [.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main"
+              and .workflow_run.head_repository_id == .workflow_run.repository_id)] | max_by(.created_at).id // ""')
+          if [[ -z $id ]]; then
+            echo "::error::microsoft/playwright has no test-results-db artifact any more."
+            exit 1
+          fi
+          gh api "repos/microsoft/playwright/actions/artifacts/$id/zip" > db.zip
+          unzip -q db.zip test-results.duckdb
+      - name: Query
+        working-directory: ${{ runner.temp }}
+        run: |
+          ./duckdb -readonly -bail test-results.duckdb < "$GITHUB_WORKSPACE/.github/scripts/upstream-flakes.sql" ||
+            { echo "::error::The query failed: upstream's schema has probably changed."; exit 1; }
+          # Today's has about 1500 rows.
+          jq -e '(.rows | length) >= 100 and (.to | strptime("%Y-%m-%d") | mktime) > now - 7 * 86400' upstream.json ||
+            { echo "::error::Too few rows, or old ones: upstream's data has probably changed."; exit 1; }
+          jq -r '"Upstream, \(.from) to \(.to): \(.rows | length) rows."' upstream.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upstream-flakes
+          path: ${{ runner.temp }}/upstream.json
+          if-no-files-found: error
+          retention-days: 90
