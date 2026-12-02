@@ -61,11 +61,24 @@ defmodule Playwright.TestServerTest do
     TestServer.set_route(server, "/short", &TestServer.send_short_resp(&1, 1000, "1"))
     {:ok, socket} = :gen_tcp.connect({127, 0, 0, 1}, server.port, [:binary, active: false])
     :ok = :gen_tcp.send(socket, "GET /short HTTP/1.1\r\nhost: localhost\r\n\r\n")
-    assert {:ok, response} = :gen_tcp.recv(socket, 0)
-    assert response =~ "content-length: 1000\r\n"
-    assert String.ends_with?(response, "\r\n\r\n1")
+    [headers, body] = recv_response(socket)
+    assert headers =~ ~r/^content-length: 1000\r?$/m
+    assert headers =~ ~r/^date: /m
+    assert body == "1"
     assert {:error, :timeout} = :gen_tcp.recv(socket, 0, 200)
     :gen_tcp.close(socket)
+  end
+
+  # Until the headers and a byte of the body have arrived.
+  defp recv_response(socket, acc \\ "") do
+    case String.split(acc, "\r\n\r\n", parts: 2) do
+      [headers, <<_, _::binary>> = body] ->
+        [headers, body]
+
+      _ ->
+        {:ok, data} = :gen_tcp.recv(socket, 0, 5_000)
+        recv_response(socket, acc <> data)
+    end
   end
 
   test "HTTP cache for the cached prefix", %{server: server} do

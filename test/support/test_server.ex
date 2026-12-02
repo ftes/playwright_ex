@@ -310,12 +310,11 @@ defmodule Playwright.TestServer do
   @spec send_resp(Plug.Conn.t(), non_neg_integer(), String.t(), iodata()) :: no_return()
   def send_resp(conn, status, status_message, body \\ "") do
     socket = raw_socket(conn)
-    date = Calendar.strftime(DateTime.utc_now(), "%a, %d %b %Y %H:%M:%S GMT")
 
     ThousandIsland.Socket.send(socket, [
       "HTTP/1.1 #{status} #{status_message}\r\n",
       raw_headers(conn),
-      "date: #{date}\r\nconnection: close\r\ncontent-length: #{byte_size(body)}\r\n\r\n",
+      "connection: close\r\ncontent-length: #{byte_size(body)}\r\n\r\n",
       body
     ])
 
@@ -344,10 +343,11 @@ defmodule Playwright.TestServer do
     TestServer.WebSocket._destroy(socket)
   end
 
-  # Without Plug's default `cache-control` (Node sends none).
+  # With Node's `date`, without Plug's default `cache-control` (Node sends none).
   defp raw_headers(conn) do
-    for {name, value} <- conn.resp_headers -- [{"cache-control", "max-age=0, private, must-revalidate"}],
-        do: "#{name}: #{value}\r\n"
+    date = Calendar.strftime(DateTime.utc_now(), "%a, %d %b %Y %H:%M:%S GMT")
+    headers = conn.resp_headers -- [{"cache-control", "max-age=0, private, must-revalidate"}]
+    for {name, value} <- headers ++ [{"date", date}], do: "#{name}: #{value}\r\n"
   end
 
   defp raw_socket(%Plug.Conn{adapter: {Bandit.Adapter, %{transport: %{socket: socket}}}}), do: socket
