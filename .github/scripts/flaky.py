@@ -43,6 +43,28 @@ def publication():
     return trusted_publication
 
 
+def formatter():
+    """The nightly's trusted Mix formatter: candidate text on stdin, in a container without network."""
+    sys.path.insert(0, str(Path(os.environ["TRUSTED_PUBLICATION_PATH"]).parent / "opencode-nightly"))
+    import formatter
+    return formatter
+
+
+def format_changes(source, **options):
+    """Format the staged Elixir files, so that a formatting slip doesn't discard a fix."""
+    runtime = json.loads((Path(os.environ["RUNNER_TEMP"]) / "nightly-formatter.json").read_text())
+    for name in git("diff", "--cached", "--name-only", "--diff-filter=M", "-z", "HEAD", **options).decode().split("\0")[:-1]:
+        path = source / name
+        if not allowed(name) or path.suffix not in (".ex", ".exs") or path.is_symlink():
+            continue
+        result = formatter().format_file(runtime, name, path.read_bytes())
+        if result.returncode:
+            print(f"::warning::Could not format {name}.")
+        else:
+            path.write_bytes(result.stdout)
+    git("add", "-A", **options)
+
+
 def attempted(flake):
     """Whether a run looked at it: its artifact, which expires, on this repo's default branch."""
     name = f"flaky-attempt-{slug(flake)}"
@@ -70,9 +92,12 @@ def failure(log, test):
 def locate(flake, name):
     """How many tests `name` selects in the flake's file: 0 unless they are one, or its parameter sets."""
     env = {key: value for key, value in os.environ.items() if key not in ("GH_TOKEN", "RWX_ACCESS_TOKEN")}
-    output = subprocess.run(["mix", "test", flake["file"], "--only", f"test:{name}", "--dry-run"],
-                            env=env | {"BROWSER": flake["browser"]}, capture_output=True, text=True, check=False).stdout
-    found = re.findall(rf"^{re.escape(flake['file'])}:\d+$", output, re.MULTILINE)
+    result = subprocess.run(["mix", "test", flake["file"], "--only", f"test:{name}", "--dry-run"],
+                            env=env | {"BROWSER": flake["browser"]}, capture_output=True, text=True, check=False)
+    # A dry run exits 1 even if it finds the test. A missing file isn't a broken dry run.
+    require("\nResult: " in result.stdout or not Path(flake["file"]).exists(),
+            f"The dry run failed: {(result.stdout + result.stderr)[-2000:]}")
+    found = re.findall(rf"^{re.escape(flake['file'])}:\d+$", result.stdout, re.MULTILINE)
     return len(found) if len(set(found)) == 1 else 0
 
 
@@ -204,6 +229,7 @@ def infer(context, proposal):
                    GIT_INDEX_FILE=f"{directory}/index", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
         git("read-tree", "HEAD", env=env, cwd=source)
         git("add", "-A", env=env, cwd=source)
+        format_changes(source, env=env, cwd=source)
         patch = git("diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "HEAD",
                     env=env, cwd=source)
         (proposal / "patch").write_bytes(patch)
@@ -268,6 +294,8 @@ def main(phase):
     context, proposal = root / "flaky-context", root / "flaky-proposal"
     if phase == "pick":
         pick(root / "flaky-data", context)
+    elif phase == "prepare-formatter":
+        formatter().prepare()
     elif phase == "infer":
         infer(context, proposal)
     elif phase == "apply":

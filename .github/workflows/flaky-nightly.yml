@@ -142,7 +142,7 @@ jobs:
       needs.rank.outputs.slug != '' && !inputs.dry-run &&
       (github.run_attempt == '1' || github.triggering_actor == github.repository_owner)
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     permissions:
       contents: read
     outputs:
@@ -156,8 +156,13 @@ jobs:
           artifact-ids: ${{ needs.rank.outputs.artifact }}
           path: ${{ runner.temp }}/flaky-context
           merge-multiple: true
-      - uses: ftes/ci/opencode-install@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+      - uses: ftes/ci/setup@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
+        with:
+          cache: "false"
       - *publisher
+      - name: Prepare the trusted Mix formatter
+        run: python3 -I -B .github/scripts/flaky.py prepare-formatter
+      - uses: ftes/ci/opencode-install@d9754ad0327bb688b89b82efa8d6d739a8103d10 # v1.0.28
       - id: infer
         name: Investigate without shell access
         # Below the job's: reaching that one cancels the job, and the upload below with it.
