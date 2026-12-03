@@ -61,6 +61,13 @@ other refs too: `rwx vaults access allow --vault flake-agent --service-account f
 
 For a given test now: `gh workflow run flake-ranking.yml -f test=HA-012 -f browser=webkit`.
 
+For a tool-assisted dry run, use a clean, disposable Git checkout at the ranking's revision,
+with `rwx` and OpenCode's `claude-agent` provider logged in. Run
+`bash .rwx/flake-agent.sh --dry-run /path/to/pick.json` with the selector's output. OpenCode
+edits the checkout; `flake_run_tests` sends its current patch to a separate RWX browser task.
+The transcript includes the remote patch digest, cases, counts and timings. A `FIXED` result
+gets 20 fresh invocations on the selected browser and lane. Nothing is published.
+
 - Our CI is Linux, so compare with its Linux jobs. Headed runs are only those of its Chromium rolls,
   counted with the others.
 - "Stopped" (no flake in the last 7 days where the weeks before let expect at least 3) and "newly
