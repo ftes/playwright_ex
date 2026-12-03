@@ -106,6 +106,10 @@ def verify(pick_file, verdict):
                  len(record["attempts"]) == 1 and record["attempts"][0]["measured"]]
     if not baselines:
         raise ValueError("Missing selected test's clean diagnostic measurement")
+    ranked_cases = {(case["name"], case["project"]) for case in baselines[0]["tests"]
+                    if pick["test"] in case["name"].rsplit(" / ", 1)[-1]}
+    if not ranked_cases:
+        raise ValueError("Selected line did not execute the ranked test")
     if verdict == "UNCLEAR":
         if subprocess.check_output(["git", "status", "--porcelain"]):
             raise ValueError("UNCLEAR with changes")
@@ -115,7 +119,7 @@ def verify(pick_file, verdict):
         raise ValueError("Expected only a PORTING.md edit")
     if not status or verdict not in ("UPSTREAM", "FIXED"):
         raise ValueError("Missing patch or verdict")
-    if not any(case["status"] in ("failed", "timedOut") and pick["test"] in case["name"]
+    if not any(case["status"] in ("failed", "timedOut") and (case["name"], case["project"]) in ranked_cases
                for record in records if record["browser"] == pick["browser"]
                for attempt in record["attempts"] if attempt["measured"] for case in attempt["tests"]):
         raise ValueError("No measured failure of the ranked test on its browser")

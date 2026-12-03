@@ -18,8 +18,8 @@ export OPENCODE_CONFIG_CONTENT
 OPENCODE_CONFIG_CONTENT=$(jq -nc --arg server "$controller/flake-tool.py" '{
   share:"disabled", formatter:false, lsp:false, snapshots:false,
   permissions: ([{action:"*",resource:"*",effect:"deny"}] +
-    ([ "glob","grep","read","flake_run_tests" ] | map({action:.,resource:"*",effect:"allow"})) +
-    ([ "glob","grep","read" ] | map(. as $tool | [".git",".git/*","*.env","*.env.*"][] |
+    ([ "glob","read","flake_run_tests" ] | map({action:.,resource:"*",effect:"allow"})) +
+    ([ "glob","read" ] | map(. as $tool | [".git",".git/*","*.env","*.env.*"][] |
       {action:$tool,resource:.,effect:"deny"})) +
     ([ "test/*","lib/playwright/*","CHANGELOG.md","PORTING.md" ] | map({action:"edit",resource:.,effect:"allow"})) +
     [{action:"external_directory",resource:"*",effect:"deny"}]),
