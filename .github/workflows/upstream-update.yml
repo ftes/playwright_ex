@@ -40,7 +40,7 @@ jobs:
         with:
           persist-credentials: false
       - &publisher
-        uses: ftes/ci/trusted-publication@1057b12ed41604b22deae46d11ddb22cf2d56b76 # v1.0.31
+        uses: ftes/ci/trusted-publication@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,7 +117,7 @@ jobs:
           artifact-ids: ${{ needs.prepare.outputs.artifact }}
           path: ${{ runner.temp }}/port-prepared
           merge-multiple: true
-      - uses: ftes/ci/opencode-install@1057b12ed41604b22deae46d11ddb22cf2d56b76 # v1.0.31
+      - uses: ftes/ci/opencode-install@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
       - name: Edit the scaffold without shell access
         working-directory: port
         env:
