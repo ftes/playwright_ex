@@ -10,13 +10,17 @@ LANE=$(jq -er .lane "$pick")
 export BROWSER LANE
 export OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_CONFIG_PROJECT_DISABLE=1
 config=$(mktemp -d)
-trap 'rm -f "$config/prompt"; rmdir "$config" 2>/dev/null || true' EXIT
+trap 'rm -rf -- "$config"' EXIT
+export FLAKE_MEASUREMENTS=$config/measurements
+touch "$FLAKE_MEASUREMENTS"
 export XDG_CONFIG_HOME=$config
 export OPENCODE_CONFIG_CONTENT
 OPENCODE_CONFIG_CONTENT=$(jq -nc --arg server "$controller/flake-tool.py" '{
   share:"disabled", formatter:false, lsp:false, snapshots:false,
   permissions: ([{action:"*",resource:"*",effect:"deny"}] +
     ([ "glob","grep","read","flake_run_tests" ] | map({action:.,resource:"*",effect:"allow"})) +
+    ([ "glob","grep","read" ] | map(. as $tool | [".git",".git/*","*.env","*.env.*"][] |
+      {action:$tool,resource:.,effect:"deny"})) +
     ([ "test/*","lib/playwright/*","CHANGELOG.md","PORTING.md" ] | map({action:"edit",resource:.,effect:"allow"})) +
     [{action:"external_directory",resource:"*",effect:"deny"}]),
   policies:[{action:"plugin.use",resource:"*",effect:"deny"},{action:"mcp.use",resource:"*",effect:"deny"},
@@ -40,12 +44,4 @@ opencode --standalone run --archived --format json --model claude-agent/claude-o
   tee "$config/session.jsonl"
 verdict=$(jq -sr '[.[] | select(.type == "text") | .part.text] | last | split("\n")[0]' "$config/session.jsonl")
 rm "$config/session.jsonl"
-case "$verdict" in
-  FIXED)
-    if git diff --quiet HEAD; then echo "FIXED without a patch" >&2; exit 1; fi
-    python3 -IB "$controller/flake-tool.py" verify "$pick"
-    ;;
-  UNCLEAR) [[ -z $(git status --porcelain) ]] || { echo "UNCLEAR with changes" >&2; exit 1; };;
-  UPSTREAM) [[ $(git diff --name-only HEAD) == PORTING.md ]] || { echo "Expected PORTING.md" >&2; exit 1; };;
-  *) echo "No verdict from worker" >&2; exit 1;;
-esac
+python3 -IB "$controller/flake-tool.py" verify "$pick" "$verdict"

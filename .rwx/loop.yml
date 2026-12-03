@@ -35,6 +35,7 @@ on:
     init:
       agent: "false"
       patch_sha: ""
+      verify: "false"
       test: ""
       failure: ""
       ref: ${{ event.git.sha }}
@@ -220,6 +221,8 @@ tasks:
       TEST: ${{ init.test }}
       REPEAT: ${{ init.repeat }}
       PATCH_SHA: ${{ init.patch_sha }}
+      VERIFY: ${{ init.verify }}
+      LANE: ${{ init.lane }}
       RWX_ACCESS_TOKEN: ""
     background-processes:
       - key: xvfb

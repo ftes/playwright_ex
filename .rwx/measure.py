@@ -62,6 +62,15 @@ def main():
         raise ValueError("Candidate patch does not match submission")
     if patch.stat().st_size:
         subprocess.run(["git", "apply", str(patch)], check=True)
+    if os.environ.get("VERIFY") == "true":
+        subprocess.run(["mix", "playwright.parity"], check=True)
+        if os.environ["LANE"] == "newest":
+            for args in (["format", "--check-formatted"], ["compile", "--warnings-as-errors"], ["credo"]):
+                subprocess.run(["mix", *args], check=True)
+        changed = subprocess.check_output(["git", "apply", "--numstat", "-z", str(patch)]).decode()
+        tests = {test.split(":")[0]}
+        tests.update(row.split("\t", 2)[2] for row in changed.split("\0") if row.endswith("_test.exs"))
+        subprocess.run(["mix", "test", *sorted(tests)], check=True)
     with tempfile.TemporaryDirectory() as directory:
         results = [attempt(test, directory) for _ in range(repeats)]
     Path(os.environ["RWX_ARTIFACTS"], "measurement.json").write_text(
