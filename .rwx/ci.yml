@@ -37,7 +37,7 @@ on:
           ref: ${{ event.git.sha }}
           pr: ${{ event.github.pull_request.number }}
           fresh: "false"
-          full: ${{ event.github.pull_request.label.name == 'full-ci' && 'true' || 'false' }}
+          full: ${{ event.github.pull_request.label.name == 'full-ci' }}
     push:
       if: ${{ event.git.branch == 'main' }}
       init:
@@ -268,7 +268,7 @@ tasks:
           if jq -e 'any(.labels[]; .name == "full-ci")' /tmp/pr.json > /dev/null; then full=true; fi
           preview=$(jq '.head.repo.full_name == "ftes/playwright_ex" and any(.labels[]; .name == "preview-docs")' /tmp/pr.json)
         else
-          echo "No answer from the GitHub API: ignoring the PR's stack and labels"
+          echo "No answer from the GitHub API: cannot determine the stack or preview label"
         fi
       fi
       echo "top=$top full=$full"
@@ -474,11 +474,16 @@ tasks:
     if: ${{ tasks.scope.values.preview == 'true' }}
     use: lint
     filter: [doc]
+    env:
+      REVISION: ${{ init.ref }}
     app:
       endpoint: playwright-ex-docs-pr-${{ init.pr }}
       port: 8000
       public: true
-    run: python3 -m http.server 8000 --directory doc
+    run: |
+      test -s doc/index.html
+      echo "$REVISION" > doc/preview-revision.txt
+      exec python3 -m http.server 8000 --directory doc
 
   - key: parity
     use: compile-newest
