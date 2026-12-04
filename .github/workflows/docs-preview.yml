@@ -1,7 +1,7 @@
 name: ExDoc preview
 
 # CI calls this on labelled pushes. Adding the label to an existing PR only
-# needs the deployment check; RWX serves the HTML from its lint task.
+# needs the deployment check; RWX serves the HTML from its docs task.
 on:
   workflow_call:
   pull_request:
@@ -13,7 +13,6 @@ jobs:
   preview:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      !github.event.pull_request.draft &&
       (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) &&
       (github.event.action != 'labeled' || github.event.label.name == 'preview-docs')
     runs-on: ubuntu-latest
@@ -25,7 +24,7 @@ jobs:
       name: playwright-ex-docs-pr-${{ github.event.pull_request.number }}
       url: ${{ steps.verify.outputs.url }}
     steps:
-      # Only a successful RWX lint can serve this PR's docs. A previous deployment
+      # Only a successful RWX docs build can serve this PR's docs. A previous deployment
       # can still be live; check the head SHA (Actions tests the synthetic merge).
       - name: Verify the checked ExDoc preview
         id: verify

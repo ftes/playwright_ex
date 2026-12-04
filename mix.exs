@@ -248,7 +248,7 @@ defmodule Playwright.MixProject do
   defp aliases do
     [
       setup: ["deps.get", "playwright.install chromium", "playwright.upstream"],
-      # On preview PRs Actions runs lint.without_docs; RWX serves the docs from its full lint.
+      # On preview PRs Actions runs lint.without_docs; RWX checks and serves the docs.
       lint: ["lint.without_docs", "docs --warnings-as-errors"],
       "lint.without_docs": [
         "format --check-formatted",

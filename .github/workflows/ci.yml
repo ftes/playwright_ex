@@ -7,7 +7,7 @@ on:
     tags: ["v*"]
   # Any base branch, so PRs stacked on another PR's branch get CI too.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # The inputs are for experiments; their defaults (and every other event) run the full CI.
   workflow_dispatch:
     inputs:
@@ -92,7 +92,7 @@ jobs:
       # Hex package, the docs and Dialyzer.
       - name: Lint
         id: lint
-        # On preview PRs RWX's lint checks the docs and the preview serves that same build.
+        # On preview PRs RWX checks the docs and the preview serves that same build.
         env:
           DOCS_ON_RWX: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'preview-docs') }}
         run: |
@@ -302,7 +302,11 @@ jobs:
 
   preview:
     needs: build
-    if: needs.build.outputs.docs_on_rwx == 'true'
+    if: >-
+      !cancelled() && (needs.build.outputs.docs_on_rwx == 'true' ||
+      (github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'preview-docs') &&
+      (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size)))
     uses: ./.github/workflows/docs-preview.yml
 
   # The one check to require: green when every lane's and browser's partitions are, which need a
