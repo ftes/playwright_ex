@@ -22,8 +22,10 @@ mix.lock.oldest"; update the lock as above.
 Label a same-repository PR `preview-docs` and open **View deployment** for its checked ExDoc
 build. On a draft, only the docs and their prerequisites run. Marking it ready lets CI reuse
 that build. Pushes update the same URL, `https://playwright-ex-docs-pr-<number>--ftes.rwx.run/`.
-The usual stack rule applies. Removing the label stops updates; the app sleeps after ten
-minutes idle. To retire the URL, run `rwx apps disable playwright-ex-docs-pr-<number>`.
+The usual stack rule applies. To retire the URL, remove the label, cancel or let any in-flight
+preview finish, then run `rwx apps disable playwright-ex-docs-pr-<number>` (RWX CLI v3.39.2).
+Idle sleep alone leaves the URL accessible. If RWX is unavailable, remove the label and push
+a new commit to have Actions check the docs; rerunning the old workflow uses its original labels.
 
 ## Reviewing
 

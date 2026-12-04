@@ -14,6 +14,7 @@ on:
       fresh: "false"
       full: "false"
       preview-only: "false"
+      action: ""
   github:
     # Draft PRs skip CI until marked ready, and in a stack only the top PR runs it (the scope task).
     pull_request:
@@ -35,6 +36,7 @@ on:
         init:
           <<: *pr-init
           preview-only: "true"
+          action: ${{ event.github.pull_request.action }}
       # RWX evaluates `if` on every pull_request event, and a missing field fails the run ("failed to
       # start", as this check's status). Only a `labeled` event has `label`, so `action` comes first.
       - actions: [labeled]
@@ -264,7 +266,7 @@ tasks:
     env:
       PR: ${{ init.pr }}
       FULL: ${{ init.full }}
-      PREVIEW_ONLY: ${{ init.preview-only }}
+      ACTION: ${{ init.action }}
       REVISION: ${{ init.ref }}
     run: |
       top=true full=$FULL preview=false
@@ -275,7 +277,9 @@ tasks:
           preview=$(jq '.state == "open" and .head.sha == env.REVISION and .head.repo.full_name == "ftes/playwright_ex" and any(.labels[]; .name == "preview-docs")' /tmp/pr.json)
         else
           echo "No answer from the GitHub API: cannot determine the stack or preview label"
-          if [ "$PREVIEW_ONLY" = true ]; then exit 1; fi
+          # Only a preview label event is an explicit request; an ordinary draft
+          # push may have no label at all. Leave preview=false when unsure.
+          if [ "$ACTION" = labeled ]; then exit 1; fi
         fi
       fi
       echo "top=$top full=$full"

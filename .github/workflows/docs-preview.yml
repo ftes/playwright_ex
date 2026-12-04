@@ -16,9 +16,9 @@ jobs:
       (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) &&
       (github.event.action != 'labeled' || github.event.label.name == 'preview-docs')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     concurrency:
-      group: exdoc-preview-${{ github.event.pull_request.number }}
+      group: exdoc-preview-${{ github.workflow }}-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     environment:
       name: playwright-ex-docs-pr-${{ github.event.pull_request.number }}
@@ -32,7 +32,9 @@ jobs:
           PREVIEW: https://playwright-ex-docs-pr-${{ github.event.pull_request.number }}--ftes.rwx.run
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          for _ in {1..30}; do
+          # A label-only preview may be queued behind this PR's full RWX run.
+          deadline=$((SECONDS + 30 * 60))
+          while (( SECONDS < deadline )); do
             if [[ $(curl -fsS --max-time 10 "$PREVIEW/preview-revision.txt") == "$SHA" ]]; then
               echo "url=$PREVIEW/" >> "$GITHUB_OUTPUT"
               exit 0
