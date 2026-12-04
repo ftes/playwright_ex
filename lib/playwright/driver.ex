@@ -124,7 +124,7 @@ defmodule Playwright.Driver do
   """
   @spec installed?([option()]) :: boolean()
   def installed?(opts \\ []) do
-    option(opts, :executable) != nil or complete?(install_dir(opts), opts)
+    option(opts, :executable) != nil or complete?(opts)
   end
 
   @doc """
@@ -169,7 +169,7 @@ defmodule Playwright.Driver do
     force = Keyword.get(opts, :force, false)
 
     # A directory with a file missing (an interrupted copy, a cleaned cache) is repaired.
-    if complete?(target, opts) and not force do
+    if complete?(opts) and not force do
       :ok
     else
       checksums = opts[:checksums] || @checksums
@@ -182,7 +182,7 @@ defmodule Playwright.Driver do
         build(tmp, platform, checksums, !option(opts, :node))
 
         # A concurrent installer's complete result stays: it is equally valid, and may be running.
-        if File.dir?(target) and (force or not complete?(target, opts)), do: File.rm_rf!(target)
+        if File.dir?(target) and (force or not complete?(opts)), do: File.rm_rf!(target)
 
         case File.rename(tmp, target) do
           :ok ->
@@ -201,9 +201,9 @@ defmodule Playwright.Driver do
     end
   end
 
-  defp complete?(dir, opts) do
-    File.regular?(Path.join([dir, "package", "cli.js"])) and
-      (option(opts, :node) != nil or File.regular?(Path.join(dir, node_file(Path.basename(dir)))))
+  # Whether `executable/1`'s files are in `install_dir/1`: the package's CLI, and Node unless `:node`.
+  defp complete?(opts) do
+    File.regular?(cli_path(opts)) and (option(opts, :node) != nil or File.regular?(node_path(opts)))
   end
 
   defp build(tmp, platform, checksums, with_node?) do
@@ -350,7 +350,7 @@ defmodule Playwright.Driver do
   defp node_file("win-" <> _), do: "node.exe"
   defp node_file(_platform), do: "node"
 
-  defp cli_path(opts), do: Path.join([install_dir(opts), "package", "cli.js"])
+  defp cli_path(opts), do: Path.join(core_package_dir(opts), "cli.js")
 
   @doc false
   # Host platform in nodejs.org naming, or raises for unsupported hosts.
