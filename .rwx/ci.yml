@@ -8,11 +8,13 @@
 on:
   cli:
     # `--init fresh=true` reruns the tests, which are otherwise cache hits on an unchanged commit.
-    init:
+    init: &ci-init
       ref: ${{ event.git.sha }}
       pr: ""
       fresh: "false"
       full: "false"
+      preview-only: "false"
+      action: ""
   github:
     # Draft PRs skip CI until marked ready, and in a stack only the top PR runs it (the scope task).
     pull_request:
@@ -23,45 +25,49 @@ on:
         # with a fork PR before requiring the status.
         status-checks: &pr-status
           start-manually-behavior: waiting
-        init:
-          ref: ${{ event.git.sha }}
+        init: &pr-init
+          <<: *ci-init
           pr: ${{ event.github.pull_request.number }}
-          fresh: "false"
-          full: "false"
+      # Draft pushes and adding the preview label need only the preview. On pushes
+      # scope checks the live labels before checkout.
+      - actions: [opened, reopened, synchronize, converted_to_draft, labeled]
+        if: ${{ event.github.pull_request.pull_request.head.repo.full_name == 'ftes/playwright_ex' && ((event.github.pull_request.action != 'labeled' && event.github.pull_request.pull_request.draft) || (event.github.pull_request.action == 'labeled' && event.github.pull_request.label.name == 'preview-docs')) }}
+        target: docs-preview
+        init:
+          <<: *pr-init
+          preview-only: "true"
+          action: ${{ event.github.pull_request.action }}
       # RWX evaluates `if` on every pull_request event, and a missing field fails the run ("failed to
       # start", as this check's status). Only a `labeled` event has `label`, so `action` comes first.
       - actions: [labeled]
         if: ${{ event.github.pull_request.action == 'labeled' && !event.github.pull_request.pull_request.draft && event.github.pull_request.label.name == 'full-ci' }}
         status-checks: *pr-status
         init:
-          ref: ${{ event.git.sha }}
-          pr: ${{ event.github.pull_request.number }}
-          fresh: "false"
+          <<: *pr-init
           full: "true"
     push:
       if: ${{ event.git.branch == 'main' }}
-      init:
-        ref: ${{ event.git.sha }}
-        pr: ""
-        fresh: "false"
+      init: &full-init
+        <<: *ci-init
         full: "true"
   # A release's tests: ci.yml's release-tests job dispatches the tagged commit, whose definition and
   # code RWX then runs. No ref parameter: it could name other code than `--ref`, the commit RWX reports.
   dispatch:
     key: playwright_ex-release-tests
-    init:
-      ref: ${{ event.git.sha }}
-      pr: ""
-      fresh: "false"
-      full: "true"
+    init: *full-init
 
 # A new push to a PR cancels its running CI (keyed on the PR number: forks can share a branch
 # name); main, cli and dispatched runs stay outside, so every push gets a result.
 concurrency-pools:
-  - id: ftes/playwright_ex:pr-${{ init.pr }}
-    if: ${{ init.pr != '' }}
+  - id: &pr-pool ftes/playwright_ex:pr-${{ init.pr }}
+    if: ${{ init.pr != '' && init.preview-only != 'true' }}
     capacity: 1
     on-overflow: cancel-running
+  # A label event must not cancel a running build; reuse its docs when it finishes.
+  - id: *pr-pool
+    if: ${{ init.pr != '' && init.preview-only == 'true' }}
+    capacity: 1
+    on-overflow: queue
 
 base:
   # As GitHub Actions' ubuntu-26.04, which Hex builds Erlang for. Not 24.04: its procps-ng 4.0.4
@@ -260,23 +266,30 @@ tasks:
     env:
       PR: ${{ init.pr }}
       FULL: ${{ init.full }}
+      ACTION: ${{ init.action }}
+      REVISION: ${{ init.ref }}
     run: |
-      top=true full=$FULL
+      top=true full=$FULL preview=false
       if [ -n "$PR" ]; then
         if curl -fsSL --retry 3 -o /tmp/pr.json "https://api.github.com/repos/ftes/playwright_ex/pulls/$PR"; then
           top=$(jq '.stack == null or .stack.position == .stack.size' /tmp/pr.json)
           if jq -e 'any(.labels[]; .name == "full-ci")' /tmp/pr.json > /dev/null; then full=true; fi
+          preview=$(jq '.state == "open" and .head.sha == env.REVISION and .head.repo.full_name == "ftes/playwright_ex" and any(.labels[]; .name == "preview-docs")' /tmp/pr.json)
         else
-          echo "No answer from the GitHub API: ignoring the PR's stack and labels"
+          echo "No answer from the GitHub API: cannot determine the stack or preview label"
+          # Only a preview label event is an explicit request; an ordinary draft
+          # push may have no label at all. Leave preview=false when unsure.
+          if [ "$ACTION" = labeled ]; then exit 1; fi
         fi
       fi
       echo "top=$top full=$full"
       echo -n "$top" > "$RWX_VALUES/top"
       echo -n "$full" > "$RWX_VALUES/full"
+      echo -n "$preview" > "$RWX_VALUES/preview"
 
   # A public repo: no `github-token` (the `github` context isn't available to pull_request runs).
   - key: code
-    if: ${{ tasks.scope.values.top == 'true' }}
+    if: ${{ tasks.scope.values.top == 'true' && (init.preview-only != 'true' || tasks.scope.values.preview == 'true') }}
     call: git/clone 2.4.1
     with:
       repository: https://github.com/ftes/playwright_ex.git
@@ -460,12 +473,32 @@ tasks:
     filter: [mix.exs, mix.lock, config/**/*, deps, _build]
     run: mix dialyzer --plt
 
-  # mix.exs's `lint`: format, credo, compile, the usage rules, the Hex package, the docs and
-  # Dialyzer. Its compile replaces plt's empty app.
+  # Together these run mix.exs's lint checks. A preview needs only the docs.
   - key: lint
     use: plt
     env: {MIX_ENV: test}
-    run: mix lint
+    run: mix lint.without_docs
+
+  - key: docs
+    use: compile-newest
+    env: {MIX_ENV: test}
+    run: mix docs --warnings-as-errors
+
+  # Draft and ready runs share the checked HTML, independent of the PR revision stamp.
+  - key: docs-preview
+    if: ${{ tasks.scope.values.preview == 'true' }}
+    use: docs
+    filter: [doc]
+    env:
+      REVISION: ${{ init.ref }}
+    app:
+      endpoint: playwright-ex-docs-pr-${{ init.pr }}
+      port: 8000
+      public: true
+    run: |
+      test -s doc/index.html
+      echo "$REVISION" > doc/preview-revision.txt
+      exec python3 -m http.server 8000 --directory doc
 
   - key: parity
     use: compile-newest

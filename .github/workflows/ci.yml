@@ -7,7 +7,7 @@ on:
     tags: ["v*"]
   # Any base branch, so PRs stacked on another PR's branch get CI too.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # The inputs are for experiments; their defaults (and every other event) run the full CI.
   workflow_dispatch:
     inputs:
@@ -48,6 +48,8 @@ env:
 jobs:
   build:
     name: Build and lint
+    outputs:
+      docs_on_rwx: ${{ steps.lint.outputs.docs_on_rwx }}
     # Draft PRs skip CI until marked ready, and in a stack only the top PR runs it (the tests need
     # this job): it holds every change below it. `stack` is absent outside a stack and on other events.
     # Tradeoffs (re-run CI on a PR that becomes the top): ftes/ci README, "Pull request CI".
@@ -89,7 +91,13 @@ jobs:
       # mix.exs's `lint`, which `mix check` runs too: format, credo, compile, the usage rules, the
       # Hex package, the docs and Dialyzer.
       - name: Lint
-        run: mix lint
+        id: lint
+        # On preview PRs RWX checks the docs and the preview serves that same build.
+        env:
+          DOCS_ON_RWX: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'preview-docs') }}
+        run: |
+          echo "docs_on_rwx=$DOCS_ON_RWX" >> "$GITHUB_OUTPUT"
+          if [[ $DOCS_ON_RWX == true ]]; then mix lint.without_docs; else mix lint; fi
       # Last, so only a green job saves; under the key computed before deps.get.
       - name: Save deps and _build
         if: success() && github.ref == 'refs/heads/main' && steps.setup.outputs.cache-hit != 'true'
@@ -292,12 +300,21 @@ jobs:
           # A re-run of the workflow keeps the first attempt's artifact of the same name.
           overwrite: true
 
+  preview:
+    needs: build
+    if: >-
+      !cancelled() && (needs.build.outputs.docs_on_rwx == 'true' ||
+      (github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'preview-docs') &&
+      (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size)))
+    uses: ./.github/workflows/docs-preview.yml
+
   # The one check to require: green when every lane's and browser's partitions are, which need a
   # green build.
   quality:
     name: quality
     if: always()
-    needs: test
+    needs: [build, test, preview]
     runs-on: ${{ vars.RUNNER == 'github' && 'ubuntu-26.04' || 'ubicloud-standard-2-ubuntu-2604' }}
     timeout-minutes: 5
     permissions: {}
@@ -307,7 +324,11 @@ jobs:
       - if: ${{ !github.event.pull_request.draft && (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
         env:
           RESULT: ${{ needs.test.result }}
-        run: test "$RESULT" = success
+          DOCS_ON_RWX: ${{ needs.build.outputs.docs_on_rwx }}
+          PREVIEW: ${{ needs.preview.result }}
+        run: |
+          test "$RESULT" = success
+          if [[ $DOCS_ON_RWX == true ]]; then test "$PREVIEW" = success; fi
 
   # A release tag's tests on RWX (.rwx/ci.yml's dispatch trigger), next to the jobs above until it has
   # worked for a release candidate. Off until the repo variable RWX_RELEASE_TESTS is `true`; from then

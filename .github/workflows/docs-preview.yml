@@ -1,0 +1,45 @@
+name: ExDoc preview
+
+# CI calls this on labelled pushes. Adding the label to an existing PR only
+# needs the deployment check; RWX serves the HTML from its docs task.
+on:
+  workflow_call:
+  pull_request:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  preview:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) &&
+      (github.event.action != 'labeled' || github.event.label.name == 'preview-docs')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    concurrency:
+      group: exdoc-preview-${{ github.workflow }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    environment:
+      name: playwright-ex-docs-pr-${{ github.event.pull_request.number }}
+      url: ${{ steps.verify.outputs.url }}
+    steps:
+      # Only a successful RWX docs build can serve this PR's docs. A previous deployment
+      # can still be live; check the head SHA (Actions tests the synthetic merge).
+      - name: Verify the checked ExDoc preview
+        id: verify
+        env:
+          PREVIEW: https://playwright-ex-docs-pr-${{ github.event.pull_request.number }}--ftes.rwx.run
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # A label-only preview may be queued behind this PR's full RWX run.
+          deadline=$((SECONDS + 30 * 60))
+          while (( SECONDS < deadline )); do
+            if [[ $(curl -fsS --max-time 10 "$PREVIEW/preview-revision.txt") == "$SHA" ]]; then
+              echo "url=$PREVIEW/" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::RWX did not serve the checked docs for $SHA at $PREVIEW"
+          exit 1
