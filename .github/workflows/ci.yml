@@ -300,14 +300,19 @@ jobs:
           # A re-run of the workflow keeps the first attempt's artifact of the same name.
           overwrite: true
 
+  preview:
+    needs: build
+    if: needs.build.outputs.docs_on_rwx == 'true'
+    uses: ./.github/workflows/docs-preview.yml
+
   # The one check to require: green when every lane's and browser's partitions are, which need a
   # green build.
   quality:
     name: quality
     if: always()
-    needs: [build, test]
+    needs: [build, test, preview]
     runs-on: ${{ vars.RUNNER == 'github' && 'ubuntu-26.04' || 'ubicloud-standard-2-ubuntu-2604' }}
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions: {}
     steps:
       # Green without checking on a draft or a PR below the top of its stack, whose jobs above are
@@ -315,24 +320,11 @@ jobs:
       - if: ${{ !github.event.pull_request.draft && (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
         env:
           RESULT: ${{ needs.test.result }}
-        run: test "$RESULT" = success
-      # Only a successful RWX lint can serve this PR's docs. A previous deployment
-      # can still be live; check the head SHA (Actions tests the synthetic merge).
-      - name: Verify the checked ExDoc preview
-        if: needs.build.outputs.docs_on_rwx == 'true'
-        env:
-          PREVIEW: https://playwright-ex-docs-pr-${{ github.event.pull_request.number }}--ftes.rwx.run
-          SHA: ${{ github.event.pull_request.head.sha }}
+          DOCS_ON_RWX: ${{ needs.build.outputs.docs_on_rwx }}
+          PREVIEW: ${{ needs.preview.result }}
         run: |
-          for _ in {1..30}; do
-            if [[ $(curl -fsS --max-time 10 "$PREVIEW/preview-revision.txt") == "$SHA" ]]; then
-              echo "[ExDoc preview]($PREVIEW/) for \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 15
-          done
-          echo "::error::RWX did not serve the checked docs for $SHA at $PREVIEW"
-          exit 1
+          test "$RESULT" = success
+          if [[ $DOCS_ON_RWX == true ]]; then test "$PREVIEW" = success; fi
 
   # A release tag's tests on RWX (.rwx/ci.yml's dispatch trigger), next to the jobs above until it has
   # worked for a release candidate. Off until the repo variable RWX_RELEASE_TESTS is `true`; from then

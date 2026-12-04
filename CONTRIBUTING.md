@@ -19,8 +19,8 @@ mix.lock.oldest"; update the lock as above.
 
 ## Previewing the docs
 
-Label a ready, same-repository PR `preview-docs` to serve its checked ExDoc build at
-`https://playwright-ex-docs-pr-<number>--ftes.rwx.run/`. Pushes update the same URL.
+Label a ready, same-repository PR `preview-docs` and open **View deployment** for its checked ExDoc
+build. Pushes update the same URL, `https://playwright-ex-docs-pr-<number>--ftes.rwx.run/`.
 The usual stack rule applies. Removing the label stops updates; the app sleeps after ten
 minutes idle. To retire the URL, run `rwx apps disable playwright-ex-docs-pr-<number>`.
 
