@@ -390,6 +390,14 @@ noted. Rates worded otherwise are older and may not compare.
   the same, and VI-029 (2/71 on 2 vCPU, oldest lane, new process per attempt; 0/40 with a busy loop
   per CPU; a failing run's video lasted 1.00 s, a passing one's 5.32 s). We didn't loop upstream's
   client on VI-029; upstream's CI has 9/1812 on Chromium Linux, the latest with the same error.
+- **Full-page screenshot stuck during reloads** (SS-039, Chromium): a `screenshot(full_page: true)`
+  racing `reload` sometimes doesn't return after "fonts loaded" before the timeout. Upstream's
+  client does too: 9/61 "Timeout 45000ms exceeded" after "fonts loaded", plus 1 "Unable to capture
+  screenshot" (45 s timeouts on `reload` and `screenshot`); this client 4/15, at the 90 s test
+  timeout, under `mix test` on the oldest lane's Elixir and OTP. Both on 2 CPUs outside RWX with a
+  busy loop per CPU, driver 1.65.2, a new process and Chromium per attempt; the timeouts differ, so
+  the rates don't compare directly. Without the load this client failed 0/185; upstream's wasn't
+  looped without it. Where the server waits is untraced; cause unproven.
 - **Re-added unnamed cookie** (CO-040, WebKit): after the page sets an unnamed cookie and
   `context.cookies()` is re-added, `document.cookie` is sometimes "unnamed-via-add-cookies" instead
   of "unnamed-via-js". Upstream's client does too (1/300 on 2 vCPU with a busy core, in one process
