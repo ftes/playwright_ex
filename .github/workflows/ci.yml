@@ -89,7 +89,10 @@ jobs:
       # mix.exs's `lint`, which `mix check` runs too: format, credo, compile, the usage rules, the
       # Hex package, the docs and Dialyzer.
       - name: Lint
-        run: mix lint
+        # On preview PRs RWX's lint checks the docs and the preview serves that same build.
+        env:
+          LINT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'preview-docs') && 'lint.without_docs' || 'lint' }}
+        run: mix "$LINT"
       # Last, so only a green job saves; under the key computed before deps.get.
       - name: Save deps and _build
         if: success() && github.ref == 'refs/heads/main' && steps.setup.outputs.cache-hit != 'true'

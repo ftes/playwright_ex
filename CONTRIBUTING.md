@@ -17,6 +17,13 @@ Renovate never updates `mix.lock.oldest`. When `mix.exs` no longer accepts what 
 floor, or a dev dependency's new major), CI's oldest lane fails at setup with "deps.get changed
 mix.lock.oldest"; update the lock as above.
 
+## Previewing the docs
+
+Label a ready, same-repository PR `preview-docs` to serve its checked ExDoc build at
+`https://playwright-ex-docs-pr-<number>--ftes.rwx.run/`. Pushes update the same URL.
+The usual stack rule applies. Removing the label stops updates; the app sleeps after ten
+minutes idle. To retire the URL, run `rwx apps disable playwright-ex-docs-pr-<number>`.
+
 ## Reviewing
 
 Besides correctness, review a change for simplicity, consistency and scope. This applies to

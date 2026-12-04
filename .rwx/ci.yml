@@ -31,13 +31,13 @@ on:
       # RWX evaluates `if` on every pull_request event, and a missing field fails the run ("failed to
       # start", as this check's status). Only a `labeled` event has `label`, so `action` comes first.
       - actions: [labeled]
-        if: ${{ event.github.pull_request.action == 'labeled' && !event.github.pull_request.pull_request.draft && event.github.pull_request.label.name == 'full-ci' }}
+        if: ${{ event.github.pull_request.action == 'labeled' && !event.github.pull_request.pull_request.draft && (event.github.pull_request.label.name == 'full-ci' || event.github.pull_request.label.name == 'preview-docs') }}
         status-checks: *pr-status
         init:
           ref: ${{ event.git.sha }}
           pr: ${{ event.github.pull_request.number }}
           fresh: "false"
-          full: "true"
+          full: ${{ event.github.pull_request.label.name == 'full-ci' && 'true' || 'false' }}
     push:
       if: ${{ event.git.branch == 'main' }}
       init:
@@ -261,11 +261,12 @@ tasks:
       PR: ${{ init.pr }}
       FULL: ${{ init.full }}
     run: |
-      top=true full=$FULL
+      top=true full=$FULL preview=false
       if [ -n "$PR" ]; then
         if curl -fsSL --retry 3 -o /tmp/pr.json "https://api.github.com/repos/ftes/playwright_ex/pulls/$PR"; then
           top=$(jq '.stack == null or .stack.position == .stack.size' /tmp/pr.json)
           if jq -e 'any(.labels[]; .name == "full-ci")' /tmp/pr.json > /dev/null; then full=true; fi
+          preview=$(jq '.head.repo.full_name == "ftes/playwright_ex" and any(.labels[]; .name == "preview-docs")' /tmp/pr.json)
         else
           echo "No answer from the GitHub API: ignoring the PR's stack and labels"
         fi
@@ -273,6 +274,7 @@ tasks:
       echo "top=$top full=$full"
       echo -n "$top" > "$RWX_VALUES/top"
       echo -n "$full" > "$RWX_VALUES/full"
+      echo -n "$preview" > "$RWX_VALUES/preview"
 
   # A public repo: no `github-token` (the `github` context isn't available to pull_request runs).
   - key: code
@@ -466,6 +468,17 @@ tasks:
     use: plt
     env: {MIX_ENV: test}
     run: mix lint
+
+  # Serve the warning-checked HTML from lint. No second ExDoc invocation or push workflow.
+  - key: docs-preview
+    if: ${{ tasks.scope.values.preview == 'true' }}
+    use: lint
+    filter: [doc]
+    app:
+      endpoint: playwright-ex-docs-pr-${{ init.pr }}
+      port: 8000
+      public: true
+    run: python3 -m http.server 8000 --directory doc
 
   - key: parity
     use: compile-newest

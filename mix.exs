@@ -79,7 +79,8 @@ defmodule Playwright.MixProject do
         format: :test,
         setup: :test,
         check: :test,
-        lint: :test
+        lint: :test,
+        "lint.without_docs": :test
       ]
     ]
   end
@@ -248,7 +249,8 @@ defmodule Playwright.MixProject do
     [
       setup: ["deps.get", "playwright.install chromium", "playwright.upstream"],
       # What CI's build job runs (`mix lint`); `check` adds the parity check and the tests.
-      lint: [
+      lint: ["lint.without_docs", "docs --warnings-as-errors"],
+      "lint.without_docs": [
         "format --check-formatted",
         "credo",
         "compile --warnings-as-errors",
@@ -260,7 +262,6 @@ defmodule Playwright.MixProject do
         "cmd rm -rf tmp/hex-package",
         "cmd mix hex.build --unpack --output tmp/hex-package",
         "cmd --cd tmp/hex-package env MIX_ENV=prod mix compile --warnings-as-errors",
-        "docs --warnings-as-errors",
         "dialyzer --format github --format dialyxir"
       ],
       check: ["lint", "playwright.parity", "test --warnings-as-errors"]
