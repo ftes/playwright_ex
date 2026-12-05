@@ -3,6 +3,9 @@
 # summary.md (its first line FIXED, UPSTREAM or UNCLEAR) and, unless unclear, fix.patch, as good as public. Fails without
 # them or if the model's token is in them, and, after leaving them, if the fix fails its checks.
 set -euo pipefail
+if [[ ${1:-} == --dry-run && $# == 2 ]]; then
+  exec bash "$(dirname "$0")/flake-dry-run.sh" "$2"
+fi
 fail() { echo "$1"; exit 1; }
 # Hidden files too.
 clear_artifacts() { find "${RWX_ARTIFACTS:?}" -mindepth 1 -delete; }
