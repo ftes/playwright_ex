@@ -216,7 +216,7 @@ defmodule Playwright.Test.AssertionsTest do
         kind, reason -> {kind, reason, __STACKTRACE__}
       end
 
-    Playwright.Test.__assertion_error__(TestInfo.current(), error || flunk("passed"))
+    Playwright.Test.Assertions.__assertion_error__(TestInfo.current(), error || flunk("passed"))
   end
 
   # A helper module's assertion, without the import: its failure is a step too.
@@ -551,7 +551,7 @@ defmodule Playwright.Test.AssertionsOptOutTest do
             [{ExUnit.Assertions, :assert, 2, _} | _]} =
              error
 
-    Playwright.Test.__assertion_error__(TestInfo.current(), error)
+    Playwright.Test.Assertions.__assertion_error__(TestInfo.current(), error)
   end
 
   test "a poll's attempts are the matcher's steps" do
