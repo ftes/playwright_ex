@@ -32,7 +32,7 @@ defmodule Playwright.RetentionTest do
   # Frees every entry of the FIFO.
   defp empty(browser) do
     set_cap(browser, 0)
-    Conn.run(browser.conn, fn -> Conn.trim(browser.table, Conn.disposed_mark()) end)
+    trim(browser)
     assert entries(browser) == []
   end
 
@@ -46,7 +46,25 @@ defmodule Playwright.RetentionTest do
   defp entries(%{table: table}),
     do: :ets.select(table, [{{{:connection, {:disposed, :"$1"}}, {:"$2", :"$3"}}, [], [{{:"$1", :"$2", :"$3"}}]}])
 
+  defp retained_guids(browser), do: for({_, guid, _} <- entries(browser), do: guid)
+
   defp retained_rows(%{conn: conn}), do: Conn.run(conn, fn -> Process.get(:pw_retained_rows, 0) end)
+
+  # Frees the oldest entries of the FIFO while it is over the cap.
+  defp trim(%{conn: conn, table: table}), do: Conn.run(conn, fn -> Conn.trim(table, Conn.disposed_mark()) end)
+
+  # Retains `count` stand-in entries of `fields` fields each (plus their markers and entries), and
+  # returns their guids, oldest first.
+  defp fillers(%{conn: conn, table: table}, count, fields),
+    do: Conn.run(conn, fn -> for(i <- 1..count, do: filler(table, i, fields)) end)
+
+  # Runs in the connection process.
+  defp filler(table, i, fields) do
+    guid = "filler@#{System.unique_integer([:positive])}-#{i}"
+    :ets.insert(table, for(n <- 1..fields, do: {{guid, {:filler, n}}, n}))
+    Conn.retain(table, guid)
+    guid
+  end
 
   # The rows of the FIFO's objects in the table (their markers'), and their entries'.
   defp table_rows(%{table: table} = browser),
@@ -83,7 +101,7 @@ defmodule Playwright.RetentionTest do
     assert Page.context(page) == context
     assert BrowserContext.browser(context) == browser
     # The FIFO holds this unit only, the context last.
-    guids = for {_, guid, _} <- entries(browser), do: guid
+    guids = retained_guids(browser)
     assert List.last(guids) == context.guid
     assert page.guid in guids
     refute old_context.guid in guids
@@ -124,7 +142,7 @@ defmodule Playwright.RetentionTest do
     total = retained_rows(browser)
     freed = for {seq, _, rows} <- entries(browser), seq <= seq(page), do: rows
     set_cap(browser, total - Enum.sum(freed))
-    Conn.run(browser.conn, fn -> Conn.trim(browser.table, Conn.disposed_mark()) end)
+    trim(browser)
 
     assert_raise TargetClosedError, fn -> Page.url(page) end
     assert Page.is_closed(page)
@@ -182,7 +200,7 @@ defmodule Playwright.RetentionTest do
     assert reused_context(browser).guid == context.guid
 
     # Alive again, under the same guid: no marker, no entry, not counted.
-    guids = for {_, guid, _} <- entries(browser), do: guid
+    guids = retained_guids(browser)
     refute context.guid in guids
     refute page.guid in guids
     refute Heap.retained?(context)
@@ -190,7 +208,7 @@ defmodule Playwright.RetentionTest do
     assert_counted(browser)
 
     Facade.call(nil, fn -> ClientBrowser._disconnect_from_reused_context(browser, "reusedContext") end)
-    assert context.guid in for({_, guid, _} <- entries(browser), do: guid)
+    assert context.guid in retained_guids(browser)
     assert_counted(browser)
   end
 
@@ -218,20 +236,11 @@ defmodule Playwright.RetentionTest do
   # The real cap, filled with stand-in entries first: the contexts other processes close
   # meanwhile push the oldest out, not the context this process just closed.
   test "at the real cap, a context closed amid other processes' closes stays readable", %{browser: browser} do
-    %{conn: conn, table: table} = browser
+    %{table: table} = browser
     empty(browser)
     cap = real_cap(browser)
     assert cap == 50_000
-
-    fillers =
-      Conn.run(conn, fn ->
-        for i <- 1..div(cap, 100) do
-          guid = "filler@#{System.unique_integer([:positive])}-#{i}"
-          :ets.insert(table, for(n <- 1..99, do: {{guid, {:filler, n}}, n}))
-          Conn.retain(table, guid)
-          guid
-        end
-      end)
+    fillers = fillers(browser, div(cap, 100), 99)
 
     churn = for _ <- 1..4, do: Task.async(fn -> for(_ <- 1..3, do: closed_context(browser)) end)
     {context, page} = closed_context(browser)
@@ -305,7 +314,7 @@ defmodule Playwright.RetentionTest do
     browser: browser,
     browser_type: browser_type
   } do
-    %{conn: conn, table: table} = browser
+    %{table: table} = browser
     empty(browser)
     set_cap(browser, 1_000_000)
     {other, contexts} = browser_with_contexts(browser_type)
@@ -317,15 +326,7 @@ defmodule Playwright.RetentionTest do
 
     # Older entries of 10 rows each (8 fields, the marker, the entry), more of them than the cap:
     # the oldest go whatever the browser retains, and the newest fits beside it.
-    fillers =
-      Conn.run(conn, fn ->
-        for i <- 1..(div(cap, 10) + 5) do
-          guid = "filler@#{System.unique_integer([:positive])}-#{i}"
-          :ets.insert(table, for(n <- 1..8, do: {{guid, {:filler, n}}, n}))
-          Conn.retain(table, guid)
-          guid
-        end
-      end)
+    fillers = fillers(browser, div(cap, 10) + 5, 8)
 
     set_cap(browser, cap)
     Browser.close!(other)
@@ -416,7 +417,7 @@ defmodule Playwright.RetentionTest do
 
     # Over the cap by the counted rows, not by the table's.
     set_cap(browser, retained_rows(browser) - 1)
-    Conn.run(browser.conn, fn -> Conn.trim(browser.table, Conn.disposed_mark()) end)
+    trim(browser)
 
     assert [{^seq, ^guid, _} | _] = entries(browser)
     assert length(entries(browser)) == length(entries)
