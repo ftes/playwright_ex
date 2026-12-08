@@ -866,10 +866,6 @@ defmodule Playwright.Test do
   end
 
   @doc false
-  # For the matchers' callers (`Playwright.Matchers.Expect`, `Playwright.Matchers`).
-  defdelegate __assertion_error__(test_info, error), to: Assertions
-
-  @doc false
   # When a test registers, its describe's and its own tags have no worker option of `use/1`, as
   # upstream's `test.use` in a describe raises when it loads; the module's `@moduletag` may.
   def __worker_tags__!(module) do

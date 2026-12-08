@@ -31,6 +31,7 @@ defmodule Playwright.Matchers.Matchers do
   alias Playwright.RegExp
   alias Playwright.Runtime.Heap
   alias Playwright.Runtime.Promise
+  alias Playwright.Test.Assertions
   alias Playwright.Test.TestInfo
 
   defp serialize_expected_text_values(items, options \\ %{}) do
@@ -852,9 +853,9 @@ defmodule Playwright.Matchers.Matchers do
               kind, reason ->
                 # Elixir only: a failed `assert/1`'s step, as upstream's failed `expect` in the
                 # callback records its own; the attempt's error ends here, the timeout raises
-                # the matcher's (`Playwright.Test.__assertion_error__/2`).
+                # the matcher's (`Assertions.__assertion_error__/2`).
                 error = {kind, reason, __STACKTRACE__}
-                Playwright.Test.__assertion_error__(test_info, error)
+                Assertions.__assertion_error__(test_info, error)
                 %{continuePolling: !this.isNot, result: error}
             end
           end
