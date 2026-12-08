@@ -34,7 +34,7 @@ defmodule Playwright.Guides.NetworkTest do
 
   setup_all do
     start_supervised!({Playwright.Supervisor, name: __MODULE__})
-    dir = Path.join(System.tmp_dir!(), "guide-network-#{System.unique_integer([:positive])}")
+    dir = Path.join(System.tmp_dir!(), "guide-network-#{System.pid()}-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     server = TestServer.server(start_supervised!({TestServer, dir_path: dir}))
     TestServer.set_content(server, "/", @home, "text/html")

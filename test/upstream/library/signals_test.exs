@@ -50,7 +50,7 @@ defmodule Playwright.Library.SignalsTest do
 
   test "SI-002 should remove temp dir on process.exit", %{start_remote_server: start_remote_server, server: server} do
     # test.skip(platform === 'win32', ...)  -- no Windows
-    file = Path.join(System.tmp_dir!(), "exit-#{System.unique_integer([:positive])}.file")
+    file = Path.join(System.tmp_dir!(), "exit-#{System.pid()}-#{System.unique_integer([:positive])}.file")
     on_exit(fn -> File.rm(file) end)
     remote_server = start_remote_server.("launchServer", %{url: server.empty_page, exitOnFile: file})
     temp_dir = ClientProcess.out(remote_server, "tempDir")

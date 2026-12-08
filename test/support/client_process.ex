@@ -29,7 +29,7 @@ defmodule Playwright.ClientProcess do
   def start(browser_name, options \\ %{}) do
     # A short path: the browser's user data dir goes there, and the socket of Chrome's
     # ProcessSingleton inside it has at most 104 characters.
-    temp_dir = Path.join("/tmp", "pw-#{System.unique_integer([:positive])}")
+    temp_dir = Path.join("/tmp", "pw-#{System.pid()}-#{System.unique_integer([:positive])}")
     File.mkdir_p!(temp_dir)
 
     options = Map.merge(%{browserTypeName: browser_name}, Map.new(options))

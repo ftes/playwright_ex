@@ -18,7 +18,7 @@ defmodule Playwright.Examples.VideoTest do
 
   # A page of a context that records videos into a tmp dir, removed after the test.
   defp recording_page(browser) do
-    dir = Path.join(System.tmp_dir!(), "playwright-ex-videos-#{System.unique_integer([:positive])}")
+    dir = Path.join(System.tmp_dir!(), "playwright-ex-videos-#{System.pid()}-#{System.unique_integer([:positive])}")
     on_exit(fn -> File.rm_rf(dir) end)
     context = Browser.new_context!(browser, record_video: %{dir: dir})
     on_exit(fn -> BrowserContext.close(context) end)

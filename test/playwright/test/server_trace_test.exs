@@ -19,7 +19,7 @@ defmodule Playwright.Test.ServerTraceTest do
   require Logger
 
   setup_all do
-    dir = Path.join(System.tmp_dir!(), "server-trace-#{System.unique_integer([:positive])}")
+    dir = Path.join(System.tmp_dir!(), "server-trace-#{System.pid()}-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     server = TestServer.server(ExUnit.Callbacks.start_supervised!({TestServer, dir_path: dir}))
     %{browser: BrowserPool.browser(), server: server}

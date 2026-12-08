@@ -411,7 +411,7 @@ defmodule Playwright.UpstreamCase do
 
   setup %{browser_type: browser_type, browser_name: browser_name} do
     create_user_data_dir = fn ->
-      dir = Path.join(System.tmp_dir!(), "playwright-test-#{System.unique_integer([:positive])}")
+      dir = Path.join(System.tmp_dir!(), "playwright-test-#{System.pid()}-#{System.unique_integer([:positive])}")
       File.mkdir_p!(dir)
       on_exit(fn -> File.rm_rf(dir) end)
       dir

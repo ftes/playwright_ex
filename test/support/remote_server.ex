@@ -142,7 +142,12 @@ defmodule Playwright.RemoteServer do
     defstruct [:_process, :_wsEndpoint]
 
     def start(browser_name, options \\ %{}) do
-      config = Path.join(System.tmp_dir!(), "playwright-launch-server-#{System.unique_integer([:positive])}.json")
+      config =
+        Path.join(
+          System.tmp_dir!(),
+          "playwright-launch-server-#{System.pid()}-#{System.unique_integer([:positive])}.json"
+        )
+
       File.write!(config, JSON.encode!(Map.new(options)))
       {program, args} = Playwright.Driver.ensure_installed()
 

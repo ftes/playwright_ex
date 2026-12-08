@@ -355,7 +355,9 @@ defmodule Playwright.Test.HTMLFormatter do
   @doc false
   # deviation: the temporary folder stays (Node removes it as its process exits).
   def extract_report_zip(zip_path) do
-    temp_dir = Path.join(System.tmp_dir!(), "playwright-show-report-#{System.unique_integer([:positive])}")
+    temp_dir =
+      Path.join(System.tmp_dir!(), "playwright-show-report-#{System.pid()}-#{System.unique_integer([:positive])}")
+
     File.mkdir_p!(temp_dir)
 
     # `extractZip(zipPath, { dir: tempDir })`. deviation: OTP's `:zip`, which writes an entry's

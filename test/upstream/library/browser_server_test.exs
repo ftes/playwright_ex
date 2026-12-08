@@ -19,7 +19,7 @@ defmodule Playwright.Library.BrowserServerTest do
   # driver is another process, so a driver of its own started with it, and a `browser` launched
   # on that driver (stopping the driver closes it).
   setup %{test: test} do
-    output_dir = Path.join(System.tmp_dir!(), "playwright-test-#{System.unique_integer([:positive])}")
+    output_dir = Path.join(System.tmp_dir!(), "playwright-test-#{System.pid()}-#{System.unique_integer([:positive])}")
     on_exit(fn -> File.rm_rf(output_dir) end)
     registry_dir = Path.join(output_dir, "registry")
 
