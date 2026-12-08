@@ -9,13 +9,19 @@ upstream_shaped = [
   ~r"test/support/utils.ex"
 ]
 
+# `mix lint` compiles test/support first; standalone `mix credo` also works without a build.
+requires =
+  if Code.ensure_loaded?(Playwright.Credo.SharedTempPath), do: [], else: ["test/support/credo/shared_temp_path.ex"]
+
 %{
   configs: [
     %{
       name: "default",
+      requires: requires,
       files: %{included: ["lib/", "dev/", "test/", "config/", "scripts/", "mix.exs"], excluded: [~r"/_build/", ~r"/deps/"]},
       checks: %{
         extra: [
+          {Playwright.Credo.SharedTempPath, []},
           {Credo.Check.Readability.PredicateFunctionNames, files: %{excluded: upstream_shaped}},
           {Credo.Check.Refactor.NegatedConditionsWithElse, files: %{excluded: upstream_shaped}},
           {Credo.Check.Refactor.MatchInCondition, files: %{excluded: upstream_shaped}},

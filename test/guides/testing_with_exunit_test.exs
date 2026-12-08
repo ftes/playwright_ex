@@ -84,7 +84,7 @@ defmodule Playwright.Guides.TestingWithExUnit.BrowserCase do
   end
 
   setup_all do
-    server = App.start!(Path.join(System.tmp_dir!(), "guide-app-#{System.unique_integer([:positive])}"))
+    server = App.start!(Path.join(System.tmp_dir!(), "guide-app-#{System.pid()}-#{System.unique_integer([:positive])}"))
     %{base_url: server.prefix, browser: BrowserPool.browser()}
   end
 
@@ -190,7 +190,7 @@ defmodule Playwright.Guides.TestingWithExUnit.LoggedInTest do
   alias Playwright.Test.BrowserPool
 
   setup_all do
-    server = App.start!(Path.join(System.tmp_dir!(), "guide-app-#{System.unique_integer([:positive])}"))
+    server = App.start!(Path.join(System.tmp_dir!(), "guide-app-#{System.pid()}-#{System.unique_integer([:positive])}"))
     browser = BrowserPool.browser()
     context = Browser.new_context!(browser, base_url: server.prefix)
     page = BrowserContext.new_page!(context)
@@ -475,7 +475,7 @@ defmodule Playwright.Guides.TestingWithExUnit.RemoteTest do
   setup_all do
     server = RunServer.start()
     on_exit(fn -> RunServer.close(server) end)
-    app = App.start!(Path.join(System.tmp_dir!(), "guide-app-#{System.unique_integer([:positive])}"))
+    app = App.start!(Path.join(System.tmp_dir!(), "guide-app-#{System.pid()}-#{System.unique_integer([:positive])}"))
     System.put_env("PW_TEST_CONNECT_WS_ENDPOINT", RunServer.ws_endpoint(server))
     connect_options = if(url = System.get_env("PW_TEST_CONNECT_WS_ENDPOINT"), do: [ws_endpoint: url])
     System.delete_env("PW_TEST_CONNECT_WS_ENDPOINT")
@@ -691,7 +691,7 @@ defmodule Playwright.Guides.TestingWithExUnit.OncePerRunTest do
   alias Playwright.Test.BrowserPool
 
   setup_all do
-    dir = Path.join(System.tmp_dir!(), "guide-app-#{System.unique_integer([:positive])}")
+    dir = Path.join(System.tmp_dir!(), "guide-app-#{System.pid()}-#{System.unique_integer([:positive])}")
     server = App.start!(dir)
     config = Application.get_env(:playwright, :test)
     on_exit(fn -> Application.put_env(:playwright, :test, config) end)

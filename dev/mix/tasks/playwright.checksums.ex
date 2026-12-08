@@ -22,7 +22,7 @@ defmodule Mix.Tasks.Playwright.Checksums do
         [] -> {Driver.version(), Driver.node_version()}
       end
 
-    tmp = Path.join(System.tmp_dir!(), "pw-checksums-#{System.unique_integer([:positive])}")
+    tmp = Path.join(System.tmp_dir!(), "pw-checksums-#{System.pid()}-#{System.unique_integer([:positive])}")
     File.mkdir_p!(tmp)
 
     try do

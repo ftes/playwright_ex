@@ -29,7 +29,7 @@ defmodule Playwright.CodegenTest do
   end
 
   test "records actions as Elixir that replays them", %{context_factory: context_factory, page: replay_page} do
-    jsonl_file = Path.join(System.tmp_dir!(), "codegen-#{System.unique_integer([:positive])}.jsonl")
+    jsonl_file = Path.join(System.tmp_dir!(), "codegen-#{System.pid()}-#{System.unique_integer([:positive])}.jsonl")
     on_exit(fn -> File.rm(jsonl_file) end)
     context = context_factory.([])
 

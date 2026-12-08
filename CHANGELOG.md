@@ -388,6 +388,8 @@ Node 26.14.0.
   they're saved) and `Playwright.Driver.install/1`'s staging directory have the OS pid in their
   names: VMs sharing the temporary directory (`mix test --partitions`) picked the same names, and
   one test's cleanup could delete another's files.
+- **RC only:** `mix playwright.show_report` includes the OS pid in the directory name when
+  extracting a report zip, so concurrent VMs don't extract their reports into the same directory.
 - **RC only:** a driver that exits just before a message is written to it is reported with its exit
   status, instead of the pipe process crashing with `:badarg`.
 

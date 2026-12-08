@@ -24,7 +24,7 @@ defmodule Playwright.MixProject do
       dialyzer: [
         plt_local_path: "priv/plts/project.plt",
         plt_core_path: "priv/plts/core.plt",
-        plt_add_apps: [:ex_unit, :mix]
+        plt_add_apps: [:credo, :ex_unit, :mix]
       ]
     ]
   end
@@ -252,8 +252,8 @@ defmodule Playwright.MixProject do
       lint: ["lint.without_docs", "docs --warnings-as-errors"],
       "lint.without_docs": [
         "format --check-formatted",
-        "credo",
         "compile --warnings-as-errors",
+        "credo",
         "usage_rules.sync --check",
         # As a Hex install does: from the package's files only (DRIVER_VERSION etc. are read when
         # compiling). Under the checkout, so mise's .tool-versions applies; removed first, so a

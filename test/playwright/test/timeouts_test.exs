@@ -53,7 +53,7 @@ defmodule Playwright.Test.TimeoutsTest do
 
   test "the timer firing after the test exited, before its DOWN, closes nothing" do
     test_pid = spawn(fn -> receive do: (:stop -> :ok) end)
-    tmp = Path.join(System.tmp_dir!(), "recorder-#{System.unique_integer([:positive])}")
+    tmp = Path.join(System.tmp_dir!(), "recorder-#{System.pid()}-#{System.unique_integer([:positive])}")
     deadline = System.monotonic_time(:millisecond) + 60_000
 
     {:ok, recorder} =

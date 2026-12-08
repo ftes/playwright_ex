@@ -81,7 +81,7 @@ defmodule Playwright.VideoPlayer do
   """
   def decode_jpeg(buffer) do
     ffmpeg = ffmpeg() || raise "ffmpeg not found: #{skip_reason()}"
-    dir = Path.join(System.tmp_dir!(), "playwright-jpeg-#{System.unique_integer([:positive])}")
+    dir = Path.join(System.tmp_dir!(), "playwright-jpeg-#{System.pid()}-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
 
     try do
