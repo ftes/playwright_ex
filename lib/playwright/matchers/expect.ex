@@ -90,6 +90,7 @@ defmodule Playwright.Matchers.Expect do
   alias Playwright.Matchers.ToMatchAriaSnapshot
   alias Playwright.Matchers.ToMatchSnapshot
   alias Playwright.Runtime.Zones
+  alias Playwright.Test.Assertions
   alias Playwright.Test.TestInfo
 
   # unfilteredStackTrace  -- not ported: Elixir stack traces
@@ -535,10 +536,10 @@ defmodule Playwright.Matchers.Expect do
             catch
               kind, reason ->
                 # Elixir only: a failed `assert/1`'s step, as for a `to_pass` attempt
-                # (`Playwright.Test.__assertion_error__/2`); another error's, the matcher's.
+                # (`Assertions.__assertion_error__/2`); another error's, the matcher's.
                 error = {kind, reason, __STACKTRACE__}
 
-                if own_step? and !Playwright.Test.__assertion_error__(test_info, error),
+                if own_step? and !Assertions.__assertion_error__(test_info, error),
                   do: failed_attempt_step(attempt_info, value, args, error)
 
                 %{continuePolling: true, result: error}

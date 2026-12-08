@@ -18,6 +18,15 @@ defmodule Playwright.Test.Assertions do
   `Playwright.Test`.
   """
 
+  alias Playwright.Runtime.Zones
+  alias Playwright.Test.TestInfo
+  alias Playwright.Test.TestTracing
+
+  @assertion_titles Map.new(
+                      [:assert, :refute],
+                      &{&1, "Expect #{Playwright.Isomorphic.StringUtils.escape_with_quotes(to_string(&1), "\"")}"}
+                    )
+
   @doc """
   `ExUnit.Assertions.assert/1`, also a step of the running test (`category: 'expect'`), as
   upstream's `expect(value).toBe(...)` is: `Expect "assert"`, with the expression as its
@@ -52,7 +61,7 @@ defmodule Playwright.Test.Assertions do
 
     quote do
       value = unquote(expansion)
-      Playwright.Test.__assertion__(unquote(kind), unquote(code), nil, nil, unquote(right_var(expansion)))
+      Playwright.Test.Assertions.__assertion__(unquote(kind), unquote(code), nil, nil, unquote(right_var(expansion)))
       value
     end
   end
@@ -116,12 +125,99 @@ defmodule Playwright.Test.Assertions do
         catch
           class, reason ->
             error = {class, reason, __STACKTRACE__}
-            Playwright.Test.__assertion__(unquote(kind), unquote(code), message, error, nil)
+            Playwright.Test.Assertions.__assertion__(unquote(kind), unquote(code), message, error, nil)
             :erlang.raise(class, reason, __STACKTRACE__)
         end
 
-      Playwright.Test.__assertion__(unquote(kind), unquote(code), message, nil, nil)
+      Playwright.Test.Assertions.__assertion__(unquote(kind), unquote(code), message, nil, nil)
       result
     end
+  end
+
+  @doc false
+  # The step of an `assert` or `refute` (`kind`) of `code` with `message`: passed, or failed
+  # with `error` (`{kind, reason, stacktrace}`), with its `expected`. The shape of
+  # `Playwright.Matchers.Expect.call_matcher_as_step/6`'s: none outside a test, and none in the
+  # module's `setup_all`, where `Playwright.Test.step/3` records nowhere, nor in a test of a module
+  # with `assert_steps: false` (a helper's assertion there).
+  def __assertion__(kind, code, message, error, expected) do
+    with %{} = test_info <- current_test_info(),
+         true <- Map.get(test_info, :assert_steps, true) do
+      stack = if error, do: elem(error, 2), else: TestInfo.capture_raw_stack()
+      add_assertion_step(test_info, kind, code, message, stack, error, expected)
+    end
+
+    :ok
+  end
+
+  # The running test: in a matcher's callback (a `to_pass` or `poll` attempt) the one the matcher
+  # call found (`Playwright.Matchers.Expect.expect_config/1`'s), else looked up.
+  defp current_test_info do
+    case Zones.data(:expectTestInfo) do
+      {test_info} -> test_info
+      nil -> TestInfo.current()
+    end
+  end
+
+  @doc false
+  # Elixir only: the step of a failed `assert/1` or `refute/1`, which ExUnit's macro raises with
+  # no `try` around it: recorded where the error ends, the catch of the test's body
+  # (`Playwright.Test.__failed__/3`) or of a `to_pass` attempt (the `toPass` step's), so once, at
+  # that level (not in the step it failed in, which fails with it). Its `ExUnit.AssertionError`
+  # has the expression, its stacktrace the location, its `right` the `expected`; also when a
+  # helper module without the import asserted. `assert/2`'s error has no expression: its own `try`
+  # recorded it. `assert_receive` and the others aren't steps. Returns whether it is such an error.
+  def __assertion_error__(test_info, error)
+
+  def __assertion_error__(
+        test_info,
+        {:error, %ExUnit.AssertionError{expr: {kind, _, [expr]}} = reason, stacktrace} = error
+      )
+      when kind in [:assert, :refute] and is_map(test_info) do
+    # None in a module with `assert_steps: false`.
+    if Map.get(test_info, :assert_steps, true),
+      do: add_assertion_step(test_info, kind, __code_string__(expr), nil, stacktrace, error, expected(expr, reason))
+
+    true
+  end
+
+  def __assertion_error__(_test_info, _error), do: false
+
+  # ExUnit's operators that fail for both sides being exactly equal (its `translate_assertion/3`).
+  @equality_operators [:<, :>, :!==, :!=, :<=, :>=, :===, :==, :=~]
+
+  # A failed assertion's `expected`: its error's `right`, or of a comparison ExUnit failed for
+  # both sides being exactly equal (`assert a != b`, no `right`), its `left`; else none.
+  defp expected(expr, %{left: left, right: right}) do
+    no_value = ExUnit.AssertionError.no_value()
+
+    cond do
+      right != no_value -> right
+      match?({operator, _, [_, _]} when operator in @equality_operators, expr) and left != no_value -> left
+      true -> nil
+    end
+  end
+
+  # `callMatcherAsStep`'s step: its title is the message, else `Expect "assert"` (its
+  # `escapeWithQuotes` at compile time, which costs more at run time than the step).
+  defp add_assertion_step(test_info, kind, code, message, stacktrace, error, expected) do
+    title = if is_binary(message) and message != "", do: message, else: @assertion_titles[kind]
+    params = %{expression: code}
+    # `if (args[0]) params.expected = args[0]`, its preview bounded (`TestTracing.bounded_preview/1`).
+    params =
+      if Playwright.Client.ClientHelper.truthy(expected),
+        do: Map.put(params, :expected, TestTracing.bounded_preview(expected)),
+        else: params
+
+    step =
+      TestInfo._add_step(test_info, %{
+        category: "expect",
+        title: title,
+        subtitle: code,
+        stack: TestInfo.stack_frames(TestInfo.filtered_stack_trace(stacktrace)),
+        params: params
+      })
+
+    TestInfo.step_complete(step, if(error, do: %{error: error}, else: %{}))
   end
 end
