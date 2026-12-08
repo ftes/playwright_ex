@@ -369,11 +369,18 @@ defmodule Playwright.Isomorphic.Codegen.ElixirLanguageGenerator do
   end
 
   # Click options: the enums are atoms (`:right`, `[:control_or_meta]`).
-  defp option_value(key, value) when key in [:button, :modifiers], do: atoms(value)
-  defp option_value(_key, value), do: literal(value)
+  defp option_value(:button, value) when not is_binary(value), do: raise(ArgumentError, "click button must be a string")
 
-  defp atoms(values) when is_list(values), do: "[" <> Enum.map_join(values, ", ", &atoms/1) <> "]"
-  defp atoms(value), do: inspect(String.to_atom(to_snake_case(value)))
+  defp option_value(key, value) when key in [:button, :modifiers] do
+    {:object, schema} = Playwright.Locator.__options_type__(:click)
+
+    case Map.fetch!(schema, key) do
+      {_, {:array, type}} -> "[" <> Enum.map_join(value, ", ", &typed_literal(&1, type)) <> "]"
+      {_, type} -> typed_literal(value, type)
+    end
+  end
+
+  defp option_value(_key, value), do: literal(value)
 
   # JS option keys as the facade's (`ignoreHTTPSErrors: true` is `ignore_https_errors: true`), a
   # string enum as its atom (`colorScheme: "dark"` is `color_scheme: :dark`).
