@@ -113,6 +113,12 @@ defmodule Playwright.Isomorphic.Codegen.ElixirLanguageGeneratorTest do
       assert_raise ArgumentError, fn -> String.to_existing_atom(button) end
     end
 
+    test "a button object is rejected before formatting" do
+      assert_raise ArgumentError, "click button must be a string", fn ->
+        body([click(%{"button" => %{"name" => "right"}})])
+      end
+    end
+
     test "hover" do
       assert body([action("hover", role_button())]) ==
                ~s/Page.get_by_role(page, :button, name: "Submit") |> Locator.hover!()/

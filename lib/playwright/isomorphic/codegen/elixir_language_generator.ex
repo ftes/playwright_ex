@@ -369,13 +369,17 @@ defmodule Playwright.Isomorphic.Codegen.ElixirLanguageGenerator do
   end
 
   # Click options: the enums are atoms (`:right`, `[:control_or_meta]`).
-  defp option_value(:button, value) do
+  defp option_value(:button, value) when not is_binary(value), do: raise(ArgumentError, "click button must be a string")
+
+  defp option_value(key, value) when key in [:button, :modifiers] do
     {:object, schema} = Playwright.Locator.__options_type__(:click)
-    {:button, type} = schema.button
-    typed_literal(value, type)
+
+    case Map.fetch!(schema, key) do
+      {_, {:array, type}} -> "[" <> Enum.map_join(value, ", ", &typed_literal(&1, type)) <> "]"
+      {_, type} -> typed_literal(value, type)
+    end
   end
 
-  defp option_value(:modifiers, values), do: "[" <> Enum.map_join(values, ", ", &(":" <> to_snake_case(&1))) <> "]"
   defp option_value(_key, value), do: literal(value)
 
   # JS option keys as the facade's (`ignoreHTTPSErrors: true` is `ignore_https_errors: true`), a
