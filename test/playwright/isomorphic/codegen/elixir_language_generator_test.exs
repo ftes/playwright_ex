@@ -107,6 +107,12 @@ defmodule Playwright.Isomorphic.Codegen.ElixirLanguageGeneratorTest do
                """
     end
 
+    test "an unknown button does not create an atom" do
+      button = "unknown_button_#{System.unique_integer([:positive])}"
+      assert body([click(%{"button" => button})]) =~ ~s(button: "#{button}")
+      assert_raise ArgumentError, fn -> String.to_existing_atom(button) end
+    end
+
     test "hover" do
       assert body([action("hover", role_button())]) ==
                ~s/Page.get_by_role(page, :button, name: "Submit") |> Locator.hover!()/
