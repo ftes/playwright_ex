@@ -85,7 +85,8 @@ The client:
   doesn't compile a bare `on_exit` call (ambiguous): drop that import.
 - `Expect.to_pass/2`, `Expect.poll/3`, `Expect.soft/1` and `Expect.message/2` beside upstream's
   matchers, and `Expect.to_match_snapshot/2`, upstream's `expect(value).toMatchSnapshot()`.
-- `Playwright.Test.info/0` (with `attachments` and `project`, in `setup_all` too), `step/2,3`
+- `Playwright.Test.info/0` (with `attachments` and `project`; in `setup_all` the module's
+  `file`, `timeout`, `project` and `use`), `step/2,3`
   and `step_skip/2,3` (in `setup_all` too), `attach/2`, and `fail/0,1,2` and `annotate/1`,
   upstream's `test.fail()` and annotations, as tags.
 - Each test's stdout, of its process and the processes it starts, is captured as upstream's
