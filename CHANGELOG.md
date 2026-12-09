@@ -98,6 +98,16 @@ Node 26.14.0.
   level. They are ExUnit's otherwise, but a function that ends in a failing assertion keeps its
   frame in the stacktrace. Helper modules `import Playwright.Test.Assertions`. Opt out with
   `use Playwright.Test, assert_steps: false`, or the same key in `config :playwright, :test`.
+  A module that imports `ExUnit.Assertions` again after the `use` doesn't compile (an ambiguous
+  `assert`): drop that import.
+- `use Playwright.Test` imports its own `on_exit/1,2`: a test whose body passes but whose
+  `on_exit` callback fails counts as failed, as an `afterEach` hook's failure fails it upstream
+  (a case template's only with the `use` in its `using`; `ExUnit.Callbacks.on_exit/2` called
+  qualified isn't covered). A module that imports `ExUnit.Callbacks` again after the `use`
+  doesn't compile a bare `on_exit` call (ambiguous): drop that import.
+- `on/3`, `once/3`, `wait_for_event` and the other event functions take any string as an
+  event, as JS's emitters do (one that never fires: a wait times out); atoms raise for an
+  unknown event.
 - `headless` and `channel` are worker options of `Playwright.Test` (config, project, module,
   `BrowserPool.browser/1`), set over `launch_options`', as upstream's fixtures.
 - `Playwright.Promise.all/1`, `race/1` and `any/1`, as JS's `Promise.all`, `Promise.race` and
@@ -153,173 +163,14 @@ Node 26.14.0.
 - `Expect.to_pass/2`, `Expect.poll/3`, `Expect.soft/1` and `Expect.message/2`, beside upstream's
   matchers.
 - `mix playwright.install` (`--no-browsers` for the driver only) and `mix playwright.cli`.
-- `__options__/1` on the facade modules, for wrappers (its shape is unstable).
+- `__options__/1` on the facade modules and `Isomorphic.LocatorUtils`' selector builders, for
+  libraries that build on them: out of HexDocs but stable, changed only with a CHANGELOG note.
 - `usage-rules.md` ships in the package: `usage_rules: [:playwright]`.
 - Guides: getting started, from playwright.dev to Elixir, cheatsheet, testing with ExUnit,
   events and waiting, network, debugging and CI, concurrency.
 
 ### Changed
 
-- **RC only:** `Playwright.Test.JSONFormatter` writes the bytes of a string that isn't UTF-8 (a
-  failure's message, a step's title) as U+FFFD, as a JS string holds them, where it raised; an
-  empty `json_output_file: ""` is unset, as upstream's, where it was the working directory; and
-  tests with the same title in two modules of one file get distinct ids.
-- **RC only:** GitHub annotations, `error-context.md` and the trace's error messages replace bytes
-  that aren't UTF-8 with U+FFFD.
-- **RC only:** what a test's `start_supervised` processes print as ExUnit stops them is in the
-  test's captured stdout, where it mostly was not, and so is what its surviving processes print
-  until its `on_exit` callbacks ran.
-- **RC only:** a closed page, context or browser stays readable from any process while its
-  connection retains it: up to 50,000 rows of closed objects per connection (about 50 MB), the
-  oldest freed first (what one close frees, a context with its pages or a browser, stays readable
-  at least until a later close on the connection frees it, even one running at the same time as
-  yours, and `close` still returns then; a launched browser's close keeps all its contexts unless
-  they and concurrent closes on the connection exceed the cap, and a connected browser's ends its
-  connection, whose objects stay until it stops), instead of until the processes that created or
-  closed it exited. So a case template's `on_exit` after a passing test reads them, and a
-  long-lived process no longer keeps every context it closed. Freed ones raise
-  `Playwright.TargetClosedError`, but the closed-state getters answer. Concurrent users of one
-  connection share the cap; an open context keeps its closed pages until it closes. Tombstones of
-  driver-collected objects are bounded on their own (10,000). `Playwright.Test` reads each page's
-  video as the page opens, so it saves the videos of contexts freed before the test's end.
-- **RC only:** `usage-rules.md` keeps only the traps an agent gets wrong and points to the
-  module docs for setup and config keys.
-- **RC only:** the docs prefer plain Elixir (sequential calls, `Task`) to `Playwright.Promise`
-  for a JS `Promise.all` of independent reads, and list the cases that need a promise.
-- **RC only:** **Breaking:** `config :playwright, :expect, timeout: 10_000, update_snapshots:
-  :missing` is `config :playwright, :test, expect: [timeout: 10_000], update_snapshots:
-  :missing`, as in `playwright.config.ts` (`ignore_snapshots` too).
-- `on/3`, `once/3`, `wait_for_event` and the other event functions take any string as an
-  event, as JS's emitters do (one that never fires: a wait times out); atoms still raise for an
-  unknown event.
-- **RC only:** `browser_name` and `preserve_output` also take upstream's strings (`"webkit"`,
-  `"failures-only"`); an unknown string raises with upstream's message.
-- What's ported answers "can I do X?": a summary, an overview of the features by goal
-  (automating a browser, in tests or not; writing, configuring, running and debugging tests),
-  then each feature's table of what is ported, partly or not, with the reason or the issue.
-- **RC only:** **Breaking:** `use Playwright.Test` replaces ExUnit's `assert` and `refute` with
-  `Playwright.Test.Assertions`', so a module that imports `ExUnit.Assertions` again after the
-  `use`, or another library's `assert/2`, no longer compiles (an ambiguous `assert`). Opt out
-  with `assert_steps: false`, or import `Playwright.Test.Assertions, except: [...]` beside it.
-- **RC only:** `Playwright.Test.GitHubFormatter` annotates a `mix test --failed` rerun too, as
-  upstream's `github` reporter annotates every attempt: a test passing there counts as flaky in
-  the rerun's summary, and one failing again gets its error under `Retry #1`. Pass it to both.
-- **RC only:** **Breaking:** `config :playwright, Playwright.Test.GitHubFormatter,
-  report_slow_tests: ...` is `config :playwright, :test, report_slow_tests: ...`, as upstream's
-  top-level `reportSlowTests`, with `false` for none (`nil` is the default there, as for every
-  `:test` key); other module keys of `config :playwright` raise.
-- **RC only:** **Breaking:** the `:test` config's and `BrowserPool.browser/1`'s `driver:` take
-  only `env:`; `executable:`, `node:` and `cache_dir:` are `config :playwright, :driver`'s.
-- **RC only:** **Breaking:** `config :playwright, :expect`'s `:to_have_screenshot`,
-  `:to_match_aria_snapshot` and `:to_pass` take the matchers' snake_case keys
-  (`max_diff_pixels:`, `timeout:`, `path_template:`, `children: :equal`), not JS keys.
-- **RC only:** **Breaking:** `Playwright.Test.parameters/1` returns one private key,
-  `:"playwright.project"`, holding a `Playwright.Test.Project` (`name`, `use`), not a key per
-  option.
-- **RC only:** **Breaking:** `Playwright.Driver.install_browsers/2` raises on a failed install,
-  as `install/1` does, instead of returning `{:error, {:exit_status, n}}`.
-- **RC only:** **Breaking:** `mix playwright.install --force` reinstalls the driver with every
-  flag, `--dry-run`, `--list` and `--help` too.
-- **RC only:** **Breaking:** option and field errors name keys bare: `unknown option x,
-  expected one of y, z` (was `unknown option :x, expected one of :y, :z`), `for opt` (was `for
-  :opt`). Errors of the runner, the pool, the driver and the config read `<Module.function/arity
-  or config path>: <problem>, expected ...`, naming keys and values the same way (`config
-  :playwright, :test: unknown key tracing, expected one of browser_name, ...`, `invalid value 0
-  for workers, expected a positive integer`); a call outside its scope (`BrowserPool.browser/1`
-  past its test, a context before the registration) raises `RuntimeError`, bad input
-  `ArgumentError`.
-- **RC only:** **Breaking:** `Playwright.Test.in_registered_test?/0` is replaced by
-  `in_registered_scope?/0`, true in a test or `setup_all`; `info/0` has `test_pid` only in a test.
-- **RC only:** **Breaking:** option values are checked only where upstream's config loader
-  checks them (`preserve_output`, `workers`, `output_dir`, `report_slow_tests`, a project's
-  `name`, `:expect`'s `update_snapshots`, `ignore_snapshots` and `:to_have_screenshot`'s
-  `type`), plus `browser_name`, `on_start` and the keys (an unknown key raises, the object
-  forms' too); others pass as given, as upstream's. `trace`, `screenshot` and `video` take no
-  `true`/`false`, an unknown mode records nothing, a keyword list without `:mode` is `:off`,
-  and `:retry_with_trace`/`:retry_with_video` are `:on_first_retry`. `test_id_attribute: ""`
-  sets none, as upstream's `if (testIdAttribute)`.
-- **RC only:** **Breaking:** a duplicated key no longer raises: the later wins, as in JS's
-  spread, in `use Playwright.Test`, `Test.use/1`, `Test.parameters/1` and the keyword lists
-  they take (`trace: [mode: :on, mode: :off]` is off, `connect_options`), in the config's
-  (`driver`, `report_slow_tests`, `config :playwright, :expect` and its matchers'), and in the
-  options of `Playwright.Supervisor.start_link/1` and `child_spec/1`, `step/3`, `attach/2` and
-  `snapshot_path/2`.
-- **RC only:** **Breaking:** `@describetag`/`@tag Test.use(...)` with `browser_name`,
-  `default_browser_type` (a device's), `launch_options` or `connect_options` raises when the
-  module compiles a test of the `test` macro under it, with upstream's "Cannot use({ ... }) in
-  a describe group, because it forces a new worker" message ("in a test" for a `@tag`), where
-  rc.2's `Test.use/1` raised for the first three in any tag and dropped a device's browser.
-  `@moduletag Test.use(...)` now takes them, as upstream's top-level `test.use`. A test's worker
-  is its module's (its `use`, then its `@moduletag`s, the later per option), so a test the check
-  doesn't see (a doctest, a bare `ExUnit.Case.test`) gets the module's too.
-- **RC only:** **Breaking:** `info/0`, `output_path/1`, `attach/2` and `snapshot_path/2`
-  outside their scope raise upstream's "... can only be called while test is running";
-  `output_path/1` takes path segments too and raises upstream's message for a path outside the
-  output dir (a `RuntimeError`).
-- **RC only:** **Breaking:** `Playwright.Test.info/0`'s `close_deadline` is `deadline`
-  (upstream's `testInfo._deadline()`, when the test's contexts close); ExUnit's raw kill time
-  is gone.
-- **RC only:** **Breaking:** `retry` is 1 under `mix test --failed`, else 0, its dir always
-  `-retry1`, no longer counted from earlier `-retryN` dirs.
-- **RC only:** `Playwright.Test.GitHubFormatter` labels a test by its project's name only, not
-  by every `parameterize:` value, and a slow file's annotation is `[project] › file`, as
-  upstream's.
-- **RC only:** `__options__/1` is out of HexDocs, as are the selector builders of
-  `Isomorphic.LocatorUtils`: both are marked `library_api: true` in their docs metadata,
-  internal but stable for libraries that build on them, changed only with a CHANGELOG note.
-- **RC only:** **Breaking:** the tags `trace`, `screenshot` and `video` no longer set the
-  recording modes, and `use Playwright.Test, tags: false` is gone (an unknown option now):
-  write `@tag Test.use(trace: :on)` for `@tag trace: :on`, likewise for `@describetag` and
-  `@moduletag`. Only `Test.use/1`'s keys are read, so tags named as options are yours. A
-  leftover plain tag is ignored silently, with no error, no warning and no recording: search for
-  them (`rg "@(module|describe)?tag[ (\[][^(]*\b(trace|screenshot|video):"`) and write `@tag
-  Playwright.Test.use(trace: :on)`.
-- **RC only:** **Breaking:** `mix playwright.install` forwards its args to `playwright install`
-  as they are, without `--`: `mix playwright.install chromium --with-deps`. A `--` now raises,
-  naming that fix.
-- **RC only:** **Breaking:** `mix playwright.install --force` also reinstalls the browsers, as
-  it's forwarded to `playwright install`.
-- **RC only:** **Breaking:** `mix playwright.install --no-browsers` with other args than `--force`
-  raises.
-- **RC only:** `Expect.to_pass!/2` returns the callback's value from the attempt that passed,
-  which JS assigns to an outer `let`. **Breaking:** `Expect.to_pass/2` returns `{:ok, value}`,
-  not `:ok`.
-- **RC only:** **Breaking:** a context created in `setup_all` before `use Playwright.Test`
-  registered the module (a case template's own `setup_all` with the `use` only in its `using`,
-  or a `setup_all` above the module's `use`) makes the module's `setup_all` raise, naming the
-  fix, as such a context in `setup` already does. So does a `BrowserPool.browser/1` call there,
-  or in `setup` before the test's registration, as it would miss the module's worker options.
-- **RC only:** **Breaking:** contexts and request contexts created in a module's `setup_all` (or
-  a process with it in `$callers`) get the context defaults and the config's `context_options`
-  (`base_url` too), as Playwright Test's `beforeAll` does (#257). A context gets the config's
-  `action_timeout` and `navigation_timeout`, a request context `timeout:` the `action_timeout`
-  (`0` for `:infinity`) and no navigation timeout: no limit by default, where they had the
-  client's 30 s.
-- **RC only:** **Breaking:** a module's `setup_all` callbacks fail past ExUnit's timeout of the
-  module (`@moduletag timeout:`, else ExUnit's `timeout`), with `"setup_all" hook timeout of
-  60000ms exceeded.`, as Playwright Test's `beforeAll` hook times out (#257). A longer
-  `setup_all` needs a `@moduletag timeout:`. A failed `setup_all`'s pooled browsers reset at the
-  module's end, as a failed test's do.
-- **RC only:** **Breaking:** `use Playwright.Case` also aliases `Playwright.Keyboard` and
-  `Playwright.Mouse`, so `Keyboard` and `Mouse` in such a module resolve to Playwright's
-  modules; alias your own module after the `use` (`alias MyApp.Keyboard`) to keep it.
-- **RC only:** **Breaking:** an option of the config's `context_options` given as `nil` falls
-  back to Playwright Test's default (`locale: nil` is `en-US`), as upstream's `undefined`, not to
-  the client's.
-- **RC only:** a handle of the wrong class (a `Locator` passed to `Page.get_by_test_id/2`) fails
-  in the facade function, whose clause matches its struct, not in `Playwright.Runtime.Heap.key/2`.
-- **RC only:** a string that is not UTF-8 (`Route.fulfill!(route, body: png)`) fails with a hint
-  to pass bytes as `{:binary, bytes}`, not only "Message cannot be encoded as JSON".
-- **RC only:** a matcher's unknown `message:` option points to `Expect.message/2` (JS
-  `expect(x, message)`), for the matcher as called.
-- **RC only:** an error a listener or route handler raises in a `Playwright.Test` test fails
-  the test and stops it at once, as Playwright Test's worker does, where it failed only at the
-  end of the body (a test hung on a dialog its failed `:dialog` listener left open). The test's
-  process exits with the error; later such errors are dropped. Unlike Playwright Test, its
-  failure screenshots are taken at teardown, after its `on_exit` callbacks, and such an error
-  after the body ended is still only logged. A test that traps exits isn't stopped.
-- **RC only:** a failed test's "Trace of ..." hint prints after the run, below ExUnit's summary:
-  above its own failure it read as the previous failure's.
 - **Breaking:** rewritten as a port of Playwright's JS client, its API generated from Playwright's
   docs: structs in place of guids, locators in place of `Selector`, `on/3` and `expect_*` in
   place of `subscribe/2` and `EventWaiter`, exceptions named after the JS errors.
@@ -327,8 +178,8 @@ Node 26.14.0.
   stays `playwright_ex`, so the dependency needs `hex: :playwright_ex`. Move every library that
   uses PlaywrightEx in the same bump.
 - **Breaking:** the client installs its pinned driver (Node and `playwright-core`) on first start
-  or with `mix playwright.install`, in place of the npm `playwright` package. `executable:` takes
-  a Playwright 1.65 CLI.
+  or with `mix playwright.install`, in place of the npm `playwright` package. `config :playwright,
+  :driver`'s `executable:` takes a Playwright 1.65 CLI.
 - **Breaking:** behaviour follows upstream: unknown options raise, nested maps use the JS keys
   (`sameSite`), JS `null` is `:null`, tuple forms return `{:error, e}` only for Playwright's
   errors, failed bang matchers raise `Playwright.ExpectError`, dialogs without a listener are
@@ -341,57 +192,6 @@ Node 26.14.0.
 - Licensed under Apache-2.0 (was MIT), as the port of Playwright's client; 0.16 and earlier stay
   MIT.
 - No runtime dependencies: `nimble_options`, `mime` and `websockex` are gone.
-- **RC only:** with `node:`, the driver downloads only `playwright-core`, not Node; with
-  `executable:`, `mix playwright.install` downloads nothing and installs the browsers with that
-  CLI. Neither is checked against the pins.
-- A failed `to_match_snapshot` or `to_have_screenshot` attaches its
-  `-expected`, `-actual` and `-diff` files to the test, as upstream's.
-
-### Fixed
-
-- **RC only:** `Page.is_closed/1` and `BrowserContext.is_closed/1` return `true`, and
-  `Browser.is_connected/1` `false`, once a closed object's rows are freed (in a callback after the
-  test's end), instead of raising `Playwright.TargetClosedError`.
-- A test whose body passes but whose `on_exit` callback fails counts as failed, as an
-  `afterEach` hook's failure fails it upstream: its trace, screenshots and `error-context.md` are
-  kept under the on-failure modes, and `info/1` and the reporters say `:failed`. `use
-  Playwright.Test` imports its own `on_exit/1,2` for that (a case template's only with the `use`
-  in its `using`); `ExUnit.Callbacks.on_exit/2` called qualified isn't covered. A module that
-  imports `ExUnit.Callbacks` again after the `use` now fails to compile a bare `on_exit` call
-  (ambiguous): drop that import.
-- **RC only:** an improper list as a `trace`, `screenshot`, `video`, `driver`,
-  `connect_options` or `report_slow_tests` option, or in the config's `expect`, raises `invalid
-  value ... expected a keyword list or a map` again, not a `FunctionClauseError`.
-- **RC only:** `Playwright.Test`: a `Browser.new_context`, `Browser.new_page` or
-  `BrowserType.launch_persistent_context` after the test timeout closed the test's contexts
-  closes its context and fails with "Test timeout of <ms>ms exceeded.", instead of its calls
-  hanging until ExUnit's `TimeoutError`.
-- **RC only:** `add_cookies`, `storage_state:` and `set_storage_state` check their keys
-  against the protocol's: a snake_case `http_only:` raises instead of being dropped. Errors
-  name the argument and list index (`cookies[0].http_only`).
-- **RC only:** a `multipart` file's keys are checked as other nested objects' are: `mime_type:`
-  raises, where the client failed treating the map as a stream.
-- **RC only:** `mix playwright.install` forwards a `--` to `playwright install` (rc.2 raised on
-  it).
-- **RC only:** `get_by_role` and `to_have_role` specs and docs take roles as strings too, also
-  those Playwright's `AriaRole` lacks (`"mark"`), as JS does; locator descriptions print those
-  as strings, not atoms that raise.
-- **RC only:** `Route.fulfill`, `abort` and `continue` in a route handler have the handler's
-  call site in the trace, which a tail call such as `fn r -> Route.abort!(r) end` doesn't keep
-  (BEAM drops its frame).
-- **RC only:** a boxed `Playwright.Test.step ... do` is located where its helper is called, as
-  the `fn` form and upstream's are, not at its own line in the helper.
-- **RC only:** `mix playwright.install` and `mix playwright.cli` failed with "module :public_key
-  is not available" when run before the project was compiled (e.g. right after `mix deps.get` in
-  CI).
-- **RC only:** `Playwright.Test`'s temporary directory of a test (trace chunks, screenshots, videos before
-  they're saved) and `Playwright.Driver.install/1`'s staging directory have the OS pid in their
-  names: VMs sharing the temporary directory (`mix test --partitions`) picked the same names, and
-  one test's cleanup could delete another's files.
-- **RC only:** `mix playwright.show_report` includes the OS pid in the directory name when
-  extracting a report zip, so concurrent VMs don't extract their reports into the same directory.
-- **RC only:** a driver that exits just before a message is written to it is reported with its exit
-  status, instead of the pipe process crashing with `:badarg`.
 
 ### Removed
 
