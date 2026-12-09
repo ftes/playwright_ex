@@ -1,19 +1,20 @@
 # Changelog for v1
 
 1.x is a clean cut from 0.16: a statement-by-statement port of Playwright's JavaScript client,
-renamed to `Playwright`. To move from 0.x, follow
-[Upgrading from 0.x](guides/upgrading-from-0.x.md).
+renamed to `Playwright` and licensed under Apache-2.0 (0.x stays MIT). To move from 0.x, follow
+[Upgrading from 0.x](https://hexdocs.pm/playwright_ex/upgrading-from-0-x.html).
 
 ## The JS-client port
 
 The public API is generated from Playwright's docs, so
 [playwright.dev](https://playwright.dev/docs/api/class-playwright) applies:
-`page.getByRole(...)` is `Playwright.Page.get_by_role/3`, with a tuple and a bang form.
+`page.getByRole(...)` is `Playwright.Page.get_by_role/3`, and a call JS awaits has a tuple and a
+bang form.
 
 ## `Playwright.Test`
 
 `use Playwright.Test` brings Playwright Test's runner to ExUnit; `Playwright.Case` gives each
-test a `page`. See [Testing with ExUnit](guides/testing-with-exunit.md).
+test a `page`. See [Testing with ExUnit](https://hexdocs.pm/playwright_ex/testing-with-exunit.html).
 
 ## Versioning
 
@@ -25,7 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-Changes since 0.16.0, gathered across the release candidates. To move from 0.x, follow
+Changes since 0.16.0, gathered across the release candidates. 1.x is licensed under
+Apache-2.0, as a port of Playwright's client (0.x stays MIT). To move from 0.x, follow
 [Upgrading from 0.x](https://hexdocs.pm/playwright_ex/upgrading-from-0-x.html).
 
 Drives [Playwright 1.65.2](https://github.com/microsoft/playwright/releases/tag/v1.65.2), on
@@ -35,9 +37,9 @@ Node 26.14.0.
 
 The client:
 
-- Playwright's whole client API, with a tuple and a bang form per call: `Playwright.Promise` for
-  calls JS starts without `await` (`Promise.async/1`; `all/1`, `race/1` and `any/1` as JS's,
-  with `Playwright.AggregateError`), `Playwright.RegExp` for JS regexes, `AbortController`
+- Playwright's whole client API, with a tuple and a bang form per awaited call:
+  `Playwright.Promise` for calls JS starts without `await` (`Promise.async/1`; `all/1`,
+  `race/1` and `any/1` as JS's, with `Playwright.AggregateError`), `Playwright.RegExp` for JS regexes, `AbortController`
   signals, API requests, `CDPSession`, `Clock`, `Credentials` and the rest.
 - `on/3`, `once/3`, `wait_for_event` and the other event functions take any string as an
   event, as JS's emitters do (one that never fires: a wait times out); atoms raise for an
@@ -128,7 +130,6 @@ For libraries and docs:
   matching follows RFC 6265, proxy credentials only answer proxy challenges, and text the browser
   doesn't render leaves accessible names and aria snapshots.
 - Versions follow Playwright's, so 0.16 is followed by 1.65.0.
-- Licensed under Apache-2.0 (was MIT), as the port of Playwright's client; 0.x stays MIT.
 - No runtime dependencies: `nimble_options`, `mime` and `websockex` are gone.
 
 ## 0.x

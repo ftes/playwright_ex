@@ -26,7 +26,8 @@ what it does: find the JS method for it, then its Elixir name with
 - **Logging**: each call logs at `:debug`
   ([Logging](introduction/getting-started.md#logging) silences it).
 - **License**: Apache-2.0 (0.x stays MIT), as a port of Playwright's client. It adds obligations
-  only if you redistribute the code: keep `LICENSE`, `NOTICE` and the files' copyright headers.
+  only if you redistribute the code: keep `LICENSE`, `NOTICE` and the files' copyright headers,
+  and mark the files you change.
 
 From a 0.17 RC (`PlaywrightEx.*` already the JS port): rename `PlaywrightEx` to `Playwright`,
 `PlaywrightEx.playwright/0` to `Playwright.instance/0`, `mix playwright_ex.*` to
@@ -45,8 +46,9 @@ From a 0.17 RC (`PlaywrightEx.*` already the JS port): rename `PlaywrightEx` to 
   (`%Playwright.TimeoutError{}`, not `%{error: %{name: "TimeoutError"}}`), and the bang form
   raises it ([Results](introduction/api-conventions.md#results-tuple-or-bang)).
 - **Maps use JS keys**: options' nested maps and results keep JS's camelCase, where 0.16
-  converted them: a cookie is `%{sameSite: "Lax", httpOnly: true}`. JS `null` comes back as
-  `:null`, not `nil` ([Options](introduction/api-conventions.md#options),
+  converted them: a cookie is `%{sameSite: "Lax", httpOnly: true}`. A JS `null` inside a value
+  (an `evaluate` result) comes back as `:null`; a result that can be missing is `nil`
+  ([Options](introduction/api-conventions.md#options),
   [`nil` and `:null`](introduction/api-conventions.md#enums-nil-and-null)).
 - **Timeouts**: `timeout:` is optional, with defaults per context
   ([Timeouts](introduction/getting-started.md#timeouts)). **`timeout: 0` means no limit**: in
@@ -78,7 +80,8 @@ From a 0.17 RC (`PlaywrightEx.*` already the JS port): rename `PlaywrightEx` to 
   take the action as a callback, or `Playwright.Page.wait_for_event/3` and
   `Playwright.Promise.await!/1`
   ([Events and waiting](events-and-waiting.md#one-event-start-the-wait-then-act)). Events are
-  objects, not maps: `Playwright.ConsoleMessage.text/1`, not `event.params.text`.
+  objects, not maps: `Playwright.ConsoleMessage.text/1`, not `event.params.text` (a WebSocket
+  frame is a `%{payload: data}` map).
 - **`subscribe/2` and `js_logger:`**: listeners, as in JS: `Playwright.BrowserContext.on/3` with
   `:console` and `:web_error`, `Playwright.Page.on/3` with `:dialog`, `:request`, `:response` or
   `:web_socket`, `Playwright.WebSocket.on/3` with `:frame_sent` and `:frame_received`
