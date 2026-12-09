@@ -49,127 +49,78 @@ Node 26.14.0.
 
 ### Added
 
-- `Playwright.Expect.to_match_snapshot/2`, upstream's `expect(value).toMatchSnapshot()`: a
-  string, or `{:binary, bytes}` for a Buffer, against a snapshot file named by `name:` in a
-  `Playwright.Test` test or by `path:`.
-- `mix playwright.codegen` records what you do in the browser, with Playwright's Inspector, as a
-  `Playwright.Case` test module or a script. Codegen's options (`--device`,
-  `--viewport-size`, `--load-storage`, ...) pass through to the driver's.
-- `Playwright.Test.ServerTrace`: with the app in the test VM, the log lines of the processes
-  adopted for a traced test go to its trace, a `server-log` attachment and `error-context.md`
-  (through a `:logger` handler, `:playwright_test_server_trace`, installed while the test pool
-  runs). Telemetry handlers report spans as
-  steps under the browser action in flight. Elixir only.
-- `Playwright.Test.PartitionFormatter` and `mix playwright.merge_reports`: each `mix test
-  --partitions` partition writes its results and attachments to `partition-report/`, and the task
-  merges them into one HTML or JSON report of the suite. Elixir only: not upstream's `blob` format.
-- `Playwright.Test.HTMLFormatter`, Playwright Test's `html` reporter as an ExUnit formatter: the
-  run's report in `playwright-report/`, with each test's errors, steps, attachments and trace.
-  `mix playwright.show_report` opens it; the run doesn't by default (`open: :never`).
-- `Playwright.Test` captures each test's stdout, of its process and the processes it starts, as
-  upstream's worker does: it shows in the trace viewer's Console tab and in the `stdout` of the
-  JSON, HTML and merged partition reports, and is still printed. On by default; `config
-  :playwright, :test, capture_stdout: false` turns it off ("Output" in `Playwright.Test`). stderr
-  and Logger's output aren't captured.
-- `Playwright.Test.fail/0,1,2` and `Playwright.Test.annotate/1`, upstream's `test.fail()` and
-  annotations, as tags: an expected failure passes while its body fails, and fails with "Expected
-  to fail, but passed." once it passes. Annotations show in `info/0`, the trace and the JSON report.
-- `Playwright.Test.JSONFormatter`, Playwright Test's `json` reporter as an ExUnit formatter: the
-  run's report in upstream's `JSONReport` shape, with each test's status, errors, steps and
-  attachments, written to `config :playwright, :test, json_output_file:` or
-  `PLAYWRIGHT_JSON_OUTPUT_FILE`.
-- `Playwright.Test.info/0`'s `attachments`, upstream's `testInfo.attachments`: those of
-  `attach/2`, and in `info/1` after the test the artifacts' (`trace`, `screenshot`, `video`,
-  `error-context`) with their paths. Each artifact but the trace is a `test.attach` step of the
-  trace, which so holds a copy of it, as upstream's.
-- `Playwright.Test.info/0`'s `project`, upstream's `testInfo.project`: a
-  `Playwright.Test.Project`, the module's from `parameterize:` or the default one, with its
-  `name` and `use` (the config's options, the project's over them), also in `setup_all` and
-  `info/1`.
-- `Playwright.Test.info/0` in `setup_all`: the module's `file`, `timeout` and resolved `use`
-  options (config, project, module).
-- `Playwright.Test.step/2,3` and `step_skip/2,3` in `setup_all`, as `test.step` in
-  `beforeAll`: a step returns its body's value and raises its error (a boxed step's where its
-  helper is called), unrecorded.
-- `Playwright.Test.parameters/1` takes `name:`, upstream's `project.name`: a failed test prints
-  the project as `#Playwright.Test.Project<"Mobile Safari">`, not the whole device, and the
-  name is the snapshot templates' `{projectName}`.
-- `use Playwright.Test` records each `assert` and `refute` as an `expect` step of the test's
-  trace, as upstream's `expect` is: `Expect "assert"`, the expression as its subtitle, the right
-  side of a comparison or match as its `expected`, a failed one with its error at the test's
-  level. They are ExUnit's otherwise, but a function that ends in a failing assertion keeps its
-  frame in the stacktrace. Helper modules `import Playwright.Test.Assertions`. Opt out with
-  `use Playwright.Test, assert_steps: false`, or the same key in `config :playwright, :test`.
-  A module that imports `ExUnit.Assertions` again after the `use` doesn't compile (an ambiguous
-  `assert`): drop that import.
+The client:
+
+- Playwright's whole client API, with a tuple and a bang form per call: `Playwright.Promise` for
+  calls JS starts without `await` (`Promise.async/1`; `all/1`, `race/1` and `any/1` as JS's,
+  with `Playwright.AggregateError`), `Playwright.RegExp` for JS regexes, `AbortController`
+  signals, API requests, `CDPSession`, `Clock`, `Credentials` and the rest.
+- `on/3`, `once/3`, `wait_for_event` and the other event functions take any string as an
+  event, as JS's emitters do (one that never fires: a wait times out); atoms raise for an
+  unknown event.
+- User callbacks (route handlers, listeners, exposed functions, locator handlers) run with the
+  registering process's `$callers`, so the Ecto sandbox, Mox and `Req.Test` find the test.
+- A warning when the connection has waited 5 s for one listener or route handler, which stalls
+  every page on it: it names the listener, shows where it waits and points to the fix
+  ([Concurrency](guides/concurrency.md#no-blocking-work-in-listeners)).
+- `Playwright.device/1` and `Playwright.devices/0`, Playwright's device descriptors as static
+  data (upstream's `import { devices }`): a keyword list of options, so it works at compile time
+  and spreads as upstream's `...devices['iPhone 13']` (`Playwright.device("iPhone 13") ++
+  [viewport: ...]`). The driver's `Playwright.devices/1` remains, with maps.
+- `mix playwright.install` (`--no-browsers` for the driver only), `mix playwright.cli` and
+  `mix playwright.codegen`, which records what you do in the browser, with Playwright's
+  Inspector, as a `Playwright.Case` test module or a script (codegen's options, such as
+  `--device`, pass through to the driver's).
+
+`Playwright.Test`, Playwright Test's runner for ExUnit, with pooled worker browsers
+(`Playwright.Test.BrowserPool`), context defaults, traces, screenshots and videos, steps,
+snapshot paths, soft assertions and timeouts. `Playwright.Case` gives each test a `page`, and
+`browser_name` (`:chromium`, `:firefox` or `:webkit`) in the context of `setup_all` and the tests.
+
+- Options, as Playwright Test's `use` ([Options, devices and projects](guides/test-options.md)):
+  the context options, `browser_name`, `headless`, `channel`, `launch_options`,
+  `connect_options`, `action_timeout` and `navigation_timeout` in `config :playwright, :test`,
+  `use Playwright.Test` (`use Playwright.Case, locale: "de-DE"`), a project
+  (`Playwright.Test.parameters/1` with `parameterize:`, `name:` its `{projectName}`) and a
+  describe block or test (`@describetag Test.use(timezone_id: "Europe/Berlin")`), each over the
+  last per option; a `nil` resets an option to the layer under. `context_options:` is
+  upstream's `contextOptions`. A device is options: `use Playwright.Test,
+  Playwright.device("iPhone 13")`, its `default_browser_type` picking the browser without a
+  `browser_name`.
+- `use Playwright.Test` records each `assert` and `refute` as an `expect` step of the trace, as
+  upstream's `expect` is (helper modules `import Playwright.Test.Assertions`; opt out with
+  `assert_steps: false`). A module that imports `ExUnit.Assertions` again after the `use`
+  doesn't compile (an ambiguous `assert`): drop that import.
 - `use Playwright.Test` imports its own `on_exit/1,2`: a test whose body passes but whose
   `on_exit` callback fails counts as failed, as an `afterEach` hook's failure fails it upstream
   (a case template's only with the `use` in its `using`; `ExUnit.Callbacks.on_exit/2` called
   qualified isn't covered). A module that imports `ExUnit.Callbacks` again after the `use`
   doesn't compile a bare `on_exit` call (ambiguous): drop that import.
-- `on/3`, `once/3`, `wait_for_event` and the other event functions take any string as an
-  event, as JS's emitters do (one that never fires: a wait times out); atoms raise for an
-  unknown event.
-- `headless` and `channel` are worker options of `Playwright.Test` (config, project, module,
-  `BrowserPool.browser/1`), set over `launch_options`', as upstream's fixtures.
-- `Playwright.Promise.all/1`, `race/1` and `any/1`, as JS's `Promise.all`, `Promise.race` and
-  `Promise.any` (with `Playwright.AggregateError`).
-- A warning when the connection has waited 5 s for one listener or route handler, which stalls
-  every page on it: it names the listener, shows where it waits and points to the fix
-  ([Concurrency](guides/concurrency.md#no-blocking-work-in-listeners)).
-- `use Playwright.Test` (and `use Playwright.Case`) takes the context options as
-  options of their own, Playwright Test's `test.use({ locale: 'de-DE' })`: `use Playwright.Case,
-  locale: "de-DE"`, over the config's per option, under the call's, for every context of the
-  module, its `setup_all`'s included (#257). Any option a layer (config, project, module
-  `use`, tags) gives as `nil` resets it to the layer under (the project's, the config's or the
-  default), as upstream's `undefined`; a call's own `nil` of a context option or
-  `connect_options` is passed as given.
-  `context_options:` is upstream's `contextOptions`, for the other options of `new_context`,
-  under an option of its own, so flat keys are the upstream-shaped form (`config :playwright,
-  :test, locale: "de-DE"`). The config takes both too (`config :playwright, :test, base_url:
-  "..."`). `Playwright.Test.config().context_options` holds only the bag, not the options of
-  their own: a library that read options from it should read the test's resolved options with
-  `Playwright.Test.info().use`.
-- `Playwright.Test.use/1` gives a describe block or a test its options, as
-  Playwright Test's `test.use` in a `test.describe`: `@describetag Test.use(timezone_id:
-  "Europe/Berlin")`, `@tag Test.use(trace: :on)`. They layer per option, over the module's.
-- `Playwright.Test.parameters/1` is a project for `parameterize:`, Playwright
-  Test's `projects: [{ use }]`: its options are over the config's and under the module's, for
-  every context of the module's run.
-- `browser_name`, `launch_options` and `connect_options` are options of `use
-  Playwright.Test` and of `Test.parameters/1`, and the defaults of the module's
-  `BrowserPool.browser/1` calls. Without a `browser_name` (in the config either), a device's
-  `default_browser_type` picks the browser, as upstream's `browserName` defaults to
-  `defaultBrowserType`.
-- `Playwright.Case` puts `browser_name`, Playwright Test's `browserName` fixture, in the context
-  of `setup_all` and the tests: the module's browser, `:chromium`, `:firefox` or `:webkit`.
-- `action_timeout` and `navigation_timeout` are options of `use Playwright.Test`,
-  `Test.use/1` and `Test.parameters/1` too.
-- `Playwright.device/1` and `Playwright.devices/0`, Playwright's device
-  descriptors as static data (upstream's `import { devices }`), so a device works at compile
-  time, spread as upstream's `...devices['iPhone 13']`: `use Playwright.Test,
-  Playwright.device("iPhone 13")`, `@moduletag Test.use(Playwright.device("Pixel 7"))`,
-  `Test.parameters(Playwright.device("Pixel 7"))`. A device is a keyword list of options, so the
-  config takes it as it is: `config :playwright, :test, Playwright.device("Desktop Chrome")`,
-  and a later key overrides its option, as upstream's `{ ...devices['iPhone 13'], viewport }`:
-  `Playwright.device("iPhone 13") ++ [viewport: ...]`. The driver's `Playwright.devices/1` remains, with maps.
-- Playwright's whole client API, with a tuple and a bang form per call: `Playwright.Promise` for
-  calls JS starts without `await` (`Promise.async/1`), `Playwright.RegExp` for JS regexes,
-  `AbortController` signals, API requests, `CDPSession`, `Clock`, `Credentials` and the rest.
-- User callbacks (route handlers, listeners, exposed functions, locator handlers) run with the
-  registering process's `$callers`, so the Ecto sandbox, Mox and `Req.Test` find the test.
-- `Playwright.Test`: Playwright Test's runner for ExUnit, with pooled worker browsers
-  (`Playwright.Test.BrowserPool`), context defaults, traces, screenshots and videos, steps,
-  snapshot paths, soft assertions, timeouts and `info/0`. `Playwright.Case` gives each test a
-  `page`; `Playwright.Test.GitHubFormatter` is the `github` reporter.
-- `Expect.to_pass/2`, `Expect.poll/3`, `Expect.soft/1` and `Expect.message/2`, beside upstream's
-  matchers.
-- `mix playwright.install` (`--no-browsers` for the driver only) and `mix playwright.cli`.
+- `Expect.to_pass/2`, `Expect.poll/3`, `Expect.soft/1` and `Expect.message/2` beside upstream's
+  matchers, and `Expect.to_match_snapshot/2`, upstream's `expect(value).toMatchSnapshot()`.
+- `Playwright.Test.info/0` (with `attachments` and `project`, in `setup_all` too), `step/2,3`
+  and `step_skip/2,3` (in `setup_all` too), `attach/2`, and `fail/0,1,2` and `annotate/1`,
+  upstream's `test.fail()` and annotations, as tags.
+- Each test's stdout, of its process and the processes it starts, is captured as upstream's
+  worker does: in the trace viewer's Console tab and the reports, and still printed
+  (`capture_stdout: false` turns it off).
+- The reporters, as ExUnit formatters: `Playwright.Test.GitHubFormatter` (`github`),
+  `Playwright.Test.HTMLFormatter` (`html`, opened with `mix playwright.show_report`) and
+  `Playwright.Test.JSONFormatter` (`json`). `Playwright.Test.PartitionFormatter` and
+  `mix playwright.merge_reports` merge `mix test --partitions` runs into one HTML or JSON report
+  (Elixir only: not upstream's `blob` format).
+- `Playwright.Test.ServerTrace`: with the app in the test VM, the log lines of the processes
+  adopted for a traced test, and telemetry spans as steps, go to its trace, a `server-log`
+  attachment and `error-context.md`. Elixir only.
+
+For libraries and docs:
+
 - `__options__/1` on the facade modules and `Isomorphic.LocatorUtils`' selector builders, for
   libraries that build on them: out of HexDocs but stable, changed only with a CHANGELOG note.
 - `usage-rules.md` ships in the package: `usage_rules: [:playwright]`.
-- Guides: getting started, from playwright.dev to Elixir, cheatsheet, testing with ExUnit,
-  events and waiting, network, debugging and CI, concurrency.
+- Guides: getting started, what's ported, from playwright.dev to Elixir, a cheatsheet, testing
+  with ExUnit, options, artifacts, porting Playwright Test specs, events and waiting, network,
+  debugging and CI, concurrency, and upgrading from 0.x.
 
 ### Changed
 
