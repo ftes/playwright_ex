@@ -24,7 +24,7 @@ Playwright Test are ported.
 ```elixir
 def deps do
   [
-    {:playwright, "~> 1.65.0", hex: :playwright_ex}
+    {:playwright, "~> 1.65.0-rc.8", hex: :playwright_ex}
   ]
 end
 ```
