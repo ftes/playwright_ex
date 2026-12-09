@@ -102,5 +102,5 @@ From a 0.17 RC (`PlaywrightEx.*` already the JS port): rename `PlaywrightEx` to 
   does, then upgrade both in the same bump.
 - **Gone without a JS equivalent**: tracing's `coverage:` (`Playwright.Page.coverage/1` collects
   Chromium's V8 coverage, not Istanbul's), a route's `on_error: :message` (a handler's error
-  fails the test), `Frame.snapshot/2`, `document_request/2` and `aria_snapshot_json/2`
-  (`Playwright.Locator.aria_snapshot/2` returns YAML).
+  fails the test, unless `unroute_all` ignores errors), `Frame.snapshot/2` and
+  `document_request/2`. `Frame.aria_snapshot_json/2` is `Playwright.Locator.aria_snapshot_json/2`.

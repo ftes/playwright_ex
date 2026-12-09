@@ -63,14 +63,15 @@ The client:
   (`Playwright.Test.BrowserPool`), and `browser_name` (`:chromium`, `:firefox` or `:webkit`) in
   the context of `setup_all` and the tests.
 - Options, as Playwright Test's `use` ([Options, devices and projects](guides/test-options.md)),
-  each layer over the last per option, a `nil` resetting one to the layer under:
-  `config :playwright, :test`, a project (`Playwright.Test.parameters/1` with `parameterize:`,
-  its `name:` the snapshot templates' `{projectName}`), the module
+  each layer over the last per option (a `nil` resets one to the project's, the config's or
+  the default): `config :playwright, :test`, a project (`Playwright.Test.parameters/1` with
+  `parameterize:`, its `name:` the snapshot templates' `{projectName}`), the module
   (`use Playwright.Case, locale: "de-DE"`) and a describe block or test
   (`@describetag Test.use(timezone_id: "Europe/Berlin")`). Every layer takes the context
-  options (`context_options:` is upstream's `contextOptions`), `action_timeout`,
-  `navigation_timeout`, `trace`, `screenshot` and `video`; the worker options `browser_name`,
-  `headless`, `channel`, `launch_options` and `connect_options` stop at the module.
+  options (`context_options:` is upstream's `contextOptions`, under the flat ones),
+  `action_timeout`, `navigation_timeout`, `trace`, `screenshot` and `video`; the worker options
+  `browser_name`, `headless`, `channel`, `launch_options` and `connect_options` stop at the
+  module.
 - A device is options: `use Playwright.Test, Playwright.device("iPhone 13")`, its
   `default_browser_type` picking the browser without a `browser_name`.
 - `use Playwright.Test` records each `assert` and `refute` as an `expect` step of the trace, as
