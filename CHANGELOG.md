@@ -26,7 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 Changes since 0.16.0, gathered across the release candidates. To move from 0.x, follow
-[Upgrading from 0.x](guides/upgrading-from-0.x.md).
+[Upgrading from 0.x](https://hexdocs.pm/playwright_ex/upgrading-from-0-x.html).
 
 Drives [Playwright 1.65.2](https://github.com/microsoft/playwright/releases/tag/v1.65.2), on
 Node 26.14.0.
@@ -56,7 +56,8 @@ The client:
   Inspector, as a `Playwright.Case` test module or a script (codegen's options, such as
   `--device`, pass through to the driver's).
 
-`Playwright.Test`, Playwright Test's runner for ExUnit (see the introduction above):
+`Playwright.Test`, Playwright Test's runner for ExUnit
+([Testing with ExUnit](guides/testing-with-exunit.md)):
 
 - `Playwright.Case` gives each test a `page` from a pooled worker browser
   (`Playwright.Test.BrowserPool`), and `browser_name` (`:chromium`, `:firefox` or `:webkit`) in

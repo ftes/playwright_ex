@@ -98,8 +98,8 @@ From a 0.17 RC (`PlaywrightEx.*` already the JS port): rename `PlaywrightEx` to 
   `Playwright.Tracing.group/3` and `group_end/1`, not a callback.
 - **Hand-rolled test setup**: `use Playwright.Case` gives each test a `page` from a pooled browser
   and closes it ([Testing with ExUnit](testing-with-exunit.md)).
-- **PhoenixTest.Playwright**: upgrade it together with playwright_ex, to a version built on 1.x,
-  and follow its docs.
+- **PhoenixTest.Playwright**: upgrade it in the same bump, to its release built on
+  playwright_ex 1.x, and follow its docs.
 - **Gone without a JS equivalent**: tracing's `coverage:` (`Playwright.Page.coverage/1` collects
   Chromium's V8 coverage, not Istanbul's), a route's `on_error: :message` (a handler's error
   fails the test), `Frame.snapshot/2`, `document_request/2` and `aria_snapshot_json/2`
