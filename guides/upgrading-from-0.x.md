@@ -58,6 +58,7 @@ These compile, then behave differently:
 | `send/2`, `Connection.initializer!/2` | the JS method (`Playwright.Page.set_viewport_size/2`) |
 | `Frame.expect/2`, `Page.expect_url/2`, `expect_screenshot/2` | `Playwright.Expect` (`to_be_visible/2`, `to_have_url/3`, `to_have_screenshot/2`) |
 | `evaluate` with `is_function:` | `Playwright.Page.evaluate/4` with JS source ([`evaluate`](introduction/api-conventions.md#evaluate-takes-js-source)) |
+| `Route`, `Download`, `FilePayload`, `Artifact` | `Playwright.Route` and `Playwright.Download`, the JS classes ([Network](network.md#mocking-with-routes)); a file payload is a map, a download's artifact internal |
 | base64 screenshots | `Playwright.Page.screenshot/2` gives bytes |
 | `clock_*`, `credentials_*`, `mouse_*` | `BrowserContext.clock/1`, `credentials/1`, `Page.mouse/1` |
 | `Tracing.tracing_*`, `group/3` with a callback | `BrowserContext.tracing/1`; `Tracing.group/3` and `group_end/1` |
