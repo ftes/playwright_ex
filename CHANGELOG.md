@@ -9,6 +9,8 @@ driver patch bumps), so depend on `{:playwright, "~> 1.65.0", hex: :playwright_e
 changes ship only with an upstream minor, and each release names its exact driver. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
 ## [1.65.0] 2026-12-09
 
 Changes since 0.16.0, gathered across the release candidates. 1.x is licensed under
