@@ -22,7 +22,7 @@ what it does: find the JS method for it, then its Elixir name with
 - **Config**: delete `config :playwright_ex, fail_on_unknown_opts: ...`: unknown options always
   raise `ArgumentError` now, where 0.16 passed them on.
 - **Dependencies**: 1.x has none at runtime: add `nimble_options`, `mime` or `websockex` yourself
-  if you used them through 0.x. It needs OTP 27 or later.
+  if you used them through 0.x. CI tests it down to Elixir 1.18 on OTP 27.
 - **Logging**: each call logs at `:debug`
   ([Logging](introduction/getting-started.md#logging) silences it).
 
@@ -79,7 +79,8 @@ From a 0.17 RC (`PlaywrightEx.*` already the JS port): rename `PlaywrightEx` to 
   objects, not maps: `Playwright.ConsoleMessage.text/1`, not `event.params.text`.
 - **`subscribe/2` and `js_logger:`**: listeners, as in JS: `Playwright.BrowserContext.on/3` with
   `:console` and `:web_error`, `Playwright.Page.on/3` with `:dialog`, `:request`, `:response` or
-  `:web_socket` ([Events and waiting](events-and-waiting.md#every-event-listeners)).
+  `:web_socket`, `Playwright.WebSocket.on/3` with `:frame_sent` and `:frame_received`
+  ([Events and waiting](events-and-waiting.md#every-event-listeners)).
 - **`Frame.expect/2`, `expect_result/2`, `Page.expect_url/2`, `expect_screenshot/2`**:
   `Playwright.Expect`'s matchers (`to_be_visible/2`, `to_have_url/3`, `to_have_screenshot/2`).
 - **`evaluate`**: `Playwright.Page.evaluate/4` takes the JS source and its argument, without

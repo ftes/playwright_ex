@@ -77,8 +77,9 @@ The client:
   the context of `setup_all` and the tests.
 - Options, as Playwright Test's `use` ([Options, devices and projects](guides/test-options.md)),
   each layer over the last per option, a `nil` resetting one to the layer under:
-  `config :playwright, :test`, a project (`Playwright.Test.parameters/1` with `parameterize:`),
-  the module (`use Playwright.Case, locale: "de-DE"`) and a describe block or test
+  `config :playwright, :test`, a project (`Playwright.Test.parameters/1` with `parameterize:`,
+  its `name:` the snapshot templates' `{projectName}`), the module
+  (`use Playwright.Case, locale: "de-DE"`) and a describe block or test
   (`@describetag Test.use(timezone_id: "Europe/Berlin")`). Every layer takes the context
   options (`context_options:` is upstream's `contextOptions`), `action_timeout`,
   `navigation_timeout`, `trace`, `screenshot` and `video`; the worker options `browser_name`,
@@ -104,7 +105,8 @@ The client:
   (`capture_stdout: false` turns it off).
 - The reporters, as ExUnit formatters: `Playwright.Test.GitHubFormatter` (`github`),
   `Playwright.Test.HTMLFormatter` (`html`, opened with `mix playwright.show_report`) and
-  `Playwright.Test.JSONFormatter` (`json`). `Playwright.Test.PartitionFormatter` and
+  `Playwright.Test.JSONFormatter` (`json`, to `json_output_file:` or
+  `PLAYWRIGHT_JSON_OUTPUT_FILE`). `Playwright.Test.PartitionFormatter` and
   `mix playwright.merge_reports` merge `mix test --partitions` runs into one HTML or JSON report
   (Elixir only: not upstream's `blob` format).
 - `Playwright.Test.ServerTrace`: with the app in the test VM, the log lines of the processes
