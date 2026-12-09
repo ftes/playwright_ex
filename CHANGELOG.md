@@ -46,7 +46,7 @@ The client:
   registering process's `$callers`, so the Ecto sandbox, Mox and `Req.Test` find the test.
 - A warning when the connection has waited 5 s for one listener or route handler, which stalls
   every page on it: it names the listener, shows where it waits and points to the fix
-  ([Concurrency](guides/concurrency.md#no-blocking-work-in-listeners)).
+  ([Concurrency](https://hexdocs.pm/playwright_ex/concurrency.html#no-blocking-work-in-listeners)).
 - `Playwright.device/1` and `Playwright.devices/0`, Playwright's device descriptors as static
   data (upstream's `import { devices }`): a keyword list of options, so it works at compile time
   and spreads as upstream's `...devices['iPhone 13']` (`Playwright.device("iPhone 13") ++
@@ -57,14 +57,15 @@ The client:
   `--device`, pass through to the driver's).
 
 `Playwright.Test`, Playwright Test's runner for ExUnit
-([Testing with ExUnit](guides/testing-with-exunit.md)):
+([Testing with ExUnit](https://hexdocs.pm/playwright_ex/testing-with-exunit.html)):
 
 - `Playwright.Case` gives each test a `page` from a pooled worker browser
   (`Playwright.Test.BrowserPool`), and `browser_name` (`:chromium`, `:firefox` or `:webkit`) in
   the context of `setup_all` and the tests.
-- Options, as Playwright Test's `use` ([Options, devices and projects](guides/test-options.md)),
-  each layer over the last per option (a `nil` resets one to the project's, the config's or
-  the default): `config :playwright, :test`, a project (`Playwright.Test.parameters/1` with
+- Options, as Playwright Test's `use`
+  ([Options, devices and projects](https://hexdocs.pm/playwright_ex/test-options.html)), each
+  layer over the last per option (a `nil` resets one to the project's, the config's or the
+  default): `config :playwright, :test`, a project (`Playwright.Test.parameters/1` with
   `parameterize:`, its `name:` the snapshot templates' `{projectName}`), the module
   (`use Playwright.Case, locale: "de-DE"`) and a describe block or test
   (`@describetag Test.use(timezone_id: "Europe/Berlin")`). Every layer takes the context
@@ -117,7 +118,7 @@ For libraries and docs:
   `Selector`, `EventWaiter`, `subscribe/2` and `send/2` are gone, and behaviour follows
   upstream (unknown options raise, nested maps use JS keys, JS `null` is `:null`, `timeout: 0`
   means no limit, failed bang matchers raise `Playwright.ExpectError`, dialogs without a
-  listener are dismissed). [Upgrading from 0.x](guides/upgrading-from-0.x.md) maps each to 1.x.
+  listener are dismissed). The upgrade guide maps each to 1.x.
 - **Breaking:** `PlaywrightEx` is renamed `Playwright` and the app `:playwright`; the Hex
   package stays `playwright_ex`, so the dependency needs `hex: :playwright_ex`. Move every
   library that uses PlaywrightEx in the same bump.
