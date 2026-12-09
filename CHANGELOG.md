@@ -98,6 +98,16 @@ Node 26.14.0.
   level. They are ExUnit's otherwise, but a function that ends in a failing assertion keeps its
   frame in the stacktrace. Helper modules `import Playwright.Test.Assertions`. Opt out with
   `use Playwright.Test, assert_steps: false`, or the same key in `config :playwright, :test`.
+  A module that imports `ExUnit.Assertions` again after the `use` doesn't compile (an ambiguous
+  `assert`): drop that import.
+- `use Playwright.Test` imports its own `on_exit/1,2`: a test whose body passes but whose
+  `on_exit` callback fails counts as failed, as an `afterEach` hook's failure fails it upstream
+  (a case template's only with the `use` in its `using`; `ExUnit.Callbacks.on_exit/2` called
+  qualified isn't covered). A module that imports `ExUnit.Callbacks` again after the `use`
+  doesn't compile a bare `on_exit` call (ambiguous): drop that import.
+- `on/3`, `once/3`, `wait_for_event` and the other event functions take any string as an
+  event, as JS's emitters do (one that never fires: a wait times out); atoms raise for an
+  unknown event.
 - `headless` and `channel` are worker options of `Playwright.Test` (config, project, module,
   `BrowserPool.browser/1`), set over `launch_options`', as upstream's fixtures.
 - `Playwright.Promise.all/1`, `race/1` and `any/1`, as JS's `Promise.all`, `Promise.race` and
@@ -153,19 +163,14 @@ Node 26.14.0.
 - `Expect.to_pass/2`, `Expect.poll/3`, `Expect.soft/1` and `Expect.message/2`, beside upstream's
   matchers.
 - `mix playwright.install` (`--no-browsers` for the driver only) and `mix playwright.cli`.
-- `__options__/1` on the facade modules, for wrappers (its shape is unstable).
+- `__options__/1` on the facade modules and `Isomorphic.LocatorUtils`' selector builders, for
+  libraries that build on them: out of HexDocs but stable, changed only with a CHANGELOG note.
 - `usage-rules.md` ships in the package: `usage_rules: [:playwright]`.
 - Guides: getting started, from playwright.dev to Elixir, cheatsheet, testing with ExUnit,
   events and waiting, network, debugging and CI, concurrency.
 
 ### Changed
 
-- `on/3`, `once/3`, `wait_for_event` and the other event functions take any string as an
-  event, as JS's emitters do (one that never fires: a wait times out); atoms still raise for an
-  unknown event.
-- What's ported answers "can I do X?": a summary, an overview of the features by goal
-  (automating a browser, in tests or not; writing, configuring, running and debugging tests),
-  then each feature's table of what is ported, partly or not, with the reason or the issue.
 - **Breaking:** rewritten as a port of Playwright's JS client, its API generated from Playwright's
   docs: structs in place of guids, locators in place of `Selector`, `on/3` and `expect_*` in
   place of `subscribe/2` and `EventWaiter`, exceptions named after the JS errors.
@@ -173,8 +178,8 @@ Node 26.14.0.
   stays `playwright_ex`, so the dependency needs `hex: :playwright_ex`. Move every library that
   uses PlaywrightEx in the same bump.
 - **Breaking:** the client installs its pinned driver (Node and `playwright-core`) on first start
-  or with `mix playwright.install`, in place of the npm `playwright` package. `executable:` takes
-  a Playwright 1.65 CLI.
+  or with `mix playwright.install`, in place of the npm `playwright` package. `config :playwright,
+  :driver`'s `executable:` takes a Playwright 1.65 CLI.
 - **Breaking:** behaviour follows upstream: unknown options raise, nested maps use the JS keys
   (`sameSite`), JS `null` is `:null`, tuple forms return `{:error, e}` only for Playwright's
   errors, failed bang matchers raise `Playwright.ExpectError`, dialogs without a listener are
@@ -187,18 +192,6 @@ Node 26.14.0.
 - Licensed under Apache-2.0 (was MIT), as the port of Playwright's client; 0.16 and earlier stay
   MIT.
 - No runtime dependencies: `nimble_options`, `mime` and `websockex` are gone.
-- A failed `to_match_snapshot` or `to_have_screenshot` attaches its
-  `-expected`, `-actual` and `-diff` files to the test, as upstream's.
-
-### Fixed
-
-- A test whose body passes but whose `on_exit` callback fails counts as failed, as an
-  `afterEach` hook's failure fails it upstream: its trace, screenshots and `error-context.md` are
-  kept under the on-failure modes, and `info/1` and the reporters say `:failed`. `use
-  Playwright.Test` imports its own `on_exit/1,2` for that (a case template's only with the `use`
-  in its `using`); `ExUnit.Callbacks.on_exit/2` called qualified isn't covered. A module that
-  imports `ExUnit.Callbacks` again after the `use` now fails to compile a bare `on_exit` call
-  (ambiguous): drop that import.
 
 ### Removed
 
