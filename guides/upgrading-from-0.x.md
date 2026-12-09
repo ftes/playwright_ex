@@ -27,7 +27,7 @@ until one does, then upgrade both in the same bump.
 
 These compile, then behave differently:
 
-- **`timeout: 0` means no limit**: 0.x failed at once. For a one-off check, use a read that
+- **`timeout: 0` means no limit**: 0.x didn't wait. For a one-off check, use a read that
   doesn't wait, such as `Playwright.Locator.is_visible/2`
   ([Timeouts](introduction/getting-started.md#timeouts)).
 - **Some calls have no timeout**: where JS takes none (`evaluate`, `title`, `content`, cookies,
@@ -39,6 +39,8 @@ These compile, then behave differently:
   converted them, and a JS `null` inside a value comes back as `:null`
   ([`nil` and `:null`](introduction/api-conventions.md#enums-nil-and-null)).
 - **Unknown options raise**, where 0.x passed them on.
+- **Dialogs without a listener are dismissed**: register `Playwright.Page.on/3` with `:dialog`
+  before the action ([Dialogs](events-and-waiting.md#dialogs)).
 
 ## What replaces what
 
@@ -51,16 +53,16 @@ These compile, then behave differently:
 | `Selector` | locators (`Playwright.Page.get_by_role/3`); its strings work in `Playwright.Page.locator/3` |
 | `EventWaiter`, `expect_download/2` + `await_download/1` | `Playwright.Page.expect_download!/3` and the other `expect_*`, or `wait_for_event/3` ([Events and waiting](events-and-waiting.md#one-event-start-the-wait-then-act)) |
 | `subscribe/2`, `js_logger:` | `on/3` listeners (`:console`, `:request`, `:dialog`, ...) ([Listeners](events-and-waiting.md#every-event-listeners)) |
-| event `params` maps | the event's functions (`Playwright.ConsoleMessage.text/1`) |
+| event `params` maps | the event's functions (`Playwright.ConsoleMessage.text/1`); a WebSocket frame is `%{payload: data}` |
 | `send/2`, `Connection.initializer!/2` | the JS method (`Playwright.Page.set_viewport_size/2`) |
 | `Frame.expect/2`, `Page.expect_url/2`, `expect_screenshot/2` | `Playwright.Expect` (`to_be_visible/2`, `to_have_url/3`, `to_have_screenshot/2`) |
 | `evaluate` with `is_function:` | `Playwright.Page.evaluate/4` with JS source ([`evaluate`](introduction/api-conventions.md#evaluate-takes-js-source)) |
-| base64 screenshots | `Playwright.Page.screenshot/2` returns bytes |
+| base64 screenshots | `Playwright.Page.screenshot/2` gives bytes |
 | `clock_*`, `credentials_*`, `mouse_*` | `BrowserContext.clock/1`, `credentials/1`, `Page.mouse/1` |
 | `Tracing.tracing_*`, `group/3` with a callback | `BrowserContext.tracing/1`; `Tracing.group/3` and `group_end/1` |
 | `register_selector_engine/2` | `Playwright.selectors/1` |
 | `Frame.aria_snapshot_json/2` | `Playwright.Locator.aria_snapshot_json/2` |
 | hand-rolled test setup | `use Playwright.Case` ([Testing with ExUnit](testing-with-exunit.md)) |
 | tracing's `coverage:` | gone (`Playwright.Page.coverage/1` is Chromium's V8 coverage) |
-| route `on_error: :message` | gone (a handler's error fails the test) |
+| route `on_error: :message` | gone (a handler's error fails the test, unless `unroute_all` ignores errors) |
 | `Frame.snapshot/2`, `document_request/2` | gone |

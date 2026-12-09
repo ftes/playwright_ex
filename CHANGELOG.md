@@ -22,11 +22,10 @@ Node 26.14.0.
 
 The client:
 
-- Playwright's whole client API, with a tuple and a bang form per awaited call:
-  `Playwright.Promise` for calls JS starts without `await` (`Promise.async/1`; `all/1`,
-  `race/1` and `any/1` as JS's, with `Playwright.AggregateError`), `Playwright.RegExp` for
-  JS regexes, `AbortController` signals, API requests, `CDPSession`, `Clock`, `Credentials` and
-  the rest.
+- Playwright's whole client API, with a tuple (`:ok` for a call JS returns nothing from) and a
+  bang form per awaited call: `Playwright.Promise` for calls JS starts without `await`
+  (`Promise.async/1`, `all/1`, `race/1`, `any/1`), `Playwright.RegExp` for JS regexes,
+  `AbortController` signals, API requests, `CDPSession`, `Clock`, `Credentials` and the rest.
 - `on/3`, `once/3`, `wait_for_event` and the other event functions take any string as an
   event, as JS's emitters do (one that never fires: a wait times out); atoms raise for an
   unknown event.
