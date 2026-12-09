@@ -25,6 +25,8 @@ what it does: find the JS method for it, then its Elixir name with
   if you used them through 0.x. CI tests it down to Elixir 1.18 on OTP 27.
 - **Logging**: each call logs at `:debug`
   ([Logging](introduction/getting-started.md#logging) silences it).
+- **License**: Apache-2.0 (0.x stays MIT), as a port of Playwright's client. It adds obligations
+  only if you redistribute the code: keep `LICENSE`, `NOTICE` and the files' copyright headers.
 
 From a 0.17 RC (`PlaywrightEx.*` already the JS port): rename `PlaywrightEx` to `Playwright`,
 `PlaywrightEx.playwright/0` to `Playwright.instance/0`, `mix playwright_ex.*` to
