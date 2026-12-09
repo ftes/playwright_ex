@@ -1,6 +1,6 @@
 # Upgrading from 0.x
 
-1.x does not evolve 0.16's API: it is a port of Playwright's JS client, so
+1.x is a complete rewrite: a port of Playwright's JS client, so
 [playwright.dev](https://playwright.dev/docs/api/class-playwright) applies. Port each 0.x call by
 what it does: find the JS method for it, then its Elixir name with
 [From playwright.dev to Elixir](introduction/api-conventions.md).
