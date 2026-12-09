@@ -89,7 +89,8 @@ From a 0.17 RC (`PlaywrightEx.*` already the JS port): rename `PlaywrightEx` to 
 - **`Frame.expect/2`, `expect_result/2`, `Page.expect_url/2`, `expect_screenshot/2`**:
   `Playwright.Expect`'s matchers (`to_be_visible/2`, `to_have_url/3`, `to_have_screenshot/2`).
 - **`evaluate`**: `Playwright.Page.evaluate/4` takes the JS source and its argument, without
-  `is_function:` ([`evaluate` takes JS source](introduction/api-conventions.md#evaluate-takes-js-source)).
+  `is_function:`
+  ([`evaluate` takes JS source](introduction/api-conventions.md#evaluate-takes-js-source)).
 - **Screenshots**: `Playwright.Page.screenshot/2` returns the image's bytes, not base64.
 - **`Route`, `Download`, `Artifact`, `FilePayload`**: `Playwright.Route` and
   `Playwright.Download` are the JS classes ([Network](network.md#mocking-with-routes),
