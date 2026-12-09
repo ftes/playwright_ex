@@ -4,25 +4,10 @@
 renamed to `Playwright` and licensed under Apache-2.0 (0.x stays MIT). To move from 0.x, follow
 [Upgrading from 0.x](https://hexdocs.pm/playwright_ex/upgrading-from-0-x.html).
 
-## The JS-client port
-
-The public API is generated from Playwright's docs, so
-[playwright.dev](https://playwright.dev/docs/api/class-playwright) applies:
-`page.getByRole(...)` is `Playwright.Page.get_by_role/3`, and a call JS awaits has a tuple and a
-bang form.
-
-## `Playwright.Test`
-
-`use Playwright.Test` brings Playwright Test's runner to ExUnit; `Playwright.Case` gives each
-test a `page`. See [Testing with ExUnit](https://hexdocs.pm/playwright_ex/testing-with-exunit.html).
-
-## Versioning
-
-Major.minor is Playwright's and the patch is ours (our fixes and driver patch bumps): depend on
-`{:playwright, "~> 1.65.0", hex: :playwright_ex}`. Our breaking changes ship only with an
-upstream minor. Each release names its exact driver.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versions follow Playwright's: major.minor is Playwright's and the patch is ours (our fixes and
+driver patch bumps), so depend on `{:playwright, "~> 1.65.0", hex: :playwright_ex}`. Breaking
+changes ship only with an upstream minor, and each release names its exact driver. The format
+is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
@@ -39,8 +24,9 @@ The client:
 
 - Playwright's whole client API, with a tuple and a bang form per awaited call:
   `Playwright.Promise` for calls JS starts without `await` (`Promise.async/1`; `all/1`,
-  `race/1` and `any/1` as JS's, with `Playwright.AggregateError`), `Playwright.RegExp` for JS regexes, `AbortController`
-  signals, API requests, `CDPSession`, `Clock`, `Credentials` and the rest.
+  `race/1` and `any/1` as JS's, with `Playwright.AggregateError`), `Playwright.RegExp` for
+  JS regexes, `AbortController` signals, API requests, `CDPSession`, `Clock`, `Credentials` and
+  the rest.
 - `on/3`, `once/3`, `wait_for_event` and the other event functions take any string as an
   event, as JS's emitters do (one that never fires: a wait times out); atoms raise for an
   unknown event.
