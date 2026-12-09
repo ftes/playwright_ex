@@ -1,8 +1,9 @@
 # Upgrading from 0.x
 
-1.x is a complete rewrite: a port of Playwright's JS client, so
-[playwright.dev](https://playwright.dev/docs/api/class-playwright) applies. Port each 0.x call by
-what it does: find the JS method for it, then its Elixir name with
+1.x is a complete rewrite: a port of Playwright's JS client, consistent with
+[playwright.dev](https://playwright.dev/docs/api/class-playwright) except where
+[What's ported](introduction/whats-ported.md#differs-on-purpose) says otherwise. Port each 0.x
+call by what it does: find the JS method for it, then its Elixir name with
 [From playwright.dev to Elixir](introduction/api-conventions.md).
 
 Using PhoenixTest.Playwright? No release of it supports 1.x yet: stay on playwright_ex 0.16
