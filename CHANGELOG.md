@@ -40,8 +40,6 @@ upstream minor, so `~> 1.65.0` is safe.
 
 ## [Unreleased]
 
-## [1.65.0] 2026-12-09
-
 Changes since 0.16.0, gathered across the release candidates.
 
 Drives [Playwright 1.65.2](https://github.com/microsoft/playwright/releases/tag/v1.65.2), on
