@@ -180,9 +180,7 @@ defmodule Playwright.Runtime.Heap do
   def atomic(%{table: nil}, fun), do: fun.()
   def atomic(obj, fun), do: in_conn(obj, fun)
 
-  defp in_conn(%{conn: conn}, fun) do
-    if self() == conn, do: fun.(), else: Conn.run(conn, fun)
-  end
+  defp in_conn(%{conn: conn}, fun), do: Conn.run(conn, fun)
 
   # Set<T> fields (insertion ordered)
   def set_add(obj, field, item),

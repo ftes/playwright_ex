@@ -48,16 +48,8 @@ defmodule Playwright.Runtime.ProcessOwner do
     do: {:reply, %{guid: pid, conn: self(), table: state.table}, monitor(state, pid)}
 
   # `Playwright.Runtime.Conn.run/2`'s protocol: `Heap.atomic/2` on an owner handle.
-  def handle_call({:run, fun, _token}, _from, state) do
-    reply =
-      try do
-        {:ok, fun.()}
-      catch
-        kind, reason -> {:raise, kind, reason, __STACKTRACE__}
-      end
-
-    {:reply, reply, state}
-  end
+  def handle_call({:run, fun, _token}, _from, state),
+    do: {:reply, Playwright.Runtime.Conn.catch_run(fun), state}
 
   @impl true
   def handle_cast({:monitor, pid}, state), do: {:noreply, monitor(state, pid)}

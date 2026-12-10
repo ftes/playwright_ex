@@ -457,7 +457,10 @@ defmodule Playwright.Runtime.Conn do
     end
   end
 
-  defp catch_run(fun) do
+  @doc false
+  # The reply of a `{:run, fun, token}` call (`run/2`), which `Playwright.Runtime.ProcessOwner`
+  # answers too: `call/2` returns its value or re-raises.
+  def catch_run(fun) do
     {:ok, fun.()}
   catch
     kind, reason -> {:raise, kind, reason, __STACKTRACE__}
