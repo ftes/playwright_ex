@@ -4,6 +4,7 @@ defmodule Playwright.Test.GitHubFormatterTest do
 
   import ExUnit.CaptureIO
 
+  alias Playwright.Client.ClientStackTrace
   alias Playwright.Test.GitHubFormatter
 
   @file_path "test/playwright/test/github_formatter_test.exs"
@@ -115,6 +116,14 @@ defmodule Playwright.Test.GitHubFormatterTest do
 
     assert errors.([frame.(sibling, "lib/ghfmt_sibling/expectation.ex", 5), user]) =~
              "::error file=ghfmt_sibling/lib/ghfmt_sibling/expectation.ex,title=#{@file_path}%3A10 › fails,line=5::"
+
+    # Unless it's an added library app (`Playwright.Test.add_library_apps/1`).
+    previous = :persistent_term.get({ClientStackTrace, :library_apps}, [:playwright])
+    on_exit(fn -> :persistent_term.put({ClientStackTrace, :library_apps}, previous) end)
+    Playwright.Test.add_library_apps([:ghfmt_sibling])
+
+    assert errors.([frame.(sibling, "lib/ghfmt_sibling/expectation.ex", 5), user]) =~
+             "::error file=#{in_workspace},title=#{@file_path}%3A10 › fails,line=7::"
   end
 
   test "a test name with a newline: the header is dropped from the failure text" do

@@ -148,6 +148,7 @@ defmodule Playwright.Client.ClientStackTrace do
     unless Enum.all?(apps, &is_atom/1),
       do: raise(ArgumentError, "expected a list of application names, got: #{inspect(apps)}")
 
+    # Apps may start concurrently (`ensure_all_started/2`'s `mode: :concurrent`): one at a time.
     :global.trans(
       {{__MODULE__, :library_apps}, self()},
       fn ->

@@ -1698,10 +1698,11 @@ defmodule Playwright.Test do
     * `:box` - the step is located at the call of the function the step is in (a helper's
       caller), unless `:location` is given, and an error inside it is reported there: its
       stacktrace starts at that call, instead of the frames inside it. The steps inside keep
-      their own locations. A boxed step outside a helper (in the test's body) has no location of
+      their own locations (a library's, with `add_library_apps/1`, are at its caller). A boxed step outside a helper (in the test's body) has no location of
       its own; pass `location:`.
     * `:location` - `%{file: _, line: _, column: _}` of the step in the trace. The `do` form
-      passes its own, unless boxed.
+      passes its own, unless boxed or in a module of an app `add_library_apps/1` added (its stack
+      locates it then).
     * `:params`, `:subtitle` - shown with the step in the trace.
 
   The body runs in the calling process. Upstream's `timeout` is not supported (it raises an
@@ -1720,8 +1721,9 @@ defmodule Playwright.Test do
     do: step_ast(:skip, title, body_or_options, options, __CALLER__)
 
   @doc """
-  Marks the modules of `apps` as library frames, as playwright_ex's own: step, matcher and
-  driver call locations, boxed stacks and the error stacks of steps leave their frames out. For a
+  Marks the modules of `apps` as library frames: wherever playwright_ex leaves its own frames
+  out (step, matcher and driver call locations, step error stacks, a written snapshot's error,
+  error locations in the reports and GitHub annotations), it leaves theirs out too. For a
   library built on playwright_ex, which calls it once, from its `c:Application.start/2`:
 
       def start(_type, _args) do
@@ -1729,19 +1731,30 @@ defmodule Playwright.Test do
         ...
       end
 
-  Its users configure nothing. With its public functions boxed (`step/3`'s `box: true`), the
-  steps inside them (its driver calls, its matchers) are then located where the user's test
-  calls the library too, not in the library's files. Adds to the apps added before; calling it
-  again is a no-op. It works before or after the browser pool starts, and for an app not loaded
-  yet. Only the added apps' modules are left out; a test's own frames stay. Deviation: upstream
-  has no such call (only its runner leaves out its own package, with `setBoxedStackPrefixes`).
+  Its users configure nothing. The library's steps (either form, boxed or not), driver calls and
+  matchers are then located where the user's test calls the library, not in the library's files.
+  `step/3`'s `box: true` additionally raises the step's error, and records it in the trace, with
+  the stacktrace at that call, dropping the frames below it: the library's and those of the code
+  it calls (an app it dispatches to in-process).
+
+  Adds to the apps added before; calling it again is a no-op. It works before or after the
+  browser pool starts, and for an app not loaded yet. Only the added apps' modules are left out;
+  a test's own frames stay. Deviation: upstream has no such call (only its runner leaves out its
+  own package, with `setBoxedStackPrefixes`).
   """
   @spec add_library_apps([atom()]) :: :ok
   def add_library_apps(apps) when is_list(apps), do: Playwright.Client.ClientStackTrace.add_library_apps(apps)
 
   # `step "title" do ... end` (with options before the `do`), or `step(title, fun, options)`.
   defp step_ast(expectation, title, body_or_options, options, caller) do
-    location = Macro.escape(%{file: caller.file, line: caller.line, column: 0})
+    location =
+      quote do
+        Playwright.Test.__do_location__(
+          unquote(Macro.escape(%{file: caller.file, line: caller.line, column: 0})),
+          unquote(caller.module)
+        )
+      end
+
     call_site = Macro.escape(%{file: caller.file, line: caller.line})
 
     {body, options} =
@@ -1768,6 +1781,13 @@ defmodule Playwright.Test do
   end
 
   defp do_block?(ast), do: is_list(ast) and Keyword.keyword?(ast) and Keyword.has_key?(ast, :do)
+
+  @doc false
+  # Elixir only: the `do` form's own location stands in for upstream's first frame of the filtered
+  # stack, which a tail call drops on BEAM. In a library module (`add_library_apps/1`) that frame
+  # is filtered, so none: the step is located by its stack, at the library's caller.
+  def __do_location__(location, module),
+    do: if(!Map.has_key?(Playwright.Client.ClientStackTrace.library_modules(), module), do: location)
 
   # `rescue`, `catch`, `after`, `else` as in a `def`. Elixir only: the `try` keeps the body's last
   # call from being a tail call, so the body's frame stays in its calls' stacks (the client's
