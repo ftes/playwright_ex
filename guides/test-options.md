@@ -1,4 +1,4 @@
-# Options, devices and projects
+# Browsers, options, devices and projects
 
 Playwright Test's `use` options are options at five levels here, each over the one before per
 option: the config, a project, the module, a describe block and the test. A call's own options
@@ -12,6 +12,7 @@ in `Playwright.Test`'s [Context defaults](Playwright.Test.html#module-context-de
 | `use: { locale: 'de-DE' }` in the config | `config :playwright, :test, locale: "de-DE"` |
 | a project's `use` | `parameterize: [Playwright.Test.parameters(locale: "de-DE")]` |
 | `test.use({ locale: 'de-DE' })` at a file's top | `use Playwright.Case, locale: "de-DE"` |
+| `test.use({ browserName: 'webkit' })` at a file's top | `use Playwright.Case, browser_name: :webkit` ([Browsers](#browsers)) |
 | `test.use({ ... })` in a `test.describe` | `@describetag Test.use(locale: "de-DE")` |
 | (a describe around one test) | `@tag Test.use(locale: "de-DE")` |
 | `...devices['iPhone 13']` | `Playwright.device("iPhone 13")` as the options |
@@ -28,6 +29,55 @@ A library that passes options in a call merges into the test's resolved ones,
 `Playwright.Test.info().use`, as the call's replace them as a whole (`extra_http_headers` too):
 `Browser.new_context!(browser, extra_http_headers: Map.merge(Test.info().use[:extra_http_headers]
 || %{}, headers))`.
+
+## Browsers
+
+Playwright Test's `browserName` is `browser_name`: `:chromium` (the default), `:firefox` or
+`:webkit`. For a module, give it to its `use` (or a `@moduletag Test.use(browser_name: :webkit)`):
+
+```elixir
+defmodule MyApp.SafariTest do
+  use Playwright.Case, async: true, browser_name: :webkit
+
+  test "signs up", %{page: page} do
+    # ...
+  end
+end
+```
+
+`Playwright.Case` puts the browser's name in the test's context: `%{browser_name: :webkit}`.
+
+For the whole suite, set it in the config:
+
+```elixir
+# config/test.exs
+config :playwright, :test, browser_name: :firefox
+```
+
+To run a module once per browser, make each browser a project ([Projects](#projects)):
+
+```elixir
+use Playwright.Case,
+  parameterize:
+    for(name <- [:chromium, :firefox, :webkit], do: Playwright.Test.parameters(name: "#{name}", browser_name: name))
+```
+
+For one call, such as a second browser next to the module's in a test, pass it to
+`BrowserPool.browser/1`, which pools that browser too:
+
+```elixir
+browser = BrowserPool.browser(browser_name: :webkit)
+```
+
+A describe block or a single test can't set it, as Playwright Test rejects it in a
+`test.describe` because it forces a new worker: a `@describetag` or `@tag` with `browser_name`
+(or `headless`, `channel`, `launch_options`, `connect_options`, a device's
+`default_browser_type`) raises when the module compiles a `test` under it. Move those tests to a
+module of their own, or call `BrowserPool.browser/1` in them.
+
+Without a `browser_name`, a device picks the browser ([Devices](#devices)). `headless`,
+`channel`, `launch_options` and `connect_options` go in the same places. Which level wins:
+`Playwright.Test`'s [Browser](Playwright.Test.html#module-browser).
 
 ## Devices
 
@@ -68,11 +118,9 @@ defmodule MyApp.PhoneTest do
 end
 ```
 
-As in Playwright Test, the device also picks the browser: without a `browser_name` in the
-module's `use`, its project or the config, `BrowserPool.browser/1` (so `Playwright.Case`'s
-`browser`) launches the device's `default_browser_type`, WebKit here. A `browser_name` set in
-any of those wins (`use Playwright.Case, browser_name: :chromium`). `Playwright.Case` puts the
-browser's name in the context, `%{browser_name: :webkit}` here.
+As in Playwright Test, the device also picks the browser: `BrowserPool.browser/1` (so
+`Playwright.Case`'s `browser`) launches the device's `default_browser_type`, WebKit here, unless
+a `browser_name` is set ([Browsers](#browsers)).
 
 For the whole suite (one project), the device goes in the config. `config/config.exs` and
 `config/test.exs` are evaluated before the dependencies are compiled, so `Playwright.device/1`
@@ -113,14 +161,11 @@ test "is readable in the dark", %{page: page} do
 end
 ```
 
-The browser is the module's, as in Playwright Test, which rejects a browser option in a
-describe because it forces a new worker: a `@describetag` or `@tag` with `browser_name`,
-`headless`, `channel`, `launch_options`, `connect_options` or `default_browser_type` raises when the module compiles a
-`test` under it, so does one with a device (`@tag Test.use(Playwright.device("Pixel 7"))`). The
-module takes them, in its `use` or its `@moduletag Test.use(...)`s (merged, the later winning per
-option), for all its tests. For a device's emulation alone in a describe, drop its
-browser: `Test.use(Keyword.delete(Playwright.device("Pixel 7"), :default_browser_type))`. To run
-a module once per device, make each device a project ([Projects](#projects)), as Playwright
+The browser is the module's ([Browsers](#browsers)): a `@describetag` or `@tag` with a browser
+option raises, so does one with a device (`@tag Test.use(Playwright.device("Pixel 7"))`), as
+the device picks the browser. For a device's emulation alone in a describe, drop its browser:
+`Test.use(Keyword.delete(Playwright.device("Pixel 7"), :default_browser_type))`. To run a module
+once per device, make each device a project ([Projects](#projects)), as Playwright
 Test's `projects: [{ name, use: { ...devices[name] } }]`:
 
 ```elixir

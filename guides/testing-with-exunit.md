@@ -8,7 +8,7 @@ reference; the guides show how to use it:
 
 - this one: setup, recording a test, assertions, steps, expected failures, handlers and the app
   under test;
-- [Options, devices and projects](test-options.md);
+- [Browsers, options, devices and projects](test-options.md);
 - [Artifacts, retries and workers](test-artifacts.md);
 - [Porting Playwright Test specs](porting-playwright-test.md), and what isn't supported.
 
@@ -80,11 +80,12 @@ Elixir 1.18+): no two tests of a group run at once, while other modules keep run
 `async: false`. `mix test --slowest N` turns on `--trace`, which runs one module at a time, so it
 can't time a parallel run.
 
-Options go in as arguments, over the config: `BrowserPool.browser(browser_name: :webkit)`,
+Options go in as arguments, over the config: `BrowserPool.browser(browser_name: :webkit)`
+([Browsers](test-options.md#browsers)),
 `Browser.new_context!(browser, locale: "de-DE")`. Every context a test creates on a pooled
 browser starts from Playwright Test's defaults (`locale: "en-US"`, a 1280x720 viewport,
 `color_scheme: :light`, ...), then the options of the config, the project, the module, the
-describe block and the test ([Options, devices and projects](test-options.md)).
+describe block and the test ([Browsers, options, devices and projects](test-options.md)).
 
 With `base_url`, `goto` and the URL matchers take paths. To set it from the shell, read an env
 var in the config: `base_url: System.get_env("BASE_URL", "http://localhost:4000")`.

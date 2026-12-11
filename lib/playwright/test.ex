@@ -245,6 +245,7 @@ defmodule Playwright.Test do
 
   ## Browser
 
+  How to pick the browser, with examples: [Browsers](test-options.md#browsers). The rules:
   `BrowserPool.browser/1` without a `browser_name`, as `Playwright.Case` calls it, launches the
   module's browser, upstream's `browserName`: the `browser_name` of the module's `use`
   (`use Playwright.Case, browser_name: :webkit`), else its project's (`parameters/1`), else the
