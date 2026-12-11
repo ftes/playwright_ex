@@ -340,6 +340,50 @@ remote browser reach `localhost` on your machine, where the app under test runs.
 browsers of `Playwright.Test`, set `connect_options`
 ([Remote browsers](test-artifacts.md#remote-browsers)).
 
+### Attach to a running Chromium browser over CDP
+
+For a library script that uses a dedicated Chromium browser you control, pass its browser-level
+CDP endpoint to `BrowserType.connect_over_cdp/3`. For a hosted browser, use the complete `wss://`
+URL. Store it as the secret environment variable `TEST_BROWSER_CDP`.
+[Example virtual browser setup](https://cloudbrowser.tv/virtual-browser).
+
+`no_defaults: true` leaves the existing default context's browser settings in place. The script
+creates its own context and disconnects after closing it, leaving the external browser running.
+Save it as `attach.exs` and run `mix run attach.exs` from your Elixir project.
+
+```elixir
+alias Playwright.{Browser, BrowserContext, BrowserType, Page}
+
+endpoint = System.fetch_env!("TEST_BROWSER_CDP")
+{:ok, _} = Playwright.Supervisor.start_link()
+
+try do
+  chromium = Playwright.chromium(Playwright.instance())
+
+  browser =
+    case BrowserType.connect_over_cdp(chromium, endpoint, no_defaults: true, timeout: 15_000) do
+      {:ok, browser} -> browser
+      {:error, _} -> raise "Could not connect to the Chromium test browser"
+    end
+
+  try do
+    context = Browser.new_context!(browser)
+
+    try do
+      page = BrowserContext.new_page!(context)
+      Page.set_content!(page, "<title>CDP smoke test</title><h1>Ready</h1>")
+      IO.puts(Page.title!(page))
+    after
+      BrowserContext.close!(context)
+    end
+  after
+    Browser.close!(browser)
+  end
+after
+  Supervisor.stop(Playwright)
+end
+```
+
 More: [trace viewer](https://playwright.dev/python/docs/trace-viewer-intro),
 [debugging](https://playwright.dev/python/docs/debug), [CI](https://playwright.dev/python/docs/ci),
 [Docker](https://playwright.dev/python/docs/docker).
