@@ -409,6 +409,9 @@ defmodule Playwright.Test do
   hooks and fixtures as steps, the step's `TestStepInfo` (the body takes no argument, so no
   `step.attach`) and its `timeout` (the test's timeout bounds a step).
 
+  Deviation: a library built on playwright_ex can mark its app's frames as library frames
+  (`add_library_apps/1`).
+
   A step also works in the module's `setup_all` (and processes with it in `$callers`), as
   upstream's in a `beforeAll` hook: it returns its body's value, nests, and raises its error on,
   a boxed step's where its helper is called. Deviation: it is recorded nowhere (no trace, no
@@ -1715,6 +1718,26 @@ defmodule Playwright.Test do
   """
   defmacro step_skip(title, body_or_options, options \\ []),
     do: step_ast(:skip, title, body_or_options, options, __CALLER__)
+
+  @doc """
+  Marks the modules of `apps` as library frames, as playwright_ex's own: step, matcher and
+  driver call locations, boxed stacks and the error stacks of steps leave their frames out. For a
+  library built on playwright_ex, which calls it once, from its `c:Application.start/2`:
+
+      def start(_type, _args) do
+        Playwright.Test.add_library_apps([:my_lib])
+        ...
+      end
+
+  Its users configure nothing. With its public functions boxed (`step/3`'s `box: true`), the
+  steps inside them (its driver calls, its matchers) are then located where the user's test
+  calls the library too, not in the library's files. Adds to the apps added before; calling it
+  again is a no-op. It works before or after the browser pool starts, and for an app not loaded
+  yet. Only the added apps' modules are left out; a test's own frames stay. Deviation: upstream
+  has no such call (only its runner leaves out its own package, with `setBoxedStackPrefixes`).
+  """
+  @spec add_library_apps([atom()]) :: :ok
+  def add_library_apps(apps) when is_list(apps), do: Playwright.Client.ClientStackTrace.add_library_apps(apps)
 
   # `step "title" do ... end` (with options before the `do`), or `step(title, fun, options)`.
   defp step_ast(expectation, title, body_or_options, options, caller) do

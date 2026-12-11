@@ -7,7 +7,8 @@ defmodule Playwright.Client.ClientStackTrace do
   @moduledoc """
   Port of `#{@upstream}`. Library frames are those of the `:playwright` application's modules
   (the facade's and the matchers' too), instead of files under the core dir; each is left out,
-  so a caller's frames below a library frame (a step's body, a callback's) stay.
+  so a caller's frames below a library frame (a step's body, a callback's) stay. Deviation: a
+  wrapper library's app can add its modules (`add_library_apps/1`).
 
   Deviations: the API name recorded by `Playwright.Runtime.Facade.call/2` wins over the stack
   (BEAM drops tail-call frames); without one it comes from the `Playwright.Client.*` (and
@@ -109,23 +110,58 @@ defmodule Playwright.Client.ClientStackTrace do
   end
 
   # Elixir only: the application's modules (the facade's, between the caller's and the client's
-  # frames, and the matchers'), read once.
-  defp library_modules do
-    case :persistent_term.get({__MODULE__, :library}, nil) do
-      nil ->
-        case Application.spec(:playwright, :modules) do
-          nil ->
-            %{}
+  # frames, and the matchers'), and those of the apps `add_library_apps/1` added, read once per set
+  # of apps. An app not loaded yet is read again on each call until it is.
+  @doc false
+  def library_modules,
+    do: app_modules({__MODULE__, :library}, :persistent_term.get({__MODULE__, :library_apps}, [:playwright]))
 
-          modules ->
-            library = Map.new(modules, &{&1, true})
-            :persistent_term.put({__MODULE__, :library}, library)
-            library
-        end
+  @doc false
+  # Elixir only: the modules of `apps`, as a map, cached under `key` (`:application.get_application/1`
+  # scans every loaded app, ~5 us per frame, which each capture would pay). An app not loaded yet
+  # is read again on each call until it is; a cache of other apps (a stale write racing
+  # `add_library_apps/1`) is read anew.
+  def app_modules(key, apps) do
+    {modules, missing} =
+      case :persistent_term.get(key, nil) do
+        {^apps, modules, missing} -> {modules, missing}
+        _ -> {%{}, apps}
+      end
 
-      library ->
-        library
+    case Enum.filter(missing, &Application.spec(&1, :vsn)) do
+      [] ->
+        modules
+
+      loaded ->
+        modules = Map.merge(modules, Map.new(Enum.flat_map(loaded, &Application.spec(&1, :modules)), &{&1, true}))
+        :persistent_term.put(key, {apps, modules, missing -- loaded})
+        modules
     end
+  end
+
+  @doc """
+  Elixir only (`Playwright.Test.add_library_apps/1`): the modules of `apps` are library frames
+  too, left out of captured stacks as the `:playwright` application's. Adds to the apps added
+  before; an app may be loaded later.
+  """
+  def add_library_apps(apps) when is_list(apps) do
+    unless Enum.all?(apps, &is_atom/1),
+      do: raise(ArgumentError, "expected a list of application names, got: #{inspect(apps)}")
+
+    :global.trans(
+      {{__MODULE__, :library_apps}, self()},
+      fn ->
+        current = :persistent_term.get({__MODULE__, :library_apps}, [:playwright])
+
+        case Enum.uniq(apps) -- current do
+          [] -> :ok
+          added -> :persistent_term.put({__MODULE__, :library_apps}, current ++ added)
+        end
+      end,
+      [node()]
+    )
+
+    :ok
   end
 
   @doc """

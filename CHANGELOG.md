@@ -11,6 +11,13 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `Playwright.Test.add_library_apps/1`: a library built on playwright_ex marks its app's frames
+  as library frames, once from its `Application.start/2`. With its public functions boxed, the
+  steps and driver calls inside them are located at the user's call too, in traces and reports
+  (deviation: upstream has no such call).
+
 ## [1.65.0] 2026-12-09
 
 Changes since 0.16.0, gathered across the release candidates. 1.x is licensed under
