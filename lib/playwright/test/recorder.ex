@@ -336,9 +336,8 @@ defmodule Playwright.Test.Recorder do
   # of its screenshot (`_createAttachmentPath`).
   def handle_call({:capture, failed?}, _from, state) do
     pages =
-      for %{guid: guid, context: context} <- state.contexts,
-          guid not in state.closed,
-          page <- step("list the pages", fn -> BrowserContext.pages(context) end) || [],
+      for context <- open_contexts(state),
+          page <- list_pages(context),
           not MapSet.member?(state.snapshotted, page.guid),
           do: page
 
@@ -468,9 +467,13 @@ defmodule Playwright.Test.Recorder do
 
   defp timeout_reason(test), do: "Test timeout of #{test.test_timeout}ms exceeded."
 
+  # The test's contexts not closed yet, in the order they were added.
+  defp open_contexts(state),
+    do: for(%{guid: guid, context: context} <- state.contexts, guid not in state.closed, do: context)
+
   defp time_out(state) do
     reason = timeout_reason(state.opts)
-    open = for %{guid: guid, context: context} <- state.contexts, guid not in state.closed, do: context
+    open = open_contexts(state)
 
     # Not in the recorder: the close's hooks call it.
     {:ok, closing} =
@@ -894,7 +897,7 @@ defmodule Playwright.Test.Recorder do
   # `SnapshotRecorder.captureTemporary`: the pages without a screenshot yet, to temporary files
   # kept by `persist_screenshots/2`.
   defp screenshots(context, recorder, opts) do
-    for page <- step("list the pages", fn -> BrowserContext.pages(context) end) || [],
+    for page <- list_pages(context),
         call(recorder, {:snapshot?, page.guid}),
         path = Path.join([opts.tmp, "screenshots", "#{System.unique_integer([:positive])}.png"]),
         step("take a screenshot", fn -> screenshot(page, path, opts) end),
@@ -1021,8 +1024,7 @@ defmodule Playwright.Test.Recorder do
     # outlives the test.
     if should_capture_upon_finish(state.opts.screenshot[:mode], failed?, state.opts.retry), do: capture(pid, failed?)
 
-    for %{guid: guid, context: context} <- state.contexts,
-        guid not in state.closed,
+    for context <- open_contexts(state),
         do: step("close a context", fn -> BrowserContext.close!(context, reason: "Test ended.") end)
 
     # The leftover request contexts too, as upstream's `request` fixture is disposed.
@@ -1062,8 +1064,7 @@ defmodule Playwright.Test.Recorder do
   # Past the budget: the contexts still open are closed in the background, so they don't pile up
   # in a pooled browser.
   defp close_leftovers(state) do
-    leftovers =
-      for(%{guid: guid, context: context} <- state.contexts, guid not in state.closed, do: context) ++ state.requests
+    leftovers = open_contexts(state) ++ state.requests
 
     if leftovers != [], do: Task.start(fn -> Enum.each(leftovers, &close_leftover/1) end)
   end
@@ -1104,7 +1105,7 @@ defmodule Playwright.Test.Recorder do
 
   defp do_save_videos(pid, state) do
     by_guid = Map.new(state.contexts, &{&1.guid, &1})
-    open = for %{guid: guid} <- state.contexts, guid not in state.closed, do: guid
+    open = Enum.map(open_contexts(state), & &1.guid)
     # Read as each page was added (`follow_pages/2`).
     videos = for guid <- state.closed ++ open, {_page, video} <- by_guid[guid].videos, video != nil, do: video
 
