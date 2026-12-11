@@ -349,16 +349,18 @@ URL. Store it as the secret environment variable `TEST_BROWSER_CDP`.
 
 `no_defaults: true` leaves the existing default context's browser settings in place. The script
 creates its own context and disconnects after closing it, leaving the external browser running.
-Save it as `attach.exs` and run `mix run attach.exs` from your Elixir project.
+Save it as `attach.exs` and run `mix run attach.exs` from your Elixir project. The script uses a
+named supervisor so it can run alongside the project's default Playwright supervisor.
 
 ```elixir
 alias Playwright.{Browser, BrowserContext, BrowserType, Page}
 
 endpoint = System.fetch_env!("TEST_BROWSER_CDP")
-{:ok, _} = Playwright.Supervisor.start_link()
+driver_name = CdpSmokeTest
+{:ok, driver} = Playwright.Supervisor.start_link(name: driver_name)
 
 try do
-  chromium = Playwright.chromium(Playwright.instance())
+  chromium = Playwright.chromium(Playwright.instance(driver_name))
 
   browser =
     case BrowserType.connect_over_cdp(chromium, endpoint, no_defaults: true, timeout: 15_000) do
@@ -380,7 +382,7 @@ try do
     Browser.close!(browser)
   end
 after
-  Supervisor.stop(Playwright)
+  Supervisor.stop(driver)
 end
 ```
 
