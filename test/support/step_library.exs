@@ -30,3 +30,22 @@ defmodule Playwright.StepLibrary do
     end
   end
 end
+
+defmodule Playwright.RegisteredStepLibrary do
+  # A wrapper library's helper, as `Playwright.StepLibrary`'s, of an app that
+  # `Playwright.Test.add_library_apps/1` marks as a library (`Playwright.Test.StepsTest`).
+  @moduledoc false
+
+  alias Playwright.Expect
+  alias Playwright.Page
+  alias Playwright.Test
+
+  require Test
+
+  def set_and_assert(page, text) do
+    Test.step "set and assert", box: true do
+      Page.set_content!(page, "<div>#{text}</div>")
+      Expect.to_have_text!(Page.locator(page, "div"), text)
+    end
+  end
+end
