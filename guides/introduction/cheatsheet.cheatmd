@@ -32,6 +32,60 @@ BrowserContext.close!(context)
 Browser.close!(browser)
 ```
 
+## Tests
+{: .col-2}
+
+### A test module
+
+```js
+test('signs up', async ({ page }) => {
+  await page.goto('/sign-up');
+});
+```
+
+```elixir
+defmodule MyApp.SignUpTest do
+  use Playwright.Case, async: true
+
+  test "signs up", %{page: page} do
+    Page.goto!(page, "/sign-up")
+  end
+end
+```
+
+`/sign-up` resolves against the config's `base_url`, as Playwright Test's against its `baseURL`
+([Setup](../testing-with-exunit.md#setup)).
+
+### Browser
+
+```js
+test.use({ browserName: 'webkit' });
+```
+
+```elixir
+use Playwright.Case, async: true, browser_name: :webkit
+```
+
+For the whole suite, a run per browser or one call: [Browsers](../test-options.md#browsers).
+
+### Options and devices
+
+```js
+test.use({ ...devices['iPhone 13'] });
+test.describe('in Berlin', () => {
+  test.use({ timezoneId: 'Europe/Berlin' });
+});
+```
+
+```elixir
+use Playwright.Test, Playwright.device("iPhone 13")
+describe "in Berlin" do
+  @describetag Test.use(timezone_id: "Europe/Berlin")
+end
+```
+
+[Browsers, options, devices and projects](../test-options.md)
+
 ## Navigation
 {: .col-2}
 

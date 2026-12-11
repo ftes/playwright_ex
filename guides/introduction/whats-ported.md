@@ -223,9 +223,9 @@ Each area's row lists its main features, each feature's row its main gaps.
 
 | Feature | | Elixir / note |
 |---|---|---|
-| `test.use` in the config, a project, a file, a `describe`, a test | ✓ | [Options, devices and projects](../test-options.md) |
+| `test.use` in the config, a project, a file, a `describe`, a test | ✓ | [Browsers, options, devices and projects](../test-options.md) |
 | context options (`baseURL`, `viewport`, `locale`, `storageState`, ...), `contextOptions` | ✓ | options of their own, `context_options` ([Context defaults](Playwright.Test.html#module-context-defaults)) |
-| `browserName`, `defaultBrowserType`, `headless`, `channel`, `launchOptions`, `connectOptions` | ◐ | the module's, its project's or the config's, as upstream's; a test defined above `@moduletag Test.use(Playwright.device(...))` gets the device's browser but not its context options (not planned: ExUnit gives a test only the `@moduletag`s above it; put the line first, [Browser](Playwright.Test.html#module-browser)) |
+| `browserName`, `defaultBrowserType`, `headless`, `channel`, `launchOptions`, `connectOptions` | ◐ | the module's, its project's or the config's, as upstream's ([Browsers](../test-options.md#browsers)); a test defined above `@moduletag Test.use(Playwright.device(...))` gets the device's browser but not its context options (not planned: ExUnit gives a test only the `@moduletag`s above it; put the line first, [Browser](Playwright.Test.html#module-browser)) |
 | `actionTimeout`, `navigationTimeout`, `trace`, `screenshot`, `video` | ✓ | also per `describe` and test |
 | `testIdAttribute` | ◐ | config only. Not planned: the client's is global, as upstream's (`locator.ts`), and ExUnit runs async tests at once in one VM, where upstream's worker runs one test at a time |
 | `reuseContext` | ✗ | not ported yet |

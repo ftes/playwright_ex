@@ -99,7 +99,7 @@ the full list; [open an issue](https://github.com/ftes/playwright_ex/issues) if 
 - `test.use({ locale: 'de-DE' })` at a file's top is `use Playwright.Case, locale: "de-DE"`, in a
   `test.describe` it is `@describetag Test.use(locale: "de-DE")` (`@tag` for one test);
   `projects` are `parameterize:` with a `Test.parameters/1` map each
-  ([Options, devices and projects](test-options.md)). When the module's context can't be configured enough (values only
+  ([Browsers, options, devices and projects](test-options.md)). When the module's context can't be configured enough (values only
   the module's own `setup` computes, as ExUnit runs the case template's `setup` first, or options
   that differ per test), create the context in the test or its `setup`:
   `Browser.new_context!(browser, storage_state: state)`. It still gets the defaults and the

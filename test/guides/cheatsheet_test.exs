@@ -250,3 +250,23 @@ defmodule Playwright.Guides.CheatsheetTest do
     assert Locator.evaluate!(locator, "el => el.textContent") == "Sign in"
   end
 end
+
+defmodule Playwright.Guides.CheatsheetTest.TestsTest do
+  # The cheatsheet's "Tests". Deviations: the browser is `BROWSER`'s, and the test checks the
+  # device's viewport instead of going to "/sign-up".
+  use Playwright.Case, async: true, browser_name: String.to_atom(Playwright.TestBrowser.name())
+  use Playwright.Test, Playwright.device("iPhone 13")
+
+  test "signs up", %{page: page, browser_name: name} do
+    assert Atom.to_string(name) == Playwright.TestBrowser.name()
+    assert Page.viewport_size(page) == %{width: 390, height: 664}
+  end
+
+  describe "in Berlin" do
+    @describetag Test.use(timezone_id: "Europe/Berlin")
+
+    test "has the describe's options", %{page: page} do
+      assert Page.evaluate!(page, "Intl.DateTimeFormat().resolvedOptions().timeZone") == "Europe/Berlin"
+    end
+  end
+end

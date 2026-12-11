@@ -525,6 +525,56 @@ defmodule Playwright.Guides.TestingWithExUnit.PageChecksTest do
   end
 end
 
+defmodule Playwright.Guides.TestingWithExUnit.BrowsersTest do
+  # "Browsers": the module's, one call's, and a describe's or test's raising. Deviation: the
+  # browser is `BROWSER`'s, so one call's is the module's, not a second one. The config's is the
+  # suite's (test_helper.exs), `@moduletag Test.use(browser_name: _)` is in ContextOptionsTest.
+  use Playwright.Case, async: true, browser_name: String.to_atom(Playwright.TestBrowser.name())
+
+  @name String.to_atom(Playwright.TestBrowser.name())
+
+  test "the module's browser", %{browser: browser, browser_name: name} do
+    assert name == @name
+    assert Playwright.BrowserType.name(Browser.browser_type(browser)) == Atom.to_string(@name)
+  end
+
+  test "one call's browser" do
+    browser = BrowserPool.browser(browser_name: @name)
+    assert Playwright.BrowserType.name(Browser.browser_type(browser)) == Atom.to_string(@name)
+  end
+
+  test "a describe's or test's browser raises" do
+    for tag <- ["@describetag", "@tag"] do
+      assert_raise ArgumentError, ~r/Cannot use\(\{ browser_name \}\)/, fn ->
+        Code.compile_string("""
+        defmodule Playwright.Guides.TestingWithExUnit.TagBrowser do
+          use Playwright.Case
+          describe "d" do
+            #{tag} Playwright.Test.use(browser_name: :webkit)
+            test "t", do: :ok
+          end
+        end
+        """)
+      end
+    end
+  end
+end
+
+defmodule Playwright.Guides.TestingWithExUnit.BrowserProjectsTest do
+  # "Browsers": a project per browser. Deviation: `BROWSER`'s only.
+  use Playwright.Case,
+    async: true,
+    parameterize:
+      for(
+        name <- [String.to_atom(Playwright.TestBrowser.name())],
+        do: Playwright.Test.parameters(name: "#{name}", browser_name: name)
+      )
+
+  test "runs in the project's browser", %{browser_name: name} do
+    assert Test.info().project.name == "#{name}"
+  end
+end
+
 defmodule Playwright.Guides.TestingWithExUnit.Projects do
   @moduledoc false
   # "Projects". Deviation: one project by default, as the suite's config sets `browser_name`

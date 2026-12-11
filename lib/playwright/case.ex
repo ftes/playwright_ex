@@ -21,13 +21,19 @@ defmodule Playwright.Case do
   It takes `use Playwright.Test`'s options next to ExUnit.Case's: `use Playwright.Case,
   async: true, trace: :on`. `locale: "de-DE"` is upstream's `test.use({ locale: 'de-DE' })`,
   for the `context` and every other context of the module; a device is `use Playwright.Test,
-  Playwright.device("iPhone 13")` after it, which also picks the `browser`, as does
-  `browser_name:`;
-  for a describe block or a test, `@describetag Test.use(...)` or `@tag Test.use(...)`, and for
+  Playwright.device("iPhone 13")` after it, which also picks the `browser`.
+
+  The browser is `browser_name:`, else a device's, else `:chromium`: `use Playwright.Case,
+  async: true, browser_name: :webkit`. For the suite, a run per browser, one call, and why a
+  describe block or a test can't pick one, see [Browsers](test-options.md#browsers).
+
+  For a describe block or a test, `@describetag Test.use(...)` or `@tag Test.use(...)`, and for
   projects, `parameterize:` with `Playwright.Test.parameters/1`, see "Context defaults" and
-  "Browser" in `Playwright.Test`. Any other option
-  raises, so a template that forwards its options here pops its own first: `{sandbox, opts} =
-  Keyword.pop(opts, :sandbox)` in its `using opts`, then `use Playwright.Case, unquote(opts)`.
+  "Browser" in `Playwright.Test`.
+
+  Any other option raises, so a template that forwards its options here pops its own first:
+  `{sandbox, opts} = Keyword.pop(opts, :sandbox)` in its `using opts`, then
+  `use Playwright.Case, unquote(opts)`.
 
   It only puts the pieces together, so it is a recipe as much as an API: `use Playwright.Test`
   first in the body, so the test is registered before the context is created, the browser in
@@ -65,7 +71,7 @@ defmodule Playwright.Case do
         %{page: BrowserContext.new_page!(context)}
       end
 
-  To change a piece (another browser, other aliases), copy this module's source into
+  To change a piece (other aliases, another fixture), copy this module's source into
   `test/support` and edit it there.
 
   Playwright Test's `request` fixture is not here, as every test would pay for it: create one in

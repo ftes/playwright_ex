@@ -97,7 +97,7 @@ defmodule Playwright.MixProject do
         "guides/introduction/api-conventions.md": [title: "From playwright.dev to Elixir"],
         "guides/introduction/cheatsheet.cheatmd": [title: "Cheatsheet"],
         "guides/testing-with-exunit.md": [title: "Testing with ExUnit"],
-        "guides/test-options.md": [title: "Options, devices and projects"],
+        "guides/test-options.md": [title: "Browsers, options, devices and projects"],
         "guides/test-artifacts.md": [title: "Artifacts, retries and workers"],
         "guides/porting-playwright-test.md": [title: "Porting Playwright Test specs"],
         "guides/events-and-waiting.md": [title: "Events and waiting"],

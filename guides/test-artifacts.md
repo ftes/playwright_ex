@@ -46,7 +46,7 @@ to open it after the run: `mix playwright.cli show-trace test-results/.../trace.
 `trace`, `screenshot` and `video` are `:off` by default, as in Playwright Test.
 `:retain_on_failure` (trace, video) and `:only_on_failure` (screenshot) record every test and
 keep the files of failures; a passing test's are dropped at its end. They are options of every
-level ([Options, devices and projects](test-options.md)), as a mode:
+level ([Browsers, options, devices and projects](test-options.md)), as a mode:
 
 ```elixir
 use Playwright.Case, trace: :retain_on_failure, video: :retain_on_failure
