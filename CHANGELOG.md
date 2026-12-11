@@ -14,8 +14,10 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `Playwright.Test.add_library_apps/1`: a library built on playwright_ex marks its app's frames
-  as library frames, once from its `Application.start/2`. With its public functions boxed, the
-  steps and driver calls inside them are located at the user's call too, in traces and reports
+  as library frames, once from its `Application.start/2`. Wherever playwright_ex leaves its own
+  frames out, it leaves the library's out too: its steps (boxed or not), driver calls and
+  matchers are located at the user's call, in traces, reports' error locations and GitHub
+  annotations
   (deviation: upstream has no such call).
 
 ## [1.65.0] 2026-12-09

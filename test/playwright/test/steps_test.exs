@@ -251,9 +251,12 @@ defmodule Playwright.Test.StepsTest do
   end
 
   # Elixir only: a wrapper library's app marked as a library (`Test.add_library_apps/1`), after the
-  # pool started and before the app is loaded, is left out as the client's: the steps inside its
-  # boxed step and its driver calls are at the test's call too. Its module is only this test's.
-  test "a library app's frames are left out: the steps and calls inside its boxed step are at the test's call" do
+  # pool started and before the app is loaded, is left out as the client's: its steps (either form,
+  # boxed or not), the steps and driver calls inside them and its written snapshot's soft error
+  # are at the test's call. Its module is only this test's.
+  @tag :tmp_dir
+  test "a library app's frames are left out: its steps, the calls inside them and its soft errors are at the test's call",
+       %{tmp_dir: tmp_dir} do
     app = :playwright_registered_step_library
     # Restoring the apps rebuilds the module cache (`ClientStackTrace.app_modules/2`).
     previous = :persistent_term.get({ClientStackTrace, :library_apps}, [:playwright])
@@ -280,13 +283,26 @@ defmodule Playwright.Test.StepsTest do
     assert Map.has_key?(ClientStackTrace.library_modules(), Playwright.RegisteredStepLibrary)
 
     on_trace(fn events, _files ->
-      boxed = before(events, "set and assert")
-      assert [%{"file" => @this_file, "line" => line} | _] = boxed["stack"]
-      assert source(line) =~ "RegisteredStepLibrary.set_and_assert(page"
+      for {title, call} <- [
+            {"set and assert", "set_and_assert(page"},
+            {"set and assert fn", "set_and_assert_fn(page"},
+            {"set and assert do", "set_and_assert_do(page"}
+          ] do
+        step = before(events, title)
 
-      assert [_, _ | _] = inner = Enum.filter(events, &(&1["type"] == "before" and &1["parentId"] == boxed["callId"]))
-      assert Enum.any?(inner, &(&1["title"] == ~s(Expect "toHaveText")))
-      for step <- inner, do: assert([%{"file" => @this_file, "line" => ^line} | _] = step["stack"])
+        # Boxed or not, either form: the `do` form's own `location:` is dropped in a library module.
+        assert [%{"file" => @this_file, "line" => line} | _] = step["stack"]
+        assert source(line) =~ "RegisteredStepLibrary." <> call
+
+        inner = Enum.filter(events, &(&1["type"] == "before" and &1["parentId"] == step["callId"]))
+        assert [_, _ | _] = inner
+        assert Enum.any?(inner, &(&1["title"] == ~s(Expect "toHaveText")))
+
+        for inner_step <- inner do
+          assert [%{"file" => @this_file, "line" => line} | _] = inner_step["stack"]
+          assert source(line) =~ "RegisteredStepLibrary." <> call
+        end
+      end
     end)
 
     page = new_page()
@@ -302,9 +318,18 @@ defmodule Playwright.Test.StepsTest do
     on_exit(fn -> put(connection, :onmessage, onmessage) end)
 
     Playwright.RegisteredStepLibrary.set_and_assert(page, "registered")
+    Playwright.RegisteredStepLibrary.set_and_assert_fn(page, "registered fn")
+    Playwright.RegisteredStepLibrary.set_and_assert_do(page, "registered do")
 
-    assert_receive {:location, %{file: @this_file, line: line}}
-    assert source(line) =~ "RegisteredStepLibrary.set_and_assert(page"
+    for call <- ["set_and_assert(page", "set_and_assert_fn(page", "set_and_assert_do(page"] do
+      assert_receive {:location, %{file: @this_file, line: line}}
+      assert source(line) =~ "RegisteredStepLibrary." <> call
+    end
+
+    # A written snapshot's soft error starts at the test's call too.
+    Playwright.RegisteredStepLibrary.write_snapshot(page, Path.join(tmp_dir, "written.aria.yml"))
+    assert [{:error, %RuntimeError{}, [{__MODULE__, _, _, location} | _]}] = TestInfo.take_errors(self())
+    assert source(location[:line]) =~ "RegisteredStepLibrary.write_snapshot(page"
   end
 
   # The client's stack (`captureLibraryStackTrace`) of a call in a step's body starts in the body,

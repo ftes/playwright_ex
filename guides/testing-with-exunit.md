@@ -237,7 +237,8 @@ end
 
 Steps a library's own code makes (its asserts, `Expect` calls, unboxed steps) are located in the
 library's file, as upstream's: step locations leave out only the frames of Playwright, ExUnit,
-Elixir and OTP.
+Elixir and OTP. Unless the library adds its app with `Playwright.Test.add_library_apps/1`
+(deviation): then they are located at the user's call.
 
 A step runs in the calling process, so `assert_receive` works in it. It takes no `timeout:`, as a
 running body can't be interrupted: the test's timeout bounds it. `step_skip` declares a step

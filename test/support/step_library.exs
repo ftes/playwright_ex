@@ -48,4 +48,24 @@ defmodule Playwright.RegisteredStepLibrary do
       Expect.to_have_text!(Page.locator(page, "div"), text)
     end
   end
+
+  def set_and_assert_fn(page, text) do
+    Test.step("set and assert fn", fn ->
+      Page.set_content!(page, "<div>#{text}</div>")
+      Expect.to_have_text!(Page.locator(page, "div"), text)
+    end)
+  end
+
+  def set_and_assert_do(page, text) do
+    Test.step "set and assert do" do
+      Page.set_content!(page, "<div>#{text}</div>")
+      Expect.to_have_text!(Page.locator(page, "div"), text)
+    end
+  end
+
+  # A missing snapshot written: the test's soft error. Not a tail call, so this frame stays.
+  def write_snapshot(page, path) do
+    :ok = Expect.to_match_aria_snapshot(page, path: path)
+    :ok
+  end
 end

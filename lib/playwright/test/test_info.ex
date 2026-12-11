@@ -610,13 +610,12 @@ defmodule Playwright.Test.TestInfo do
   defp soft_error({_kind, _reason, _stacktrace} = error), do: error
   defp soft_error(exception), do: {:error, exception, caller_stacktrace()}
 
-  # The frames from the first one outside this application (the test's matcher call).
+  # The frames from the first one outside this application and the added library apps' (the
+  # test's matcher call).
   defp caller_stacktrace do
     {:current_stacktrace, [_process_info | stacktrace]} = Process.info(self(), :current_stacktrace)
-
-    Enum.drop_while(stacktrace, fn {module, _fun, _arity, _location} ->
-      :application.get_application(module) == {:ok, :playwright}
-    end)
+    library_modules = ClientStackTrace.library_modules()
+    Enum.drop_while(stacktrace, fn {module, _fun, _arity, _location} -> Map.has_key?(library_modules, module) end)
   end
 
   # ExUnit, and OTP's and Elixir's own apps (`ClientStackTrace`'s internal ones). The library's

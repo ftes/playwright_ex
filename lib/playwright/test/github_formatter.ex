@@ -54,6 +54,7 @@ defmodule Playwright.Test.GitHubFormatter do
 
   use GenServer
 
+  alias Playwright.Client.ClientStackTrace
   alias Playwright.Isomorphic.StringUtils
   alias Playwright.Test.TestInfo
 
@@ -330,11 +331,13 @@ defmodule Playwright.Test.GitHubFormatter do
   # the client's code (`filterStackFile`) that is not a dependency's (`parseErrorStack`'s
   # `belongsToNodeModules`).
   defp location(deps, stack) do
+    library_modules = ClientStackTrace.library_modules()
+
     Enum.find_value(stack, fn
       {module, _fun, _arity, location} when is_list(location) ->
         with file when file != nil <- location[:file],
              line when line != nil <- location[:line],
-             true <- user_code?(deps, module) do
+             true <- user_code?(deps, library_modules, module) do
           %{file: source_file(module, to_string(file)), line: line}
         else
           _ -> nil
@@ -348,12 +351,15 @@ defmodule Playwright.Test.GitHubFormatter do
   # A module of no app (a test's `.exs`) or of the project is the user's, not the runner's or the
   # client's, nor Erlang/OTP's or Elixir's (an app under either's root, apart in a mise or asdf
   # install); a dependency's is when its source is outside the deps path (a path dependency, an
-  # umbrella sibling).
-  defp user_code?(deps, module) do
-    case :application.get_application(module) do
-      :undefined -> true
-      {:ok, :playwright} -> false
-      {:ok, app} -> !(under?(:code.lib_dir(app), system_roots()) or dependency?(deps, app))
+  # umbrella sibling). Deviation: nor an added library app's (`Playwright.Test.add_library_apps/1`).
+  defp user_code?(deps, library_modules, module) do
+    if Map.has_key?(library_modules, module) do
+      false
+    else
+      case :application.get_application(module) do
+        :undefined -> true
+        {:ok, app} -> !(under?(:code.lib_dir(app), system_roots()) or dependency?(deps, app))
+      end
     end
   end
 
