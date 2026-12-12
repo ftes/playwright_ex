@@ -17,8 +17,8 @@ defmodule Playwright.Library.BrowsertypeLaunchSeleniumTest do
   # test.skip(!chromeDriver): the tests need `java` on the PATH, PWTEST_SELENIUM (the directory of
   # the Selenium Server jars) and PWTEST_CHROMEDRIVER (a chromedriver for the installed Google
   # Chrome, which it drives). Upstream's installation test downloads them
-  # (tests/installation/fixture-scripts/download-{selenium,chromedriver}.js); our CI downloads the
-  # jars and takes the runner image's Chrome and ChromeDriver (.github/workflows/ci.yml).
+  # (tests/installation/fixture-scripts/download-{selenium,chromedriver}.js); our CI does
+  # in a task of its own (`selenium-tools` in .rwx/ci.yml).
   @no_selenium if(!System.get_env("PWTEST_CHROMEDRIVER") or !System.get_env("PWTEST_SELENIUM"),
                  do: "upstream skip: needs PWTEST_CHROMEDRIVER, PWTEST_SELENIUM and java (Selenium Grid)"
                )
