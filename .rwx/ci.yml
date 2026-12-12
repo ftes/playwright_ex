@@ -7,13 +7,18 @@
 on:
   cli:
     # `--init fresh=true` reruns the tests, which are otherwise cache hits on an unchanged commit.
-    init: &ci-init
+    # `rwx run` needs `ref` as a direct key here: with an anchored `init` it fails ("cannot merge
+    # Mapping into Anchor"), with a merged one it rewrites this file to add it. The anchor keeps `ref`
+    # for the other triggers.
+    init:
       ref: ${{ event.git.sha }}
-      pr: ""
-      fresh: "false"
-      full: "false"
-      preview-only: "false"
-      action: ""
+      <<: &ci-init
+        ref: ${{ event.git.sha }}
+        pr: ""
+        fresh: "false"
+        full: "false"
+        preview-only: "false"
+        action: ""
   github:
     # Draft PRs skip CI until marked ready, and in a stack only the top PR runs it (the scope task).
     pull_request:
