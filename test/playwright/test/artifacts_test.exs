@@ -99,11 +99,19 @@ defmodule Playwright.Test.ArtifactsTest do
 
   # Ends the fake test, then runs its `on_exit`: what it printed.
   defp finish(test, messages, reason, budget \\ 10_000) do
+    end_test(test, messages, reason)
+    run_on_exit(test, budget)
+  end
+
+  # Ends the fake test and waits for its exit.
+  defp end_test(test, messages, reason) do
     ref = Process.monitor(test.pid)
     send(test.pid, {:end, messages, reason})
     assert_receive {:DOWN, ^ref, :process, _, _}, @wait
-    capture_io(fn -> Playwright.Test.__finish__(test.pid, budget) end)
   end
+
+  # Runs the ended fake test's `on_exit`: what it printed.
+  defp run_on_exit(test, budget \\ 10_000), do: capture_io(fn -> Playwright.Test.__finish__(test.pid, budget) end)
 
   defp passed, do: &{:passed, &1}
   defp failed, do: &{:failed, &1, {:error, %RuntimeError{message: "on purpose"}, []}}
@@ -419,15 +427,13 @@ defmodule Playwright.Test.ArtifactsTest do
       end)
 
     wait_until(fn -> match?({:current_function, {:gen, :do_call, 4}}, Process.info(group.pid, :current_function)) end)
-    ref = Process.monitor(test.pid)
-    send(test.pid, {:end, [passed()], :shutdown})
-    assert_receive {:DOWN, ^ref, :process, _, _}, @wait
+    end_test(test, [passed()], :shutdown)
     assert Results.result(test.pid, 5000) == {:passed, []}
     :sys.resume(recorder)
     Task.await(group)
 
     assert :ets.match(Results.table(), {{:test_info, test.pid, :"$1"}, :_}) == []
-    capture_io(fn -> Playwright.Test.__finish__(test.pid, 10_000) end)
+    run_on_exit(test)
   end
 
   defp wait_until(fun, attempts \\ 100) do
@@ -591,12 +597,10 @@ defmodule Playwright.Test.ArtifactsTest do
 
     # Closed while the test runs: no errors yet, as upstream.
     BrowserContext.close!(running)
-    ref = Process.monitor(test.pid)
-    send(test.pid, {:end, [failed()], :shutdown})
-    assert_receive {:DOWN, ^ref, :process, _, _}, @wait
+    end_test(test, [failed()], :shutdown)
     BrowserContext.close!(first)
     BrowserContext.close!(second)
-    output = capture_io(fn -> Playwright.Test.__finish__(test.pid, 10_000) end)
+    output = run_on_exit(test)
 
     assert Enum.sort(File.ls!(test.dir)) ==
              ~w(error-context.md test-failed-1.png test-failed-2.png test-failed-3.png trace.zip)
@@ -682,9 +686,7 @@ defmodule Playwright.Test.ArtifactsTest do
         page
       end)
 
-    ref = Process.monitor(test.pid)
-    send(test.pid, {:end, [passed()], :shutdown})
-    assert_receive {:DOWN, ^ref, :process, _, _}, @wait
+    end_test(test, [passed()], :shutdown)
 
     # An `on_exit` callback (a process without the test in `$callers`): the test's listener runs,
     # as does one the callback registers when the context closes.
@@ -695,7 +697,7 @@ defmodule Playwright.Test.ArtifactsTest do
 
     log =
       capture_log(fn ->
-        capture_io(fn -> Playwright.Test.__finish__(test.pid, 10_000) end)
+        run_on_exit(test)
         assert_receive :on_exit_listener, @wait
         refute_receive {:listener, :close}, 200
       end)
