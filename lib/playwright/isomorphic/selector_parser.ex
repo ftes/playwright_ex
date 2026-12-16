@@ -13,6 +13,7 @@ defmodule Playwright.Isomorphic.SelectorParser do
 
   alias Playwright.Client.ClientHelper
   alias Playwright.Isomorphic.CssParser.InvalidSelectorError
+  alias Playwright.Isomorphic.StringUtils
   alias Playwright.RegExp
 
   @k_nested_selector_names ~w(internal:has internal:has-not internal:and internal:or internal:chain left-of right-of above below near)
@@ -261,7 +262,7 @@ defmodule Playwright.Isomorphic.SelectorParser do
 
   defp append(selector, start, index, result) do
     index = min(index, byte_size(selector))
-    part = selector |> binary_part(start, max(index - start, 0)) |> String.trim()
+    part = selector |> binary_part(start, max(index - start, 0)) |> StringUtils.js_trim()
 
     eq_index =
       case :binary.match(part, "=") do
@@ -269,10 +270,12 @@ defmodule Playwright.Isomorphic.SelectorParser do
         :nomatch -> -1
       end
 
+    engine = if eq_index != -1, do: StringUtils.js_trim(binary_part(part, 0, eq_index))
+
     {name, body} =
       cond do
-        eq_index != -1 and Regex.match?(~r/\A[a-zA-Z_0-9\-+:*]+\z/, String.trim(binary_part(part, 0, eq_index))) ->
-          {String.trim(binary_part(part, 0, eq_index)), binary_part(part, eq_index + 1, byte_size(part) - eq_index - 1)}
+        eq_index != -1 and Regex.match?(~r/\A[a-zA-Z_0-9\-+:*]+\z/, engine) ->
+          {engine, binary_part(part, eq_index + 1, byte_size(part) - eq_index - 1)}
 
         byte_size(part) > 1 and String.starts_with?(part, "\"") and String.ends_with?(part, "\"") ->
           {"text", part}
@@ -312,9 +315,14 @@ defmodule Playwright.Isomorphic.SelectorParser do
   defp should_ignore_text_selector_quote(selector, start, index) do
     prefix = binary_part(selector, start, index - start)
 
-    case Regex.run(~r/\A\s*text\s*=(.*)\z/, prefix) do
-      [_, text] -> text != ""
-      nil -> false
+    # JS /^\s*text\s*=(.*)$/ uses JS whitespace and excludes all four line terminators.
+    case :binary.split(prefix, "=") do
+      [engine, text] ->
+        StringUtils.js_trim(engine) == "text" and text != "" and
+          not String.contains?(text, ["\n", "\r", "\u2028", "\u2029"])
+
+      _ ->
+        false
     end
   end
 
@@ -588,13 +596,11 @@ defmodule Playwright.Isomorphic.SelectorParser do
   # `.slice(1, -1)` of a quoted string: the quotes are ASCII.
   defp unquote_string(quoted), do: binary_part(quoted, 1, byte_size(quoted) - 2)
 
-  @js_space RegExp.__js_space_class__()
-
   @doc false
   # `+value`: JS Number(string). Keep integral results below 1e21 as integers except
   # negative zero. Non-finite results are `:nan`, `:infinity` or `:neg_infinity`.
   def to_number(value) do
-    [_, value] = Regex.run(~r/\A#{@js_space}*(.*?)#{@js_space}*\z/su, value)
+    value = StringUtils.js_trim(value)
 
     cond do
       value == "" ->

@@ -3,6 +3,11 @@ defmodule Playwright.Isomorphic.SelectorNumberTest do
 
   alias Playwright.Isomorphic.{LocatorGenerators, SelectorParser}
 
+  test "an apostrophe inside unquoted text does not hide a frame boundary after a BOM" do
+    selector = "\uFEFFtext=don't >> internal:control=enter-frame >> div"
+    assert %{chunks: [_, _]} = SelectorParser.split_selector_by_frame(selector)
+  end
+
   test "attribute identifiers skip a leading BOM but retain next-line in either mode" do
     for allow <- [false, true] do
       parsed = SelectorParser.parse_attribute_selector("\uFEFFItem[\uFEFFa=\uFEFFtrue]", allow)

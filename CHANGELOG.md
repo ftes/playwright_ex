@@ -18,6 +18,8 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Attribute selectors use JavaScript whitespace and preserve negative zero and the
   rounding of binary, octal and hexadecimal numbers (#546).
 - An empty subtitle no longer adds a trailing space to a protocol call's title.
+- Match JavaScript whitespace in selector chains, split headers and MIME types.
+  Empty separators no longer split headers into characters.
 
 ## [1.65.1] 2026-12-12
 
