@@ -50,6 +50,7 @@ defmodule Playwright.MixProject do
       {:ex_doc, ">= 0.39.0 and < 1.0.0", only: [:dev, :test], runtime: false},
       {:usage_rules, "~> 1.3", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:ex_fuzz, "~> 0.2.2", only: :test},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       # The port of upstream tests/config/testserver.
       {:bandit, "~> 1.6", only: :test},

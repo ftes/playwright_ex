@@ -17,6 +17,17 @@ Renovate never updates `mix.lock.oldest`. When `mix.exs` no longer accepts what 
 floor, or a dev dependency's new major), CI's oldest lane fails at setup with "deps.get changed
 mix.lock.oldest"; update the lock as above.
 
+## Fuzzing selectors
+
+`mix test` replays the seeds. To explore new inputs for 30 minutes, run:
+
+```sh
+MIX_ENV=test mix fuzz test/playwright/isomorphic/selector_parser_test.exs:7 --max-time 1800000
+```
+
+ExFuzz saves failures under `test/fixtures/fuzz/`. Check them against the pinned upstream
+before committing a regression case.
+
 ## Previewing the docs
 
 Label a same-repository PR `preview-docs` and open **View deployment** for its checked ExDoc
