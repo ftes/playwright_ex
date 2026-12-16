@@ -370,7 +370,7 @@ defmodule Playwright.Isomorphic.SelectorParser do
       |> div(2)
 
   defp skip_spaces(s) do
-    if !eol(s) and Regex.match?(~r/\A\s\z/u, next(s)), do: skip_spaces(elem(eat1(s), 1)), else: s
+    if !eol(s) and RegExp.__js_space__?(next(s)), do: skip_spaces(elem(eat1(s), 1)), else: s
   end
 
   # https://www.w3.org/TR/css-syntax-3/#ident-token-diagram
@@ -588,14 +588,13 @@ defmodule Playwright.Isomorphic.SelectorParser do
   # `.slice(1, -1)` of a quoted string: the quotes are ASCII.
   defp unquote_string(quoted), do: binary_part(quoted, 1, byte_size(quoted) - 2)
 
-  # JS whitespace and line terminators, which Number(string) trims.
-  @js_space RegExp.__js_space_class__() <> "*"
+  @js_space RegExp.__js_space_class__()
 
   @doc false
-  # `+value`: JS Number(string). An integral result is an integer, a non-finite one `:nan`,
-  # `:infinity` or `:neg_infinity`.
+  # `+value`: JS Number(string). Keep integral results below 1e21 as integers except
+  # negative zero. Non-finite results are `:nan`, `:infinity` or `:neg_infinity`.
   def to_number(value) do
-    [_, value] = Regex.run(~r/\A#{@js_space}(.*?)#{@js_space}\z/su, value)
+    [_, value] = Regex.run(~r/\A#{@js_space}*(.*?)#{@js_space}*\z/su, value)
 
     cond do
       value == "" ->
@@ -603,7 +602,7 @@ defmodule Playwright.Isomorphic.SelectorParser do
 
       match = Regex.run(~r/\A0(?:([xX])([0-9a-fA-F]+)|([oO])([0-7]+)|([bB])([01]+))\z/, value) ->
         [base, digits] = match |> tl() |> Enum.reject(&(&1 == ""))
-        String.to_integer(digits, %{"x" => 16, "o" => 8, "b" => 2}[String.downcase(base)])
+        radix_number(digits, %{"x" => 16, "o" => 8, "b" => 2}[String.downcase(base)])
 
       match = Regex.run(~r/\A([+-]?)Infinity\z/, value) ->
         if match == [value, "-"], do: :neg_infinity, else: :infinity
@@ -614,15 +613,36 @@ defmodule Playwright.Isomorphic.SelectorParser do
         frac = if frac <> frac2 == "", do: "0", else: frac <> frac2
         exp = if exp == "", do: "0", else: exp
 
-        case Float.parse("#{sign}#{int}.#{frac}e#{exp}") do
-          {f, ""} when f == trunc(f) and abs(f) < 1.0e21 -> trunc(f)
-          {f, ""} -> f
-          :error when sign == "-" -> :neg_infinity
-          :error -> :infinity
-        end
+        decimal_number("#{sign}#{int}.#{frac}e#{exp}")
 
       true ->
         :nan
+    end
+  end
+
+  # Elixir only: bound the integer conversion and round to binary64 just as for decimal input.
+  defp radix_number(digits, base) do
+    digits = String.trim_leading(digits, "0")
+
+    cond do
+      digits == "" ->
+        0
+
+      byte_size(digits) > 1024 ->
+        :infinity
+
+      true ->
+        n = String.to_integer(digits, base)
+        if n < 9_007_199_254_740_992, do: n, else: decimal_number("#{n}.0")
+    end
+  end
+
+  defp decimal_number(value) do
+    case Float.parse(value) do
+      {f, ""} when f === -0.0 -> f
+      {f, ""} when f == trunc(f) and abs(f) < 1.0e21 -> trunc(f)
+      {f, ""} -> f
+      :error -> if String.starts_with?(value, "-"), do: :neg_infinity, else: :infinity
     end
   end
 

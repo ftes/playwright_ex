@@ -209,6 +209,10 @@ defmodule Playwright.RegExp do
   # (`StringUtils`, `SelectorParser`).
   def __js_space_class__, do: "[" <> class_items(@js_space) <> "]"
 
+  @doc false
+  # Single-character scans need no regex compilation.
+  def __js_space__?(<<cp::utf8>>), do: Enum.any?(@js_space, fn {first, last} -> cp in first..last end)
+
   defp class_items(ranges) do
     item = fn
       cp when cp < 0x100 -> "\\x" <> String.pad_leading(Integer.to_string(cp, 16), 2, "0")
