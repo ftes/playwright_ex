@@ -9,14 +9,16 @@ defmodule Playwright.Isomorphic.Headers do
   of `%{name: _, value: _}` maps.
   """
 
+  alias Playwright.Isomorphic.StringUtils
+
   def headers_object_to_array(headers, separator \\ nil, set_cookie_separator \\ nil) do
-    set_cookie_separator = set_cookie_separator || separator
+    set_cookie_separator = if set_cookie_separator in [nil, ""], do: separator, else: set_cookie_separator
 
     for {name, values} <- headers, values != nil, name = to_string(name), reduce: [] do
       result ->
-        if separator do
+        if separator not in [nil, ""] do
           sep = if String.downcase(name) == "set-cookie", do: set_cookie_separator, else: separator
-          result ++ for(value <- String.split(values, sep), do: %{name: name, value: String.trim(value)})
+          result ++ for(value <- String.split(values, sep), do: %{name: name, value: StringUtils.js_trim(value)})
         else
           result ++ [%{name: name, value: values}]
         end
@@ -24,9 +26,12 @@ defmodule Playwright.Isomorphic.Headers do
   end
 
   def headers_array_to_object(headers, lower_case) do
-    Map.new(headers, fn %{name: name, value: value} ->
-      {if(lower_case, do: String.downcase(name), else: name), value}
-    end)
+    # Assigning a string to __proto__ on a plain JS object creates no own property.
+    for %{name: name, value: value} <- headers,
+        key = if(lower_case, do: String.downcase(name), else: name),
+        key != "__proto__",
+        into: %{},
+        do: {key, value}
   end
 
   def split_set_cookie_header(headers) do

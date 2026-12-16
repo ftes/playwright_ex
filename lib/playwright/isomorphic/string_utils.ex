@@ -16,6 +16,13 @@ defmodule Playwright.Isomorphic.StringUtils do
   # also matches U+0085 and misses U+FEFF.
   @js_white_space RegExp.__js_space_class__()
 
+  @doc false
+  # Elixir only: String.prototype.trim() uses the same whitespace as JS \s.
+  # Try the end anchor only from the start of each run, not at every space.
+  def js_trim(text) do
+    String.replace(text, ~r/\A#{@js_white_space}+|(?<!#{@js_white_space})#{@js_white_space}+\z/u, "")
+  end
+
   def escape_with_quotes(text, char \\ "'") do
     stringified = js_quote(text)
     escaped_text = stringified |> String.slice(1..-2//1) |> String.replace(~S(\"), ~S("))
@@ -62,7 +69,7 @@ defmodule Playwright.Isomorphic.StringUtils do
     else
       text
       |> String.replace(~r/[\x{200b}\x{00ad}]/u, "")
-      |> String.replace(~r/\A#{@js_white_space}+|#{@js_white_space}+\z/u, "")
+      |> js_trim()
       |> String.replace(~r/#{@js_white_space}+/u, " ")
 
       # normalizedWhitespaceCache?.set(text, result);  -- not ported

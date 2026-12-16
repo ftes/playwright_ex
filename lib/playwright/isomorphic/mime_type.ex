@@ -6,6 +6,8 @@ defmodule Playwright.Isomorphic.MimeType do
   @upstream "packages/isomorphic/mimeType.ts"
   @moduledoc "Port of `#{@upstream}`."
 
+  alias Playwright.Isomorphic.StringUtils
+
   # const types: Map<string, string> (defined at the end upstream; later entries win, as in a JS Map)
   @types Map.new([
            {"ez", "application/andrew-inset"},
@@ -423,17 +425,21 @@ defmodule Playwright.Isomorphic.MimeType do
            {"webm", "video/webm"}
          ])
 
+  @js_space Playwright.RegExp.__js_space_class__()
+  @js_dot ~S"[^\r\n\x{2028}\x{2029}]"
+  @charset "(;#{@js_space}*charset=#{@js_dot}*)?"
+
   def is_json_mime_type(mime_type) do
-    Regex.match?(~r/^(application\/json|application\/.*?\+json|text\/(x-)?json)(;\s*charset=.*)?$/, mime_type)
+    Regex.match?(~r/^(application\/json|application\/#{@js_dot}*?\+json|text\/(x-)?json)#{@charset}\z/u, mime_type)
   end
 
   def is_xml_mime_type(mime_type) do
-    Regex.match?(~r/^(application\/xml|application\/.*?\+xml|text\/xml)(;\s*charset=.*)?$/, mime_type)
+    Regex.match?(~r/^(application\/xml|application\/#{@js_dot}*?\+xml|text\/xml)#{@charset}\z/u, mime_type)
   end
 
   def is_textual_mime_type(mime_type) do
     Regex.match?(
-      ~r/^(text\/.*?|application\/(json|(x-)?javascript|xml.*?|ecmascript|graphql|x-www-form-urlencoded)|image\/svg(\+xml)?|application\/.*?(\+json|\+xml))(;\s*charset=.*)?$/,
+      ~r/^(text\/#{@js_dot}*?|application\/(json|(x-)?javascript|xml#{@js_dot}*?|ecmascript|graphql|x-www-form-urlencoded)|image\/svg(\+xml)?|application\/#{@js_dot}*?(\+json|\+xml))#{@charset}\z/u,
       mime_type
     )
   end
@@ -453,7 +459,7 @@ defmodule Playwright.Isomorphic.MimeType do
   def get_extension_for_mime_type(content_type) do
     subtype =
       case String.split(hd(String.split(content_type || "", ";")), "/") do
-        [_, subtype | _] -> subtype |> String.trim() |> String.downcase()
+        [_, subtype | _] -> subtype |> StringUtils.js_trim() |> String.downcase()
         _ -> ""
       end
 
