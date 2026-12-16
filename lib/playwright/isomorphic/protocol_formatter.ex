@@ -177,7 +177,7 @@ defmodule Playwright.Isomorphic.ProtocolFormatter do
   def render_full_title_for_call(metadata, sdk_language \\ nil) do
     title = render_title_for_call(metadata, sdk_language)
     subtitle = render_subtitle_for_call(metadata, sdk_language)
-    if subtitle, do: "#{title} #{subtitle}", else: title
+    if subtitle in [nil, ""], do: title, else: "#{title} #{subtitle}"
   end
 
   # export type ActionGroup = 'configuration' | 'route' | 'getter';  -- a string
