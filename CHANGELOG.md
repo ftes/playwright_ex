@@ -15,6 +15,8 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Match JavaScript when capitalizing an initial Unicode character, truncating with an
   emoji suffix and quoting control characters in text selectors (#548).
+- Attribute selectors use JavaScript whitespace and preserve negative zero and the
+  rounding of binary, octal and hexadecimal numbers (#546).
 
 ## [1.65.1] 2026-12-12
 
