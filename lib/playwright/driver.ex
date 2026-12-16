@@ -136,7 +136,7 @@ defmodule Playwright.Driver do
 
   @doc "Where the pinned driver is (or will be) installed: `<cache_dir>/<version>/<platform>`."
   @spec install_dir([option()]) :: String.t()
-  def install_dir(opts \\ []), do: Path.join([cache_dir(opts), @driver_version, opts[:platform] || platform!()])
+  def install_dir(opts \\ []), do: Path.join([cache_dir(opts), @driver_version, target_platform(opts)])
 
   @doc """
   The cache directory: the `:cache_dir` option (or config), else the user cache
@@ -162,7 +162,7 @@ defmodule Playwright.Driver do
   end
 
   defp install_driver(opts) do
-    platform = opts[:platform] || platform!()
+    platform = target_platform(opts)
     platform in @platforms || unsupported!("Playwright.Driver.install/1", platform)
     opts = Keyword.put(opts, :platform, platform)
     target = install_dir(opts)
@@ -342,15 +342,15 @@ defmodule Playwright.Driver do
   @doc false
   def node_url(p), do: "https://nodejs.org/dist/v#{@node_version}/#{node_archive(p)}"
 
-  defp node_path(opts) do
-    dir = install_dir(opts)
-    Path.join(dir, node_file(Path.basename(dir)))
-  end
+  defp node_path(opts), do: Path.join(install_dir(opts), node_file(target_platform(opts)))
 
   defp node_file("win-" <> _), do: "node.exe"
   defp node_file(_platform), do: "node"
 
   defp cli_path(opts), do: Path.join(core_package_dir(opts), "cli.js")
+
+  # The platform the options target: `:platform`, else the host's.
+  defp target_platform(opts), do: opts[:platform] || platform!()
 
   @doc false
   # Host platform in nodejs.org naming, or raises for unsupported hosts.
