@@ -19,6 +19,35 @@ floor, or a dev dependency's new major), CI's oldest lane fails at setup with "d
 mix.lock.oldest"; update the lock as above. Label a PR that changes `mix.exs`'s dependencies or
 `mix.lock.oldest` `full-ci`, so that lane runs on it.
 
+## Conformance against pinned Playwright JS
+
+These differential tests run the same deterministic inputs through Elixir and JavaScript.
+The pinned JS result is the reference, including when it rejects an input.
+
+Run `mix test --only differential --trace` after `mix setup`. These tests also run in the
+regular suite. Each batch runs the pinned client in bundled Node without a browser. The
+request test sends both clients to the same loopback server and compares the outgoing
+protocol and public response. `JSHandle.evaluate` gets scripted protocol replies (including
+errors); the expression never runs. Matcher tests supply the same query results to both clients.
+`test/support/differential.cjs` uses the driver bundle and `mix playwright.upstream` sources.
+
+Add a batch for a new behavioural boundary or a discrepancy the suite missed. Prefer a
+public operation or a complete transformation. Test a helper directly when the
+outer operation hides a result, such as a parser rejection. For a discrepancy, add a small
+regression test at the cause and keep the input in the batch.
+
+Tag a test `:differential` and `:tmp_dir`. Pass `Playwright.Differential.compare/4` a temp
+directory, a list of `[method | arguments]` calls and the corresponding Elixir function.
+Tag values JSON would lose. Record known differences by exact input and both outcomes in
+the optional fourth argument, so a change on either side prompts review.
+
+On a driver bump, run `env -u PW_UPSTREAM mix test --only differential --trace --seed 0`
+before the bump, after generation and after hand-porting. Keep the inputs and known
+differences fixed. Compare both outcomes for the failing input. An unchanged mismatch
+predates the bump. A changed JS result points to upstream drift (check the upstream diff);
+a changed Elixir result alone points to the port. Generation also changes Elixir code.
+Setting `PW_UPSTREAM` alone swaps the sources but not the driver bundle.
+
 ## Previewing the docs
 
 Label a same-repository PR `preview-docs` and open **View deployment** for its checked ExDoc
