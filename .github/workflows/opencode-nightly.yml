@@ -37,30 +37,24 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      focus: ${{ steps.focus.outputs.area }}
       artifact: ${{ steps.infer.outputs.artifact-id }}
     steps: &editor_steps
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 21
           persist-credentials: false
-      - name: Pick tonight's focus
-        id: focus
-        if: env.EDITOR_PHASE == 'infer'
-        run: |
-          areas=(
-            "Elixir-owned runtime code (lib/playwright/runtime)"
-            "the native ExUnit runner, browser pool, tracing and formatters (lib/playwright/test*)"
-            "Elixir-owned driver and Mix tooling (lib/playwright/driver.ex, lib/mix, and test/mix)"
-            "native tests (test/playwright and test/playwright_test.exs)"
-          )
-          echo "area=${areas[$((10#$(date -u +%j) % ${#areas[@]}))]}" >> "$GITHUB_OUTPUT"
       - id: select
         uses: ftes/ci/opencode-nightly@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
         with:
           phase: select
-          focus: ${{ env.ORIGINAL_FOCUS || steps.focus.outputs.area }}
+          focus: Evidence of maintenance problems in native Playwright code
+      - name: Give the editor recent changes for context
+        if: steps.select.outputs.eligible == 'true'
+        run: |
+          git log -20 --first-parent --format='%h %s' --stat=100,70,8 |
+            jq -Rs '{recent_changes: .[:8000]}' > "$RUNNER_TEMP/recent.json"
       - name: Set up the trusted Mix formatter
         if: steps.select.outputs.eligible == 'true'
         uses: ftes/ci/setup@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
@@ -71,6 +65,8 @@ jobs:
         uses: ftes/ci/opencode-nightly@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
         with:
           phase: ${{ env.EDITOR_PHASE }}
+          instructions: prompt
+          data-file: ${{ runner.temp }}/recent.json
           manage-artifacts: "true"
           eligible: ${{ steps.select.outputs.eligible }}
           artifact-id: ${{ env.FAILED_ARTIFACT }}
@@ -156,7 +152,6 @@ jobs:
     env:
       MIX_ENV: test
       EDITOR_PHASE: repair
-      ORIGINAL_FOCUS: ${{ needs.infer.outputs.focus }}
       FAILED_ARTIFACT: ${{ needs.verify.outputs.failed_artifact }}
       CHECK_DIAGNOSTIC: ${{ needs.verify.outputs.diagnostic }}
     outputs:

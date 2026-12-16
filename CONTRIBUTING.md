@@ -33,8 +33,9 @@ Idle sleep alone leaves the URL accessible.
 Besides correctness, review a change for simplicity, consistency and scope. This applies to
 human and agent reviews alike.
 
-- Prefer the change that removes or shares code over one that adds a parallel path; logic several
-  modules repeat belongs in one place.
+- Prefer simplicity over deduplication. Share a rule when its implementations must change
+  together. Keep similar code separate when it expresses different responsibilities or makes
+  control flow easier to follow.
 - Follow how the codebase already does the same thing. A new pattern needs a reason.
 - A PR fixes its issue. Edge cases and gaps that predate it are follow-ups: note them
   instead of adding code for them in the PR.
