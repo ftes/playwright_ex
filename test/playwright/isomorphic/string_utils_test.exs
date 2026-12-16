@@ -1,8 +1,35 @@
 defmodule Playwright.Isomorphic.StringUtilsTest do
-  # Not mirrored from upstream: `normalizeWhiteSpace` has no unit spec there.
+  # Not mirrored from upstream: stringUtils has no unit spec there.
   use ExUnit.Case, async: true
 
-  import Playwright.Isomorphic.StringUtils, only: [normalize_white_space: 1]
+  import Playwright.Isomorphic.StringUtils,
+    only: [
+      escape_for_text_selector: 2,
+      escape_with_quotes: 1,
+      normalize_white_space: 1,
+      to_title_case: 1,
+      trim_string: 3
+    ]
+
+  test "JSON escapes use lowercase hex without rewriting literal escapes" do
+    text = ~S(\u001B) <> "\e\\\x0F"
+    assert escape_with_quotes(text) == ~S('\\u001B\u001b\\\u000f')
+    assert escape_for_text_selector(text, true) == ~S("\\u001B\u001b\\\u000f"s)
+    selector = "internal:text=" <> escape_for_text_selector(text, true)
+    assert Playwright.Isomorphic.LocatorGenerators.as_locator("jsonl", selector) =~ ~S("body":"\\u001B\u001b\\\u000f")
+  end
+
+  test "to_title_case/1 uppercases only the first UTF-16 unit" do
+    assert to_title_case("𐐨abc") == "𐐨abc"
+    assert to_title_case("a\u0345bc") == "A\u0345bc"
+    assert to_title_case("ßabc") == "SSabc"
+  end
+
+  test "trim_string/3 counts input code points but suffix UTF-16 units" do
+    assert trim_string("abcde", 3, "😀") == "a😀"
+    assert trim_string("😀bc", 3, "😀") == "😀bc"
+    assert trim_string("abcde", 1, "😀") == "abcd😀"
+  end
 
   test "normalize_white_space/1 leaves printable ASCII with single interior spaces unchanged" do
     assert normalize_white_space("! Row 1 name ~") == "! Row 1 name ~"

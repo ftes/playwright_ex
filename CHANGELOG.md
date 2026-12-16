@@ -11,6 +11,11 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Match JavaScript when capitalizing an initial Unicode character, truncating with an
+  emoji suffix and quoting control characters in text selectors (#548).
+
 ## [1.65.1] 2026-12-12
 
 Drives [Playwright 1.65.2](https://github.com/microsoft/playwright/releases/tag/v1.65.2), on

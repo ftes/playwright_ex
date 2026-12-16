@@ -17,7 +17,7 @@ defmodule Playwright.Isomorphic.StringUtils do
   @js_white_space RegExp.__js_space_class__()
 
   def escape_with_quotes(text, char \\ "'") do
-    stringified = JSON.encode!(text)
+    stringified = js_quote(text)
     escaped_text = stringified |> String.slice(1..-2//1) |> String.replace(~S(\"), ~S("))
 
     case char do
@@ -37,10 +37,9 @@ defmodule Playwright.Isomorphic.StringUtils do
 
   # isString  -- ported as is_binary/1
 
-  def to_title_case(name) do
-    {first, rest} = String.split_at(name, 1)
-    String.upcase(first) <> rest
-  end
+  # charAt(0) uppercases only the first UTF-16 unit, a lone high surrogate for astral characters.
+  def to_title_case(<<first::utf8, rest::binary>>) when first <= 0xFFFF, do: String.upcase(<<first::utf8>>) <> rest
+  def to_title_case(name), do: name
 
   def to_snake_case(name) do
     # E.g. ignoreHTTPSErrors => ignore_https_errors.
@@ -101,7 +100,14 @@ defmodule Playwright.Isomorphic.StringUtils do
   def escape_for_text_selector(text, exact) do
     if not is_binary(text),
       do: escape_regex_for_selector(text),
-      else: "#{JSON.encode!(text)}#{if exact, do: "s", else: "i"}"
+      else: "#{js_quote(text)}#{if exact, do: "s", else: "i"}"
+  end
+
+  # Elixir only: JSON.stringify uses lowercase hex. Match escaped backslashes first so
+  # literal \u001B stays literal.
+  @doc false
+  def js_quote(text) when is_binary(text) do
+    String.replace(JSON.encode!(text), ~r/\\\\|\\u00[01][A-F]/, &String.downcase(&1, :ascii))
   end
 
   def escape_for_attribute_selector(value, exact) do
@@ -117,12 +123,17 @@ defmodule Playwright.Isomorphic.StringUtils do
   end
 
   def trim_string(input, cap, suffix \\ "") do
-    # `input.length` counts UTF-16 units, `[...input]` code points: both checks are on code points here.
+    # `input.length <= cap` also implies `[...input].length <= cap`.
     chars = String.codepoints(input)
 
-    if length(chars) <= cap,
-      do: input,
-      else: Enum.join(Enum.take(chars, cap - length(String.codepoints(suffix)))) <> suffix
+    if length(chars) > cap do
+      suffix_length = div(byte_size(:unicode.characters_to_binary(suffix, :utf8, :utf16)), 2)
+      stop = cap - suffix_length
+      prefix = if stop < 0, do: Enum.drop(chars, stop), else: Enum.take(chars, stop)
+      Enum.join(prefix) <> suffix
+    else
+      input
+    end
   end
 
   def trim_string_with_ellipsis(input, cap) do

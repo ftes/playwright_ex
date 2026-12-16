@@ -1000,6 +1000,7 @@ defmodule Playwright.Isomorphic.LocatorGenerators do
 
     defp stringify(list) when is_list(list), do: "[" <> Enum.map_join(list, ",", &stringify/1) <> "]"
     defp stringify(value) when value in [:nan, :infinity, :neg_infinity], do: "null"
+    defp stringify(value) when is_binary(value), do: Playwright.Isomorphic.StringUtils.js_quote(value)
     defp stringify(value), do: JSON.encode!(value)
 
     # LocatorOptions as an object: `nil` entries are undefined.
