@@ -10,6 +10,7 @@ defmodule Playwright.RuntimeConnTest do
   alias Playwright.Browser
   alias Playwright.BrowserContext
   alias Playwright.Frame
+  alias Playwright.Locator
   alias Playwright.Page
   alias Playwright.Promise
   alias Playwright.Request
@@ -549,20 +550,45 @@ defmodule Playwright.RuntimeConnTest do
       assert error.message == "page.goto: Target page, context or browser has been closed"
     end
 
+    test "an explicit zero disables the page timeout for a locator action", %{page: page} do
+      Page.set_default_timeout(page, 4321)
+      input = Page.locator(page, "input")
+      Page.set_content!(page, "<input>")
+      capture_frame_calls(page)
+      Locator.fill!(input, "first")
+      assert_received {:sent, %{method: "fill", metadata: %{timeout: 4321}}}
+      Locator.fill!(input, "second", timeout: 0)
+      assert_received {:sent, %{method: "fill", metadata: %{timeout: 0}}}
+    end
+
+    test "locator waits ask the driver not to return an element handle", %{page: page} do
+      capture_frame_calls(page)
+      Locator.wait_for!(Page.locator(page, "body"), state: :attached)
+      assert_received {:sent, %{method: "waitForSelector", params: %{omitReturnValue: true}}}
+    end
+
     test "metadata the driver receives", %{page: page, server: server} do
-      test = self()
-      :persistent_term.put({Conn, :on_send}, fn message -> send(test, {:sent, message}) end)
-      guid = Page.main_frame(page).guid
+      capture_frame_calls(page)
       line = __ENV__.line + 1
       Page.goto!(page, server.empty_page)
-      :persistent_term.erase({Conn, :on_send})
-      assert_received {:sent, %{method: "goto", guid: ^guid, metadata: metadata, params: params}}
+      assert_received {:sent, %{method: "goto", metadata: metadata, params: params}}
       assert metadata.location == %{file: __ENV__.file, line: line, column: 0}
       assert metadata.timeout == 0
       assert metadata.internal == false or metadata.internal == nil
       assert params == %{url: server.empty_page, waitUntil: "load"}
       flush()
     end
+  end
+
+  defp capture_frame_calls(page) do
+    test = self()
+    guid = Page.main_frame(page).guid
+    on_exit(fn -> :persistent_term.erase({Conn, :on_send}) end)
+
+    :persistent_term.put({Conn, :on_send}, fn
+      %{guid: ^guid} = message -> send(test, {:sent, message})
+      _ -> :ok
+    end)
   end
 
   describe "apiZone" do
