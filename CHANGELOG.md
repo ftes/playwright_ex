@@ -17,6 +17,7 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   emoji suffix and quoting control characters in text selectors (#548).
 - Attribute selectors use JavaScript whitespace and preserve negative zero and the
   rounding of binary, octal and hexadecimal numbers (#546).
+- An empty subtitle no longer adds a trailing space to a protocol call's title.
 
 ## [1.65.1] 2026-12-12
 

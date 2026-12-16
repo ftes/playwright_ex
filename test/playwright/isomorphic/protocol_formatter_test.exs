@@ -22,6 +22,12 @@ defmodule Playwright.Isomorphic.ProtocolFormatterTest do
     assert ProtocolFormatter.render_full_title_for_call(click, "python") == ~s[Click get_by_role("button", name="Go")]
   end
 
+  test "an empty subtitle adds no trailing space to the title" do
+    metadata = %{type: "Page", method: "custom", title: "Step", subtitle: ""}
+    assert ProtocolFormatter.render_subtitle_for_call(metadata) == ""
+    assert ProtocolFormatter.render_full_title_for_call(metadata) == "Step"
+  end
+
   test "a param in the title, alternatives, newlines escaped, an unresolved subtitle left out" do
     assert ProtocolFormatter.render_title_for_call(call("Frame", "type", %{text: "a\nb"})) == ~s(Type "a\\nb")
     clock = call("BrowserContext", "clockRunFor", %{ticksString: "01:00"})
