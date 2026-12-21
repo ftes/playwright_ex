@@ -6,11 +6,14 @@
 
 Elixir client for [Playwright](https://playwright.dev). Automate Chromium, Firefox and WebKit:
 end-to-end tests, web scraping, agentic AI.
+You can also [automate tabs in your own Chrome or Edge profile](guides/introduction/existing-browser.md)
+with the sessions you're already signed into.
 
 It is a 1:1 port of the official JavaScript client. Its API is generated from
 Playwright's docs, so the docs at playwright.dev apply. The driver (Node.js and `playwright-core`)
-is pinned and installed by Mix, no npm needed. This release drives Playwright 1.66.1, the
-version Playwright's Docker image tag must have (`v1.66.1-noble`).
+is pinned and installed by Mix, no npm needed. This checkout drives Playwright 1.66.1
+(`v1.66.1-noble`). If you install from Hex, run `mix playwright.cli --version` in your
+project and use that driver version for Playwright's Docker image tag.
 
 For Phoenix feature tests with the Ecto sandbox, use [Fluffy](https://hex.pm/packages/fluffy),
 which is built on this library.
@@ -23,7 +26,7 @@ Playwright Test are ported.
 ```elixir
 def deps do
   [
-    {:playwright, "~> 1.66.0", hex: :playwright_ex}
+    {:playwright, "~> 1.65.0", hex: :playwright_ex}
   ]
 end
 ```

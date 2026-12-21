@@ -133,7 +133,7 @@ defmodule Playwright.Guides.DebuggingAndCiTest do
     assert guide =~ "mcr.microsoft.com/playwright:v#{Playwright.Driver.version()}-noble"
     assert guide =~ "playwright@#{Playwright.Driver.version()} run-server"
     readme = File.read!(Path.expand("../../README.md", __DIR__))
-    assert readme =~ "This release drives Playwright #{Playwright.Driver.version()}, the"
+    assert readme =~ "This checkout drives Playwright #{Playwright.Driver.version()}"
     assert readme =~ "(`v#{Playwright.Driver.version()}-noble`)"
   end
 end

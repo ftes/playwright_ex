@@ -1,7 +1,7 @@
 defmodule Playwright.MixProject do
   use Mix.Project
 
-  @version "1.66.1"
+  @version "1.65.1"
   @source_url "https://github.com/ftes/playwright_ex"
   @description """
   Elixir client for Playwright: a port of the official JavaScript client.
@@ -93,6 +93,7 @@ defmodule Playwright.MixProject do
       extras: [
         "README.md": [title: "Overview"],
         "guides/introduction/getting-started.md": [title: "Getting started"],
+        "guides/introduction/existing-browser.md": [title: "Automating your existing browser"],
         "guides/introduction/whats-ported.md": [title: "What's ported"],
         "guides/introduction/api-conventions.md": [title: "From playwright.dev to Elixir"],
         "guides/introduction/cheatsheet.cheatmd": [title: "Cheatsheet"],

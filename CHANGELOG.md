@@ -11,21 +11,6 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [1.66.1] 2026-12-21
-
-Drives [Playwright 1.66.1](https://github.com/microsoft/playwright/releases/tag/v1.66.1), on
-Node 26.15.1. No upstream API changes.
-
-### Fixed
-
-- On Elixir 1.18, very large numbers in attribute selectors now parse as infinity instead
-  of raising `ArgumentError`.
-
-## [1.66.0] 2026-12-21
-
-Drives [Playwright 1.66.1](https://github.com/microsoft/playwright/releases/tag/v1.66.1), on
-Node 26.15.1.
-
 ### Breaking changes
 
 - `Locator.wait_for_function/4` now awaits promises returned by the predicate. A promise
@@ -48,11 +33,14 @@ Node 26.15.1.
 - `BrowserContext.new_page/2` accepts `background: true` to open a page without selecting it.
 - `BrowserType.connect/3` accepts `launch_options` for servers that launch a browser per
   connection. `BrowserType.connect_over_cdp/3` accepts `extension://` and `remote-debugging://` URLs.
+  See [Automating your existing browser](guides/introduction/existing-browser.md).
 - `get_by_label` now finds form-associated custom elements by their associated labels.
 - `Screencast.start/2` records AV1 video in Chromium when the path ends in `.mp4`.
 
 ### Fixed
 
+- On Elixir 1.18, very large numbers in attribute selectors now parse as infinity instead
+  of raising `ArgumentError`.
 - The JSON reporter marks a merged spec as failed if it failed in any project.
 - Match JavaScript when capitalizing an initial Unicode character, truncating with an
   emoji suffix and quoting control characters in text selectors (#548).
