@@ -35,7 +35,9 @@ defmodule Playwright.Library.BrowsertypeLaunchSeleniumTest do
   defp standalone_3_141_59,
     do: Path.join(System.fetch_env!("PWTEST_SELENIUM"), "selenium-server-standalone-3.141.59.jar")
 
-  defp selenium_4_8_3, do: Path.join(System.fetch_env!("PWTEST_SELENIUM"), "selenium-server-4.8.3.jar")
+  # deviation: share the Selenium 4 pin with CI.
+  @selenium_version File.read!("SELENIUM_VERSION") |> String.trim()
+  defp selenium_4, do: Path.join(System.fetch_env!("PWTEST_SELENIUM"), "selenium-server-#{@selenium_version}.jar")
   defp broken_driver(asset), do: asset.("selenium-grid/broken-selenium-driver.js")
 
   defp write_selenium_config(asset, tmp_dir, port) do
@@ -188,7 +190,7 @@ defmodule Playwright.Library.BrowsertypeLaunchSeleniumTest do
         "java",
         "-Dwebdriver.chrome.driver=#{chrome_driver()}",
         "-jar",
-        selenium_4_8_3(),
+        selenium_4(),
         "standalone",
         "--config",
         write_selenium_config(asset, tmp_dir, port)
@@ -212,7 +214,7 @@ defmodule Playwright.Library.BrowsertypeLaunchSeleniumTest do
   @tag skip: @chromium_only
   test "BT-100 selenium grid 4.8.3 hub + node chromium", %{browser_type: browser_type} do
     port = @worker_index * 5 + 15_123
-    hub = child_process(["java", "-jar", selenium_4_8_3(), "hub", "--port", to_string(port)])
+    hub = child_process(["java", "-jar", selenium_4(), "hub", "--port", to_string(port)])
     wait_for_port(port)
     test_hook_selenium_remote_url = "http://127.0.0.1:#{port}/"
 
@@ -221,7 +223,7 @@ defmodule Playwright.Library.BrowsertypeLaunchSeleniumTest do
         "java",
         "-Dwebdriver.chrome.driver=#{chrome_driver()}",
         "-jar",
-        selenium_4_8_3(),
+        selenium_4(),
         "node",
         "--grid-url",
         "http://127.0.0.1:#{port}",
@@ -258,7 +260,7 @@ defmodule Playwright.Library.BrowsertypeLaunchSeleniumTest do
         "java",
         "-Dwebdriver.chrome.driver=#{broken_driver(asset)}",
         "-jar",
-        selenium_4_8_3(),
+        selenium_4(),
         "standalone",
         "--config",
         write_selenium_config(asset, tmp_dir, port)

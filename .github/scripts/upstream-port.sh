@@ -27,6 +27,9 @@ fetch_sources() {
   [[ $(git -C "$PW_UPSTREAM" rev-parse "$FROM_SHA^{commit}") == "$FROM_SHA" ]]
   [[ $(git -C "$PW_UPSTREAM" rev-parse "$TO_SHA^{commit}") == "$TO_SHA" ]]
   git -C "$PW_UPSTREAM" -c core.hooksPath=/dev/null checkout --detach "$TO_SHA"
+  mkdir "$RUNNER_TEMP/previous-upstream"
+  git -C "$PW_UPSTREAM" archive "$FROM_SHA" tests/page tests/library |
+    tar -x -C "$RUNNER_TEMP/previous-upstream"
 }
 
 install_deps() {
@@ -46,7 +49,7 @@ generate_pins_and_protocol() {
   mise exec -- mix playwright.cli install --with-deps chromium
   mise exec -- mix playwright.gen.protocol "$PW_UPSTREAM"
   cp "$PW_UPSTREAM/tests/registry.md" test/upstream_registry.md
-  python3 -I -B "$(dirname "$0")/upstream-port.py" guides
+  python3 -I -B "$(dirname "$0")/upstream-port.py" pins
 }
 
 prepare_api() {
@@ -92,7 +95,7 @@ case "$1" in
     } > "$context/upstream.diff"
     git -C "$PW_UPSTREAM" archive --format=tar.gz --output="$context/upstream.tar.gz" "$TO_SHA" -- "${paths[@]}"
     # Parity can fail until the semantic port. Preserve diagnostics for the model.
-    mise exec -- mix playwright.parity >> "$context/parity.txt" 2>&1 || true
+    mise exec -- mix playwright.parity --previous-upstream "$RUNNER_TEMP/previous-upstream" >> "$context/parity.txt" 2>&1 || true
     printf 'from-sha=%s\nto-sha=%s\nnode=%s\n' "$FROM_SHA" "$TO_SHA" "$NODE" >> "$GITHUB_OUTPUT"
     ;;
   regenerate)
@@ -100,12 +103,13 @@ case "$1" in
     install_deps
     generate_pins_and_protocol
     # The deterministic scaffold must reproduce byte for byte.
-    git diff --exit-code -- DRIVER_VERSION NODE_VERSION priv/driver_checksums.exs \
+    git diff --exit-code -- DRIVER_VERSION NODE_VERSION SELENIUM_VERSION priv/driver_checksums.exs \
       lib/playwright/protocol/{validator,metainfo}.ex test/upstream_registry.md \
       README.md guides/debugging-and-ci.md test/guides/debugging_and_ci_test.exs
     ;;
   finalize)
     mise exec -- mix playwright.gen.api "$PW_UPSTREAM"
+    mise exec -- mix playwright.notices "$PW_UPSTREAM"
     mise exec -- mix format
     python3 -I -B "$(dirname "$0")/upstream-port.py" checked
     ;;
@@ -114,7 +118,7 @@ case "$1" in
     mise exec -- mix format --check-formatted
     mise exec -- mix compile --warnings-as-errors
     mise exec -- mix credo
-    mise exec -- mix playwright.parity
+    mise exec -- mix playwright.parity --previous-upstream "$RUNNER_TEMP/previous-upstream"
     mise exec -- mix playwright.gen.api --check "$PW_UPSTREAM"
     mise exec -- mix test --warnings-as-errors
     python3 -I -B "$(dirname "$0")/upstream-port.py" check-tree

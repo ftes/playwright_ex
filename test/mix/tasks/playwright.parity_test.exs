@@ -72,6 +72,12 @@ defmodule Mix.Tasks.Playwright.ParityTest do
              ~s(version: "10" here, "11" in theirs.ts upstream: port the change),
              "gone: not found in theirs.ts upstream, update @upstream_constants"
            ]
+
+    File.write!(Path.join(dir, "theirs.ts"), "const schema = 3;\nconst schema = 4;\n")
+
+    assert Parity.check_constants(dir, [schema]) == [
+             "schema: multiple matches in theirs.ts upstream, update @upstream_constants"
+           ]
   end
 
   test "root_module/2: the only declaring module, else the one named after the file" do
@@ -219,6 +225,71 @@ defmodule Mix.Tasks.Playwright.ParityTest do
     refute Parity.conditional_annotation?(b, "skip")
     refute Parity.conditional_annotation?(b, "fixme")
     refute Parity.conditional_annotation?(b, "fail")
+  end
+
+  @tag :tmp_dir
+  test "removed literals follow the test ID through a rename, even when another test keeps them", %{tmp_dir: dir} do
+    old = Path.join(dir, "old")
+    spec = "tests/library/grid.spec.ts"
+    file = Path.join(dir, "grid_test.exs")
+    File.mkdir_p!(Path.dirname(Path.join(old, spec)))
+    File.mkdir_p!(Path.dirname(Path.join(dir, spec)))
+
+    previous = """
+    test('BT-097 grid 3', async () => {
+      expect(grid.output).toContain('Starting ChromeDriver');
+    });
+    test('BT-099 grid 4.8.3', async () => {
+      expect(grid.output).toContain('Starting ChromeDriver');
+      expect(
+        grid.output
+      ).toContain('Session created');
+      await grid.waitForOutput('Deleted session');
+      expect(error.message).toBe('Node error');
+      expect(grid.output).toContain('still expected');
+    });
+    """
+
+    current = """
+    test('BT-097 grid 3', async () => {
+      expect(grid.output).toContain('Starting ChromeDriver');
+    });
+    test('BT-099 grid 4.11.0', async () => {
+      expect(grid.output).toContain('Session created by the Node');
+      expect(
+        grid.output
+      ).toContain("still expected");
+    });
+    """
+
+    mirror = """
+    defmodule GridTest do
+      @upstream "#{spec}"
+      test "BT-097 grid 3" do
+        assert output(grid) =~ "Starting ChromeDriver"
+      end
+      test "BT-099 grid 4.11.0", %{grid: grid} do
+        assert output(grid) =~ "Starting ChromeDriver"
+        assert output(grid) =~ "Session created"
+        wait_for_output(grid, "Deleted session")
+        # deviation: Elixir's error text.
+        refute message == "Node error"
+        assert other == "Local assertion"
+        log("Session created")
+        assert output(grid) =~ "still expected"
+      end
+    end
+    """
+
+    File.write!(Path.join(old, spec), previous)
+    File.write!(Path.join(dir, spec), current)
+    File.write!(file, mirror)
+    tests = Parity.registry(dir, [file]).tests
+    assert Parity.check_removed_assertions(old, old, tests) == []
+    assert [first, second, third] = Parity.check_removed_assertions(old, dir, tests)
+    assert first =~ ~s(#{file}:7: BT-099 still checks "Starting ChromeDriver")
+    assert second =~ ~s(#{file}:8: BT-099 still checks "Session created")
+    assert third =~ ~s(#{file}:9: BT-099 still checks "Deleted session")
   end
 
   @tag :tmp_dir

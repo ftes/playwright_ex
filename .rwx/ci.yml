@@ -518,7 +518,7 @@ tasks:
   # a layer of their own. The grid tests run on chromium, the non-chromium error test on the others.
   - key: selenium-tools
     use: [code, node]
-    filter: [DRIVER_VERSION]
+    filter: [DRIVER_VERSION, SELENIUM_VERSION]
     cache:
       ttl: 7 days
     run: |
@@ -535,8 +535,12 @@ tasks:
         "https://storage.googleapis.com/chrome-for-testing-public/$version/linux64/chromedriver-linux64.zip"
       sudo unzip -q -j /tmp/chromedriver.zip chromedriver-linux64/chromedriver -d /opt/chromedriver
       mkdir -p ~/selenium
-      curl -fsSL --retry 3 -o ~/selenium/selenium-server-4.8.3.jar \
-        https://github.com/SeleniumHQ/selenium/releases/download/selenium-4.8.0/selenium-server-4.8.3.jar
+      selenium=$(cat SELENIUM_VERSION)
+      [[ $selenium =~ ^4\.[0-9]+\.[0-9]+$ ]]
+      # Patch jars share the minor's release tag (e.g. 4.8.3 under selenium-4.8.0).
+      jar="selenium-server-$selenium.jar"
+      curl -fsSL --retry 3 -o ~/selenium/"$jar" \
+        "https://github.com/SeleniumHQ/selenium/releases/download/selenium-${selenium%.*}.0/$jar"
       curl -fsSL --retry 3 -o ~/selenium/selenium-server-standalone-3.141.59.jar \
         https://github.com/SeleniumHQ/selenium/releases/download/selenium-3.141.59/selenium-server-standalone-3.141.59.jar
       echo "/usr/lib/jvm/java-17-openjdk-amd64/bin" > "$RWX_ENV/PATH"

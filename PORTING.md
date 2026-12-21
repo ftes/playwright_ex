@@ -51,8 +51,8 @@ so that a version bump stays a matter of porting `git diff vA vB` hunks. The why
   test (`Playwright.Test.TestInfo`), Elixir's public API.
   Check upstream at the pin before handling an edge case. If its client has the same behaviour,
   keep that, even when it looks wrong, and don't add a special case for it: every deviation is
-  carried through each version bump. If it matters, report it upstream and list it under "Upstream
-  issues to re-check". Removing a deviation nothing requires is an improvement.
+  carried through each version bump. If it matters, report it upstream and add it to
+  [Upstream issues to re-check](docs/upstream-issues.md). Removing a deviation nothing requires is an improvement.
 - Every upstream client and matcher file needs a module (`mix playwright.parity` fails
   otherwise). A file left out on purpose (type-only, not in api.json) goes in `@unported_files` in
   `Mix.Tasks.Playwright.Parity`, with a reason. Other files (`isomorphic/`, the runner) need no
@@ -243,7 +243,7 @@ test, starts with a prefix, then says why:
   once one of them is ported: port the test then. If the test still needs something missing,
   say so in words (`not ported: Page.removeAllListeners behavior option`).
 - Skip a flaky test (`flaky:`) only if it takes other tests down or Captain's 3 retries on RWX don't
-  recover it. Otherwise it runs, and is listed under "Upstream issues to re-check" once upstream's
+  recover it. Otherwise it runs, and is listed in [the issue notes](docs/upstream-issues.md) once upstream's
   own client was seen failing the same way.
 - `PW_UNSKIP=env,flaky` runs the tests those prefixes skip (bump step 6).
 
@@ -282,7 +282,10 @@ branch. The updater does not edit its own parity checks.
    https://nodejs.org/dist/index.json), the rule of upstream's `utils/build/update-playwright-node.mjs`
    and playwright-python's `scripts/update_node_version.py`. Don't look it up by Python's release
    tag: its patch numbers differ from the driver's (Python 1.65.3 drives 1.65.2).
-2. `mix playwright.gen.protocol` and `mix playwright.gen.api`, commit the generated diff.
+2. Copy the Selenium 4 jar version from `tests/library/browsertype-launch-selenium.spec.ts`
+   to `SELENIUM_VERSION` (the updater does this automatically). The grid tests and CI read
+   this pin; parity checks it against the spec. Run `mix playwright.gen.protocol` and
+   `mix playwright.gen.api`, commit the generated diff.
 3. Read the upstream hunks (`git diff vA vB -- <paths>`) for the sources in
    [Where things go](#where-things-go), including hand-ported helpers such as
    `packages/isomorphic/stringUtils.ts` and `packages/protocol/src/serializers.ts`.
@@ -298,17 +301,23 @@ branch. The updater does not edit its own parity checks.
    - Port the hunks that touch what it ports: testInfo's snapshot paths, errors and steps,
      `test.trace`, `test.step`, error-context, the GitHub reporter and the artifact recording.
    - List new options, fixtures and defaults as features to adopt or skip.
-4. `mix playwright.parity` until clean, then `mix test`. New upstream client, matcher or spec files
+4. `mix playwright.parity --previous-upstream <old-upstream-dir>` until clean, then `mix test`.
+   The updater passes the previous release's sources in preparation and verification. For each
+   spec and test ID, parity flags literal strings removed from `toContain`, `toBe`, `toEqual`
+   or `waitForOutput` that remain in `assert`/`refute` (`=~`, `==`, `===`) or `wait_for_output`.
+   Port the change or put `# deviation: <reason>` directly above an intentional difference.
+   Review the hunks too: this misses dynamic values and escaped JS strings. A quoted value
+   anywhere in the same test, even in a comment, counts as still present.
+   New upstream client, matcher or spec files
    show up as missing, removed or since-ported ones as stale exclusions: port or mirror them, or
    update `@unported_files` / `test/upstream_not_ported.txt`. A new function-typed
    parameter shows up too: classify it in `@function_params` (`$callers` under Shims). So does a
    runner file `Playwright.Test` newly cites, or one gone upstream: update `@watched`. So does a
    constant in `@upstream_constants` that changed upstream: port the change.
-   `mix playwright.notices` gives new files their copyright headers (parity fails on a missing
-   or stale one); an MIT source's copyright goes in `NOTICE` too. Copy upstream's
-   `tests/registry.md` to `test/upstream_registry.md`. Parity sees new, renamed and removed
-   tests (a test named at runtime, in a loop, by its identifier only), not changed bodies: port
-   those from the spec diff.
+   The updater runs `mix playwright.notices` to refresh copyright headers. Parity checks
+   them; an MIT source's copyright goes in `NOTICE` too. Copy upstream's `tests/registry.md`
+   to `test/upstream_registry.md`. Parity also checks new, renamed and removed tests
+   (a test named at runtime, in a loop, by its identifier only).
 5. Skim `git diff vA vB -- 'docs/src/*.md' ':!docs/src/api'` (upstream's guides) for new patterns
    or caveats the guides in `guides/` should mention. Nothing checks their prose against upstream;
    their snippets are tests in `test/guides`.
@@ -322,91 +331,7 @@ branch. The updater does not edit its own parity checks.
    `rg -l '"(env|ci|flaky):' test/upstream` and run `PW_UNSKIP=env,ci,flaky mix test <files>`
    on the affected browser and platform (in CI for `ci:`). Drop a local skip when its
    documented reason no longer applies. For a flake, repeat under the conditions that
-   reproduced it; one passing run is inconclusive. Re-check the upstream issues below.
+   reproduced it; one passing run is inconclusive. Re-check [upstream issues](docs/upstream-issues.md).
 7. The release then takes the version (upstream's major.minor, our patch; docs/architecture.md
    "Port and versions"): an upstream minor gives X.Y.0, a driver patch bump our patch + 1, as
    does a release of only our fixes. Its CHANGELOG entry names the exact driver.
-
-### Upstream issues to re-check
-
-Problems upstream's own client has too; re-check on each bump, drop what's fixed. A flaky test's
-entry names the test IDs, then the browser, after its title: (AW-005, NE-017, WebKit). Several fail
-far more on few CPUs: upstream's main Linux jobs have 64 cores; when measured, our RWX tasks had 2
-vCPU with two test modules at once. "2 vCPU" and "4 vCPU" below are RWX runners, unloaded unless
-noted. Rates worded otherwise are older and may not compare.
-
-- **macOS WebKit `env:` skips** (9 tests, macOS 26: the proxy for localhost, 127.0.0.1 and
-  link-local targets, `colorScheme: null` on a dark host): upstream's client fails them too;
-  Linux CI passes.
-- **Chromium worker hang** (WO-014, Chromium): Chromium sometimes fetches the iframe's `worker.js`
-  but never auto-attaches the worker (no `Target.attachedToTarget`, so no page `worker` event).
-  Upstream's client hangs too (6/510 under 2-CPU load; this client ~3%, on a just-launched Chromium
-  12/157 on a 2-CPU RWX runner). A Chromium bug, reproduced with a bare CDP client:
-  microsoft/playwright#43922 was closed as https://issues.chromium.org/issues/582409894. Re-check
-  when that is fixed.
-- **HTTPS proxy closing mid-handshake**: a FIN during the TLS handshake crashes the driver with an
-  unhandled `TLSSocket` error (bundled `https-proxy-agent`), so tests avoid it. Reported as
-  microsoft/playwright#43996, GH #130.
-- **Firefox file chooser race** (FC-020, Firefox): skipped (`flaky:`), as each retry launches a new
-  Firefox, where this client fails 29/60 on a 2-CPU RWX runner (1 of 32 runs failed after Captain's
-  3 retries too). Juggler's `FilePickerOverride` (Firefox 1572) decides interception when the parent
-  process creates the picker, after `Page.fileChooserOpened`. A waiter that unsubscribes on arrival
-  can disable it first, so a native picker opens and the input's next click opens none. Upstream's
-  client fails it too (2/20 on a just-launched Firefox), GH #149, reported as
-  microsoft/playwright#44143.
-- **WebKit empty body after a cut-off request** (NE-143, WebKit): after `loadingFailed(cancelled)`,
-  WebKit usually answers `Network.getResponseBody` with "Missing content of resource", which the
-  server turns into the "navigated away" error, but sometimes with `{"body": ""}`, so `text()`
-  resolves `""`. Upstream's client with a separate driver does too, against our `TestServer`:
-  548/3500, this client 568/3500 (1.65.2, 2 vCPU, a new process and WebKit per attempt). With the
-  driver and the HTTP server in one process it fails less (117/1500), cause unproven.
-  microsoft/playwright#43508's fix covers Chromium only. More rates and an unexplained gap: GH #245.
-- **Headed Chromium crash closing a context with a pending beforeunload dialog** (HE-003, Chromium):
-  skipped (`flaky:`). On Linux under Xvfb, `context.close()` after the server dismisses the dialog
-  sometimes crashes the browser (crashpad lines in the browser log), so it raises
-  `TargetClosedError` and the next tests on that browser fail too. Upstream's client crashes too
-  (4/20 on a 2-CPU RWX runner, this client 1/20; 5 of 74 GHA runs). Not seen on macOS.
-- **WebSocket route races** (BC-082, WS-023, Chromium): BC-082 sends on `window.ws` once the test
-  server has the connection, which can come before the page's mock WebSocket opens ("Still in
-  CONNECTING state"). In WS-023 the server side sometimes sees close code 1001 instead of the
-  route's 3009, or the page logs a late `error` event. Upstream's client, in one process and
-  browser, fails both on 2 vCPU with a busy core (BC-082 146/400, WS-023 136/400), neither on 4 vCPU
-  (0/400 each).
-- **Clicking a button that closes its popup** (PO-028, Chromium): `click` sometimes raises
-  `TargetClosedError` after "performing click action" (upstream's fixme covers Firefox). Upstream's
-  client does too: 22/400 on 2 vCPU and 1/400 on 4 vCPU; this client under `mix test` 44/400 and
-  2/400. Both with a new process and browser per attempt.
-- **IndexedDB connection after `storageState`** (ST-019, WebKit): a `deleteDatabase` right after
-  `storageState({ indexedDB: true })` is sometimes blocked. Upstream's client is blocked too
-  (142/400 on 2 vCPU, 15/400 on 4, in one process and browser).
-- **Form submit after a click** (AW-004, AW-005, NE-017, WebKit): `click` on a submit button
-  sometimes returns before the form's request or navigation is seen. In the protocol logs of AW-004
-  and AW-005, WebKit answers the mouse-up before it sends `Page.willCheckNavigationPolicy`, passing
-  attempts included; NE-017 wasn't traced. Upstream's client and this one, each looped by a script
-  (20 attempts per process and browser), fail within 5 points of each other: 13-20% on 2 vCPU,
-  66-72% there with a busy core, at most 2/800 on 4 vCPU.
-- **Clicked element not collected** (RO-150, WebKit): after `request_gc` the removed button's
-  `WeakRef` sometimes still holds it. Upstream's client sees it too, with a new browser per attempt
-  (54/400 on 2 vCPU, 0/400 on 4). Cause unproven.
-- **Missing permission `change` event** (PE-012, Firefox): after `clear_permissions` the page's last
-  event, `prompt`, is sometimes missing when the test reads them. Upstream's client misses it too,
-  with a new browser per attempt (4/300 on 2 vCPU with a busy core). Cause unproven.
-- **Context reuse hangs after a service worker** on WebKit: when the worker's `importScripts` loads
-  normally, the next `_newContextForReuse` often hangs. Upstream's client hangs too, with a new
-  browser per attempt (41/60 launched, 45/60 connected, on 2 vCPU with a busy core), but not when
-  the import hangs, as in upstream's test (0/60 each). Cause unproven.
-- **Video without the last frames** (VI-021, VI-028, VI-029, VI-030, Chromium): the last frame of
-  the video is sometimes still white, from before the page turned red. Upstream's client does too,
-  with a new browser per attempt (VI-021 6/100 on 2 vCPU with a busy core; VI-028, also a new
-  process, 65/150 on 4 vCPU, but 0/150 with a 100 ms pause between `newPage` and `setContent`).
-  VI-028's rate varied a lot between runs, why is unproven; VI-030 (video with tracing) is likely
-  the same, and VI-029 (2/71 on 2 vCPU, oldest lane, new process per attempt; 0/40 with a busy loop
-  per CPU; a failing run's video lasted 1.00 s, a passing one's 5.32 s). We didn't loop upstream's
-  client on VI-029; upstream's CI has 9/1812 on Chromium Linux, the latest with the same error.
-- **Re-added unnamed cookie** (CO-040, WebKit): after the page sets an unnamed cookie and
-  `context.cookies()` is re-added, `document.cookie` is sometimes "unnamed-via-add-cookies" instead
-  of "unnamed-via-js". Upstream's client does too (1/300 on 2 vCPU with a busy core, in one process
-  and browser).
-- **`toMatchAriaSnapshot` with `.not` and a missing file**: with `updateSnapshots` `none`, `all` or
-  `changed` the matcher compares an empty template, which never matches, so it passes.
-  `toHaveScreenshot` rejects this case with `handleMissingNegated`.

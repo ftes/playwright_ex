@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 
-PINS = ("DRIVER_VERSION", "NODE_VERSION", "priv/driver_checksums.exs")
+PINS = ("DRIVER_VERSION", "NODE_VERSION", "SELENIUM_VERSION", "priv/driver_checksums.exs")
 GUARDED_BRANCHES = ("upstream/", "upstream-pilot/", "opencode/nightly-", "opencode/flaky-")
 NIGHTLY_COMMIT_BODIES = ("Nightly improvement verified with mix check.", "Flaky test fix from OpenCode.")
 NIGHTLY_AUTHOR = "219766164+opencode-agent[bot]@users.noreply.github.com"
@@ -39,7 +39,10 @@ def same_pins(trusted, head):
         return False
     for path in PINS:
         original = git("ls-tree", base, "--", path)
-        if not original.startswith("100644 blob ") or original != git("ls-tree", head, "--", path):
+        candidate = git("ls-tree", head, "--", path)
+        if path == "SELENIUM_VERSION" and not original and not candidate:
+            continue  # Both trees predate the grid pin.
+        if not original.startswith("100644 blob ") or original != candidate:
             return False
     return True
 
