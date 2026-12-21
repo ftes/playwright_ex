@@ -105,6 +105,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
+      actions: read
       contents: read
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -117,6 +118,13 @@ jobs:
           artifact-ids: ${{ needs.prepare.outputs.artifact }}
           path: ${{ runner.temp }}/port-prepared
           merge-multiple: true
+      - name: Look for a failed port of the same upstream revisions
+        working-directory: port
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM_SHA: ${{ needs.prepare.outputs.from-sha }}
+          TO_SHA: ${{ needs.prepare.outputs.to-sha }}
+        run: python3 -I -B ../.github/scripts/upstream-port.py recover
       - uses: ftes/ci/opencode-install@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
       - name: Edit the scaffold without shell access
         working-directory: port
@@ -130,12 +138,14 @@ jobs:
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: port-proposal-${{ github.run_attempt }}
+          name: port-proposal-${{ needs.prepare.outputs.from-sha }}-${{ needs.prepare.outputs.to-sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/port-proposal
           if-no-files-found: error
           retention-days: 7
 
   verify:
+    # GitHub records the infer output before any candidate code runs.
+    name: verify proposal ${{ needs.infer.outputs.artifact }}
     needs: [prepare, infer]
     runs-on: ubuntu-latest
     cache-mode: none
@@ -161,15 +171,19 @@ jobs:
           path: ${{ runner.temp }}/port-proposal
           merge-multiple: true
       - *mise
-      - name: Regenerate and seal the final candidate
-        id: seal
+      - name: Regenerate the scaffold
         working-directory: port
         run: |
           python3 -I -B ../.github/scripts/upstream-port.py scaffold
           bash ../.github/scripts/upstream-port.sh regenerate
           python3 -I -B ../.github/scripts/upstream-port.py proposal
-          bash ../.github/scripts/upstream-port.sh finalize
-          python3 -I -B ../.github/scripts/upstream-port.py checked
+      - name: Generate and seal the final candidate
+        id: seal
+        working-directory: port
+        shell: bash
+        run: |
+          bash ../.github/scripts/upstream-port.sh finalize 2>&1 |
+            tee /dev/stderr | tail -c 32000 > "$RUNNER_TEMP/diagnostic"
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -189,13 +203,21 @@ jobs:
           cat "$RUNNER_TEMP/xvfb.log"
           exit 1
       - name: Check the sealed candidate
+        id: check
         working-directory: port
+        shell: bash
         env:
           SEALED_TREE: ${{ steps.seal.outputs.tree }}
         run: |
-          python3 -I -B ../.github/scripts/upstream-port.py check-tree
-          bash ../.github/scripts/upstream-port.sh check
-          python3 -I -B ../.github/scripts/upstream-port.py check-tree
+          bash ../.github/scripts/upstream-port.sh check 2>&1 |
+            tee /dev/stderr | tail -c 32000 > "$RUNNER_TEMP/diagnostic"
+      - name: Save the failure for the next run
+        if: failure() && (steps.seal.outcome == 'failure' || steps.check.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: port-failure-${{ needs.infer.outputs.artifact }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/diagnostic
+          retention-days: 7
 
   publish:
     if: *authorized

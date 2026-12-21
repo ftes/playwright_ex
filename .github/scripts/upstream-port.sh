@@ -107,14 +107,17 @@ case "$1" in
   finalize)
     mise exec -- mix playwright.gen.api "$PW_UPSTREAM"
     mise exec -- mix format
+    python3 -I -B "$(dirname "$0")/upstream-port.py" checked
     ;;
   check)
+    python3 -I -B "$(dirname "$0")/upstream-port.py" check-tree
     mise exec -- mix format --check-formatted
     mise exec -- mix compile --warnings-as-errors
     mise exec -- mix credo
     mise exec -- mix playwright.parity
     mise exec -- mix playwright.gen.api --check "$PW_UPSTREAM"
     mise exec -- mix test --warnings-as-errors
+    python3 -I -B "$(dirname "$0")/upstream-port.py" check-tree
     ;;
   *) exit 2 ;;
 esac

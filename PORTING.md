@@ -257,6 +257,12 @@ envs compile, so they stay out of the Hex package.
 
 An existing branch or PR for that release, including a closed PR, stops both scheduled
 and manual dispatches. To resume, reopen the draft or continue the port by hand.
+If API generation or checks fail in `verify`, the updater saves the semantic patch
+and the last 32 KB of diagnostics for seven days. A new run for the same upstream
+commits can repair those edits on a fresh scaffold if they still apply. Dispatch
+a new run to retry the editor; rerunning just the failed job repeats verification.
+For local recovery, `port-checked-<attempt>` contains the full patch if sealing
+finished, even when checks failed. Inspect it before applying it to the run's base.
 If verification stops before publication because the port needs a new parity declaration
 (for example `@function_params`, `@unported_files`, `@watched`, or `@upstream_constants`),
 use the failed job’s diagnostic and the checklist below to finish the port in a maintainer
