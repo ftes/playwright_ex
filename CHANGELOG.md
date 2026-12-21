@@ -4,9 +4,9 @@
 renamed to `Playwright` and licensed under Apache-2.0 (0.x stays MIT). To move from 0.x, follow
 [Upgrading from 0.x](https://hexdocs.pm/playwright_ex/upgrading-from-0-x.html).
 
-Versions follow Playwright's: major.minor is Playwright's and the patch is ours (our fixes and
-driver patch bumps), so depend on `{:playwright, "~> 1.65.0", hex: :playwright_ex}`. Breaking
-changes ship only with an upstream minor, and each release names its exact driver. The format
+See [Installation](README.md#installation) for the dependency and
+[Versioning](README.md#versioning) for how versions follow Playwright's.
+Each release names its exact driver. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
@@ -16,13 +16,34 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Drives [Playwright 1.66.1](https://github.com/microsoft/playwright/releases/tag/v1.66.1), on
 Node 26.15.1.
 
+### Breaking changes
+
+- `Locator.wait_for_function/4` now awaits promises returned by the predicate. A promise
+  that resolves to `false` keeps the wait going. A rejection fails the call.
+- ARIA snapshots now include `[required]` for controls with `required` or `aria-required="true"`.
+  The accessible names of `<option>` and `<optgroup>` now use their `label` attribute when
+  present. Check snapshot expectations and role locators that match by name.
+- ARIA snapshots with `mode: :ai` can show relative links and now include `/baseURI` on
+  iframe nodes. Resolve links against the containing document's `document.baseURI`.
+- `BrowserContext.add_cookies/2` now derives the default path from a `url` without the
+  trailing slash: `https://example.com/api/login` gives `/api` instead of `/api/`.
+  To keep the old scope for this HTTPS example, replace `url` with `domain: "example.com"`,
+  `path: "/api/"` and `secure: true`. Playwright infers `secure: true` from an HTTPS URL
+  only when you supply `url`.
+
 ### Added
 
-- `locate_only_visible: true` restricts locator queries in a browser context to visible elements.
-- `BrowserContext.new_page/2` accepts `background: true`. Chromium screencasts can record MP4.
+- `locate_only_visible: true` in `Playwright.Test` or a browser context restricts locator
+  matches to visible elements, including when selecting the first, last or nth match.
+- `BrowserContext.new_page/2` accepts `background: true` to open a page without selecting it.
+- `BrowserType.connect/3` accepts `launch_options` for servers that launch a browser per
+  connection. `BrowserType.connect_over_cdp/3` accepts `extension://` and `remote-debugging://` URLs.
+- `get_by_label` now finds form-associated custom elements by their associated labels.
+- `Screencast.start/2` records AV1 video in Chromium when the path ends in `.mp4`.
 
 ### Fixed
 
+- The JSON reporter marks a merged spec as failed if it failed in any project.
 - Match JavaScript when capitalizing an initial Unicode character, truncating with an
   emoji suffix and quoting control characters in text selectors (#548).
 - Attribute selectors use JavaScript whitespace and preserve negative zero and the

@@ -40,9 +40,9 @@ Arguments are `playwright install`'s: `mix playwright.install chromium --with-de
 
 ## Versioning
 
-The major.minor is Playwright's and the patch is ours, as in playwright-python: `1.65.x` drives
-Playwright 1.65. Our own breaking changes ship only with a Playwright minor, so depend on
-`~> 1.65.0`.
+The major and minor versions follow Playwright. The patch counts our fixes and driver patch
+updates. Breaking changes ship only with a Playwright minor, so use the three-part `~>`
+requirement in [Installation](#installation) to stay on that minor.
 
 ## Example
 

@@ -124,7 +124,10 @@ Page.get_by_role(page, :listitem) |> Locator.filter(has_text: "Apple") |> Expect
 
 Locators are strict, as `assert_has`'s default count of 1 is: a matcher of one element
 (`to_be_visible`, `to_have_text` with a string) fails on a locator that matches several, and
-`assert_has`'s `count:` is `Expect.to_have_count!/2`. `Element.text` is the rendered text, so a text with CSS `text-transform` needs
+`assert_has`'s `count:` is `Expect.to_have_count!/2`. If hidden copies make matches ambiguous,
+see [Locating only visible elements](introduction/getting-started.md#locating-only-visible-elements).
+
+`Element.text` is the rendered text, so a text with CSS `text-transform` needs
 `Expect.to_have_text!(locator, "RED", use_inner_text: true)`; `to_have_text!` reads
 `textContent`. `fill_in` types key by key, `Locator.fill!/2` sets the value with one `input`
 event: for handlers of key events, `Locator.press_sequentially!/3`. For the SQL sandbox, see

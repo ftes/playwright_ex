@@ -138,6 +138,29 @@ don't check `is_visible` first. Avoid
 [`Page.wait_for_timeout/2`](`Playwright.Page.wait_for_timeout/2`), which is for debugging: wait
 for what the user sees. More: [locators](https://playwright.dev/python/docs/locators).
 
+### Locating only visible elements
+
+If your app often keeps hidden copies of controls in the DOM, such as separate mobile and
+desktop menus, we recommend `locate_only_visible: true` for tests of what users see.
+By default (`false`), a test ID can match both copies and a click fails strictness.
+
+```elixir
+use Playwright.Case, locate_only_visible: true
+```
+
+In a script, pass the same option to `Browser.new_context!/2`. With it enabled, counts
+and `first`, `last` and `nth` use visible matches. A click still fails if two matches
+are visible. For a single locator, you can use `Locator.visible/1` instead.
+
+A count of zero can now mean the element is hidden. To check that the other copy is
+still in the DOM, override the default with an explicit filter:
+
+```elixir
+menu = Page.get_by_test_id(page, "menu")
+Expect.to_have_count!(menu, 1)
+menu |> Locator.filter(visible: false) |> Expect.to_have_count!(1)
+```
+
 ## Timeouts
 
 Actions and navigations time out after 30 seconds (in a `Playwright.Test` test, as in

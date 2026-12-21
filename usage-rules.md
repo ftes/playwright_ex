@@ -57,6 +57,8 @@ guides are at hexdocs.pm/playwright_ex.
   `get_by_placeholder`, `get_by_text`, `get_by_alt_text` or `get_by_title`, `get_by_test_id`;
   `Page.locator/3` with CSS or XPath last, never by CSS classes or DOM structure. Narrow by
   chaining and `Locator.filter/2`. Locators are strict: an action on several matches fails.
+  For hidden duplicates, use `Locator.visible/1` on one locator or `locate_only_visible: true`
+  for the context. The context option also changes counts.
 - Assert with `Playwright.Expect`'s web-first matchers, which retry until their timeout:
   `Expect.to_be_visible!(locator)`. `assert Locator.is_visible!(locator)` reads once and races the
   page. An `Expect.poll!` callback that raises fails at once instead of retrying.

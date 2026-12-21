@@ -11,9 +11,7 @@ until one does, then upgrade both in the same bump.
 
 ## Setup
 
-```elixir
-{:playwright, "~> 1.65.0", hex: :playwright_ex}
-```
+Replace the 0.x dependency in `mix.exs` with the one in [Installation](../README.md#installation).
 
 - **Names**: the app is `:playwright` and the modules are `Playwright.*` (`PlaywrightEx.Page` is
   `Playwright.Page`). A module of your own named `Playwright` shadows them: alias it
