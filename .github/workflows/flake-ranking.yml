@@ -50,7 +50,7 @@ jobs:
           persist-credentials: false
           # For when a test's file last changed.
           fetch-depth: 0
-      - uses: ftes/ci/setup@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
+      - uses: ftes/ci/setup@04f526bd785defc130a611622b437f88ef70b7c7 # v1.0.33
       - run: mix compile
       # Any error fails the job, a suite Captain doesn't know too.
       - name: Fetch the flaky tests of each suite from Captain
@@ -166,7 +166,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.agent.outputs.artifact }}
           path: ${{ runner.temp }}/flake
-      - uses: ftes/ci/trusted-publication@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
+      - uses: ftes/ci/trusted-publication@04f526bd785defc130a611622b437f88ef70b7c7 # v1.0.33
       - name: Open a draft PR or an issue
         env:
           GH_TOKEN: ${{ github.token }}
