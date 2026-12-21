@@ -18,7 +18,8 @@ in `Playwright.Test`'s [Context defaults](Playwright.Test.html#module-context-de
 | `...devices['iPhone 13']` | `Playwright.device("iPhone 13")` as the options |
 
 The context options are options of their own, with `Playwright.Browser.new_context/2`'s names
-(`locale`, `viewport`, `color_scheme`, `timezone_id`, `base_url`, `storage_state`, ...), and
+(`locale`, `viewport`, `color_scheme`, `timezone_id`, `base_url`, `storage_state`,
+[`locate_only_visible`](introduction/getting-started.md#locating-only-visible-elements), ...), and
 `context_options` is Playwright Test's `contextOptions`, for any other option of `new_context`
 (`record_har`, `strict_selectors`). The values are known at compile time, not functions. The
 config's, the project's and the module's options reach every context the module creates,

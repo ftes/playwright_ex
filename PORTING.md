@@ -332,6 +332,16 @@ branch. The updater does not edit its own parity checks.
    on the affected browser and platform (in CI for `ci:`). Drop a local skip when its
    documented reason no longer applies. For a flake, repeat under the conditions that
    reproduced it; one passing run is inconclusive. Re-check [upstream issues](docs/upstream-issues.md).
-7. The release then takes the version (upstream's major.minor, our patch; docs/architecture.md
+7. Update `CHANGELOG.md` under `## [Unreleased]`. Compare upstream's
+   `docs/src/release-notes-js.md` between the pins. Check each new or amended item against
+   the Elixir API, driver and mirrored tests. Include changes inherited through the driver
+   even when no Elixir signature changed. For patch releases without their own section,
+   check the code and spec diffs for user-visible fixes.
+   - Under `### Breaking changes`, explain each applicable behavior change and how to
+     update affected tests or callers.
+   - Under `### Added` and `### Fixed`, cover new APIs and user-visible fixes using Elixir names.
+   - Omit JS runner features that `Playwright.Test` doesn't implement. Preserve existing
+     entries. The release script adds the driver and Node versions from the pins.
+8. The release then takes the version (upstream's major.minor, our patch; docs/architecture.md
    "Port and versions"): an upstream minor gives X.Y.0, a driver patch bump our patch + 1, as
    does a release of only our fixes. Its CHANGELOG entry names the exact driver.

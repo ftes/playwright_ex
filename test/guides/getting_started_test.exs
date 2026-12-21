@@ -94,3 +94,20 @@ defmodule Playwright.Guides.GettingStartedTest do
     assert :ok = Logger.put_application_level(:playwright, :info)
   end
 end
+
+defmodule Playwright.Guides.VisibleLocatorsTest do
+  use Playwright.Case, locate_only_visible: true
+
+  test "locating only visible elements", %{page: page} do
+    Page.set_content!(page, """
+    <nav data-testid="menu" hidden>Mobile</nav>
+    <nav data-testid="menu">Desktop</nav>
+    """)
+
+    menu = Page.get_by_test_id(page, "menu")
+    Expect.to_have_count!(menu, 1)
+    menu |> Locator.filter(visible: false) |> Expect.to_have_count!(1)
+    Expect.to_have_text!(menu, "Desktop")
+    menu |> Locator.filter(visible: false) |> Expect.to_have_text!("Mobile")
+  end
+end
