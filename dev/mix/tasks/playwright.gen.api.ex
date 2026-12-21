@@ -7,7 +7,7 @@ defmodule Mix.Tasks.Playwright.Gen.Api do
 
   `<playwright-repo>` is a checkout of microsoft/playwright at the pinned driver version, by
   default `Playwright.Upstream.ensure!/0`. `api.json` is built from its `docs/src/api` with
-  upstream `utils/doclint/generateApiJson.js`, filtered to `langs: js` with upstream's own
+  upstream `utils/doclint/api_parser.js`, filtered to `langs: js` with upstream's own
   `filterForLanguage`, using the installed driver's Node (no npm install); a JS-only option with a
   variant of the same type for the other clients takes that variant's doc (`input-timeout`, not
   `input-timeout-js` with the test runner's config), so do the fields of a JS-only `optionsOr<Name>`
@@ -73,7 +73,7 @@ defmodule Mix.Tasks.Playwright.Gen.Api do
   # Receivers of JS calls in prose (`context.newPage()`) besides the class names (`browserContext`).
   @receiver_aliases %{"context" => "BrowserContext", "handle" => "JSHandle", "session" => "CDPSession"}
 
-  # api.json for the JS client: generateApiJson.js after `documentation.filterForLanguage('js')`.
+  # Playwright removed generateApiJson.js in 1.66. Serialize the fields the facade uses.
   # linkUtils.js requires lodash/kebabCase, inlined here.
   @load_api """
   const path = require('path');
@@ -85,8 +85,7 @@ defmodule Mix.Tasks.Playwright.Gen.Api do
       return s => s.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[^A-Za-z0-9]+/).filter(Boolean).join('-').toLowerCase();
     return load.call(this, request, ...rest);
   };
-  const apiParser = require(path.join(repo, 'utils', 'doclint', 'api_parser.js'));
-  const parseApi = apiParser.parseApi;
+  const { parseApi } = require(path.join(repo, 'utils', 'doclint', 'api_parser.js'));
   // A JS-only argument or option with a variant of the same type for the other clients
   // (`input-timeout-js` and `input-timeout`) takes that variant's doc: the JS one describes the
   // test runner (`actionTimeout` in its config).
@@ -123,19 +122,26 @@ defmodule Mix.Tasks.Playwright.Gen.Api do
     for (const t of [...(type.union || []), ...(type.args || []), ...(type.templates || []), type.returnType])
       otherLangsDocsOfType(t, seen);
   };
-  apiParser.parseApi = (...args) => {
-    const documentation = parseApi(...args);
-    const seen = new Set();
-    for (const clazz of documentation.classesArray) {
-      for (const member of clazz.membersArray) {
-        optionsOrDocs(member.argsArray);
-        otherLangsDocs(member.argsArray, seen);
-      }
+  const documentation = parseApi(path.join(repo, 'docs', 'src', 'api'));
+  const seen = new Set();
+  for (const clazz of documentation.classesArray) {
+    for (const member of clazz.membersArray) {
+      optionsOrDocs(member.argsArray);
+      otherLangsDocs(member.argsArray, seen);
     }
-    documentation.filterForLanguage(process.argv[2]);
-    return documentation;
-  };
-  require(path.join(repo, 'utils', 'doclint', 'generateApiJson.js'));
+  }
+  documentation.filterForLanguage(process.argv[2]);
+  documentation.setLinkRenderer(({ param, option, clazz }) => {
+    if (param || option || clazz)
+      return '`' + (param?.alias ?? option?.alias ?? clazz.name) + '`';
+  });
+  const classes = documentation.classesArray.map(({ name, spec, since, extends: base, membersArray }) => ({
+    name, spec, since, extends: base,
+    members: membersArray.map(member => ({ ...member, args: member.argsArray })),
+  }));
+  // Drop circular references, duplicate indexes and language metadata after filtering.
+  const omit = new Set(['clazz', 'enclosingMethod', 'parent', 'argsArray', 'langs', 'comment']);
+  console.log(JSON.stringify(classes, (key, value) => omit.has(key) || value instanceof Map ? undefined : value));
   """
 
   @impl Mix.Task
