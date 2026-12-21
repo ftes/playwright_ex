@@ -11,6 +11,11 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On Elixir 1.18, very large numbers in attribute selectors now parse as infinity instead
+  of raising `ArgumentError`.
+
 ## [1.66.0] 2026-12-21
 
 Drives [Playwright 1.66.1](https://github.com/microsoft/playwright/releases/tag/v1.66.1), on
