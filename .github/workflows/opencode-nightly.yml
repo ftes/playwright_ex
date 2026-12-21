@@ -44,7 +44,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 21
+          # A previous skip can be more than 20 commits back. Repair only reads the recent log.
+          fetch-depth: ${{ env.EDITOR_PHASE == 'infer' && '0' || (env.EDITOR_PHASE == 'repair' && '21' || '1') }}
           persist-credentials: false
       - id: rotation
         run: |
@@ -52,12 +53,13 @@ jobs:
           runner=lib/playwright/test
           tests=test/playwright/test
           areas=(
-            "driver-and-mix-tasks lib/playwright/driver.ex lib/mix test/playwright/driver* test/mix"
+            "driver-and-mix-tasks lib/playwright/driver.ex lib/mix test/playwright/driver* test/mix test/playwright/no_orphan* test/playwright/supervisor* test/playwright/transport test/playwright/codegen* test/playwright/isomorphic/codegen"
             "runtime-calls-and-options $runtime/callers.ex $runtime/facade.ex $runtime/invocation.ex $runtime/protocol_type.ex test/playwright/runtime/facade* test/playwright/options_metadata* $tests/callers*"
             "reports-and-artifacts $runner/report* $runner/results.ex $runner/recorder.ex $runner/html_formatter.ex $runner/partition_formatter.ex $tests/report* $tests/result* $tests/artifacts* $tests/*formatter* $tests/snapshots* $tests/test_tracing*"
             "test-setup-and-projects $runner.ex $runner/options.ex $runner/project.ex $tests/setup_all_test.exs $tests/setup_all_info* $tests/*project* $tests/*options* $tests/parameterize* $tests/registration* $tests/*step* $tests/test_macro* $tests/scope* $tests/on_exit* $tests/end_to_end* $tests/test_info* test/playwright_test.exs"
             "connection-and-promises $runtime/conn.ex $runtime/heap.ex $runtime/process_owner.ex $runtime/promise.ex test/playwright/runtime/conn* test/playwright/runtime/heap* test/playwright/runtime/promise* test/playwright/runtime/retention* test/playwright/runtime/stress* test/playwright/runtime/perf* test/playwright/promise_test.exs $tests/connect*"
-            "native-test-helpers $runner/assertions.ex $runner/server_trace* $runner/stdio.ex $tests/assertions* $tests/server_trace* $tests/stdio* $tests/request_context*"
+            "native-test-helpers $runner/assertions.ex $runner/server_trace* $runner/stdio.ex $tests/assertions* $tests/server_trace* $tests/stdio* $tests/request_context* test/playwright/case* test/playwright/test_server* test/playwright/expect* test/playwright/matchers"
+            "client-and-api-tests test/playwright/client test/playwright/isomorphic test/playwright/protocol test/playwright/*docs* test/playwright/abort_controller* test/playwright/disposable* test/playwright/get_by_role* test/playwright/reg_exp* test/playwright/select_option* test/playwright/wait_for_timeout*"
             "browser-pool-and-timeouts $runner/browser_pool.ex $runner/pool* $runner/setup_all_timeout.ex $tests/browser_pool* $tests/setup_all_timeout* $tests/timeouts*"
           )
           read -r area focus <<< "${areas[$(( (GITHUB_RUN_NUMBER - 1) % ${#areas[@]} ))]}"
