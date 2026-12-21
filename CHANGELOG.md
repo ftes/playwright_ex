@@ -9,6 +9,8 @@ driver patch bumps), so depend on `{:playwright, "~> 1.65.0", hex: :playwright_e
 changes ship only with an upstream minor, and each release names its exact driver. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
 ## [1.66.0] 2026-12-21
 
 Drives [Playwright 1.66.1](https://github.com/microsoft/playwright/releases/tag/v1.66.1), on
