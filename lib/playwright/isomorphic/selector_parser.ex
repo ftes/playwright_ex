@@ -644,12 +644,14 @@ defmodule Playwright.Isomorphic.SelectorParser do
   end
 
   defp decimal_number(value) do
-    case Float.parse(value) do
-      {f, ""} when f === -0.0 -> f
-      {f, ""} when f == trunc(f) and abs(f) < 1.0e21 -> trunc(f)
-      {f, ""} -> f
-      :error -> if String.starts_with?(value, "-"), do: :neg_infinity, else: :infinity
+    case String.to_float(value) do
+      f when f === -0.0 -> f
+      f when f == trunc(f) and abs(f) < 1.0e21 -> trunc(f)
+      f -> f
     end
+  rescue
+    # Both callers supply valid decimal syntax. Overflow raises even in Float.parse/1 on Elixir 1.18.
+    ArgumentError -> if String.starts_with?(value, "-"), do: :neg_infinity, else: :infinity
   end
 
   # `${value}`

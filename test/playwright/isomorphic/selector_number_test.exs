@@ -31,6 +31,11 @@ defmodule Playwright.Isomorphic.SelectorNumberTest do
     assert attribute("0b" <> String.duplicate("0", 1024) <> "1") === 1
   end
 
+  test "decimal overflow keeps its sign" do
+    assert attribute("1e309") == :infinity
+    assert attribute("-1e309") == :neg_infinity
+  end
+
   test "negative zero survives conversion but renders as zero in a locator" do
     assert attribute("-0") === -0.0
     assert attribute("-1e-999") === -0.0
