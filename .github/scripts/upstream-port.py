@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
 import zipfile
 
 
@@ -168,6 +169,18 @@ def resume(root, scaffold):
     return True
 
 
+def docs_review(path):
+    """Keep model prose out of the patch and render it as literal text in the draft."""
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 4096,
+            "Expected a documentation review of at most 4096 bytes")
+    text = path.read_text(encoding="utf-8").strip()
+    lines = text.splitlines()
+    require(len(lines) == 2 and all(line.isprintable() and line.startswith(label) and line[len(label):].strip()
+                                    for line, label in zip(lines, ("Adopted: ", "Skipped: "))),
+            "Expected Adopted: and Skipped: lines in docs-review.txt")
+    return text
+
+
 def infer(prepared, proposal, to):
     apply(prepared / "patch", "prepared")
     scaffold = rev_tree()
@@ -183,7 +196,7 @@ def infer(prepared, proposal, to):
                         "Checkout has a symlink outside the model workspace")
         context = source / "tmp"
         context.mkdir()
-        for name in ("upstream.diff", "parity.txt"):
+        for name in ("upstream.diff", "docs-changed.txt", "parity.txt"):
             target = context / name
             shutil.copyfile(prepared / name, target)
             target.chmod(0o444)
@@ -238,6 +251,12 @@ def infer(prepared, proposal, to):
                                        f"{repair}"
                                        "Update any stale translated examples listed in tmp/parity.txt. "
                                        "Apply only semantic port edits and the Unreleased changelog entry. "
+                                       "Review every file in tmp/docs-changed.txt per PORTING.md, including "
+                                       "new workflows, examples and caveats. Update relevant guides and tests. "
+                                       "Write docs-review.txt at the workspace root for the draft PR, even on "
+                                       "repair. Use exactly two plain text lines (4096 bytes total maximum): "
+                                       "'Adopted: ...' and 'Skipped: ...'. Give reasons for skips, including "
+                                       "any follow-up needed for protected files. Explain empty categories. "
                                        "Check tmp/upstream/docs/src/release-notes-js.md against tmp/upstream.diff. "
                                        "Follow PORTING.md's changelog checklist, including breaking changes "
                                        "inherited through the driver and migration advice. "
@@ -257,6 +276,9 @@ def infer(prepared, proposal, to):
                     stopped = event["part"]["reason"] == "stop"
             require(stopped, "OpenCode did not complete the port")
         shutil.rmtree(context)
+        review = source / "docs-review.txt"
+        summary = docs_review(review)
+        review.unlink()
         index = root / "index"
         env = dict(os.environ, GIT_DIR=rev("--absolute-git-dir"), GIT_WORK_TREE=str(source),
                    GIT_INDEX_FILE=str(index), GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
@@ -264,6 +286,7 @@ def infer(prepared, proposal, to):
         git("add", "-A", env=env, cwd=source)
         proposal.parent.mkdir()
         seal(proposal, "proposal", scaffold, env=env, cwd=source)
+        (proposal.parent / "docs-review.txt").write_text(summary, encoding="utf-8")
 
 
 def publish(checked, parent, to, source_sha):
@@ -273,10 +296,16 @@ def publish(checked, parent, to, source_sha):
     sys.path.insert(0, os.environ["TRUSTED_PUBLICATION_PATH"])
     import trusted_publication
 
+    # Read the original inference artifact, never a copy from candidate verification.
+    summary = docs_review(Path(os.environ["RUNNER_TEMP"]) / "port-proposal" / "docs-review.txt")
+    review = "\n".join(textwrap.fill(line, width=100, initial_indent="    ", subsequent_indent="      ",
+                                     break_on_hyphens=False, break_long_words=False)
+                       for line in summary.splitlines())
     title = f"Update to Playwright {to}"
     body = (f"OpenCode upstream port for [{to}](https://github.com/microsoft/playwright/releases/tag/v{to}) "
             f"at `{source_sha}`. Review upstream fidelity and the remaining PORTING.md checklist before marking ready.\n\n"
-            f"Checked candidate: https://github.com/ftes/playwright_ex/actions/runs/{os.environ['GITHUB_RUN_ID']}")
+            f"Checked candidate: https://github.com/ftes/playwright_ex/actions/runs/{os.environ['GITHUB_RUN_ID']}\n\n"
+            f"### Documentation review\n\n{review}")
     url = trusted_publication.publish_draft(
         repository="ftes/playwright_ex", base=os.environ["BASE"], parent=parent,
         branch=f"upstream/{to}", aliases=(f"upstream-pilot/{to}",),

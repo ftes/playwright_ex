@@ -318,9 +318,17 @@ branch. The updater does not edit its own parity checks.
    them; an MIT source's copyright goes in `NOTICE` too. Copy upstream's `tests/registry.md`
    to `test/upstream_registry.md`. Parity also checks new, renamed and removed tests
    (a test named at runtime, in a loop, by its identifier only).
-5. Skim `git diff vA vB -- 'docs/src/*.md' ':!docs/src/api'` (upstream's guides) for new patterns
-   or caveats the guides in `guides/` should mention. Nothing checks their prose against upstream;
-   their snippets are tests in `test/guides`.
+5. Review every changed file in `git diff vA vB -- docs/src packages/extension/README.md`
+   (the updater lists them in `tmp/docs-changed.txt`). Check additions, edits and removals
+   for workflows, examples and caveats that affect Elixir users. Even a CLI or MCP guide
+   can introduce a workflow the library supports, such as connecting to a signed-in browser.
+   - Update the relevant Elixir guide and exercise its snippets in `test/guides`. Link to
+     one explanation from related guides. Check generated API docs separately: a new option
+     there can still need a practical example in a guide.
+   - Summarize what you adopted and deliberately skipped in the PR, grouping related files.
+     Explain why, even if nothing applies. Flag any maintainer work, such as registering a
+     new guide in `mix.exs` or updating README links. The updater protects those files
+     from semantic edits and publishes the summary from `docs-review.txt` outside the patch.
    - Check that upstream's locator priority still matches the one-line order in
      `usage-rules.md` ("Locators and assertions"): `locators.md` "Quick Guide" and "Locating
      elements", and `best-practices-js.md` "Prefer user-facing attributes to XPath or CSS

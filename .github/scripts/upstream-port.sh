@@ -7,6 +7,7 @@ stable='^[0-9]+\.[0-9]+\.[0-9]+$'
 commit='^[0-9a-f]{40}$'
 export PW_UPSTREAM="$RUNNER_TEMP/upstream"
 context="$RUNNER_TEMP/port-prepared"
+extension=packages/extension/README.md
 paths=(
   packages/playwright-core/src packages/playwright/src packages/playwright/types
   packages/protocol packages/isomorphic packages/utils packages/injected/src packages/html-reporter/src utils
@@ -87,12 +88,18 @@ case "$1" in
     generate_pins_and_protocol
     mkdir "$context"
     prepare_api | tee "$context/parity.txt"
+    git -C "$PW_UPSTREAM" diff --name-status --no-renames "$FROM_SHA" "$TO_SHA" -- docs/src "$extension" \
+      > "$context/docs-changed.txt"
     {
       printf 'Playwright %s (%s) → %s (%s)\n\n' "$from" "$FROM_SHA" "$TO" "$TO_SHA"
       git -C "$PW_UPSTREAM" diff --stat "$FROM_SHA" "$TO_SHA"
       git -C "$PW_UPSTREAM" diff --no-ext-diff --no-textconv "$FROM_SHA" "$TO_SHA" -- "${paths[@]}" \
-        package.json package-lock.json
+        "$extension" package.json package-lock.json
     } > "$context/upstream.diff"
+    # Keep a deleted README in the diff, but git archive requires every path to exist.
+    if git -C "$PW_UPSTREAM" cat-file -e "$TO_SHA:$extension" 2>/dev/null; then
+      paths+=("$extension")
+    fi
     git -C "$PW_UPSTREAM" archive --format=tar.gz --output="$context/upstream.tar.gz" "$TO_SHA" -- "${paths[@]}"
     # Parity can fail until the semantic port. Preserve diagnostics for the model.
     mise exec -- mix playwright.parity --previous-upstream "$RUNNER_TEMP/previous-upstream" >> "$context/parity.txt" 2>&1 || true

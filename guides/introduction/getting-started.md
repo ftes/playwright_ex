@@ -74,6 +74,9 @@ options.
 
 ## First script
 
+Already signed in to the site in Chrome or Edge? To work with tabs you choose,
+see [Automating your existing browser](existing-browser.md).
+
 Navigate to a page, print its title and take a screenshot:
 
 ```elixir
