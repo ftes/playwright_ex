@@ -195,7 +195,7 @@ defmodule Playwright.Test do
   `Playwright.Browser.new_context/2` takes them by: `accept_downloads`, `base_url`,
   `bypass_csp`, `client_certificates`, `color_scheme`, `contrast`, `device_scale_factor`,
   `extra_http_headers`, `forced_colors`, `geolocation`, `has_touch`, `http_credentials`,
-  `ignore_https_errors`, `is_mobile`, `java_script_enabled`, `locale`, `offline`, `permissions`,
+  `ignore_https_errors`, `is_mobile`, `java_script_enabled`, `locale`, `locate_only_visible`, `offline`, `permissions`,
   `proxy`, `reduced_motion`, `screen`, `service_workers`, `storage_state`, `timezone_id`,
   `user_agent` and `viewport`. `use Playwright.Test, locale: "de-DE"` (or `use Playwright.Case,
   ...`) is upstream's file-level `test.use({ locale: 'de-DE' })`: the module's options,

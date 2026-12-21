@@ -123,13 +123,13 @@ defmodule Playwright.Examples.BrowserContextTest do
     const context = await browser.newContext();
     await context.grantPermissions(['clipboard-read']);
     // do stuff ..
-    context.clearPermissions();
+    await context.clearPermissions();
     """,
     skip: if(@browser == "firefox", do: "Firefox has no clipboard-read permission") do
     context = Browser.new_context!(browser)
     BrowserContext.grant_permissions!(context, ["clipboard-read"])
     # do stuff ..
-    BrowserContext.clear_permissions(context)
+    BrowserContext.clear_permissions!(context)
   end
 
   # `headless: false` left out: the example is about the binding.

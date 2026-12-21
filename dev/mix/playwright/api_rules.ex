@@ -173,7 +173,16 @@ defmodule Mix.Playwright.ApiRules do
     {"Waits for the given `timeout` in milliseconds.",
      "Waits for the given `timeout` in milliseconds. It rejects `:infinity`."}
   ]
+  @locate_only_visible [
+    {"`page.locator('div').filter({ visible: false }).first()`",
+     "`Page.locator(page, \"div\") |> Locator.filter(visible: false) |> Locator.first()`"},
+    {"`page.locator('section').getByRole('button')`",
+     "`Page.locator(page, \"section\") |> Locator.get_by_role(:button)`"}
+  ]
   @prose_overrides %{
+    "Browser.newContext" => @locate_only_visible,
+    "Browser.newPage" => @locate_only_visible,
+    "BrowserType.launchPersistentContext" => @locate_only_visible,
     # JS calls with arguments: the generic rule links only `receiver.member()`.
     "APIRequestContext" => [
       {"`page.request` is a shortcut for `page.context().request`",

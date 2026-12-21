@@ -16,6 +16,7 @@ defmodule Playwright.Client.ElementHandle do
   alias Playwright.Client.FileUtils
   alias Playwright.Client.Frame
   alias Playwright.Client.JSHandle
+  alias Playwright.Client.Locator
   alias Playwright.Client.Page
   alias Playwright.Client.WritableStream
   alias Playwright.Isomorphic.MimeType
@@ -154,7 +155,7 @@ defmodule Playwright.Client.ElementHandle do
   end
 
   def set_input_files(this, files, options \\ %{}) do
-    frame = owner_frame(this)
+    frame = ChannelOwner._wrap_api_call(this, fn _ -> owner_frame(this) end, %{internal: true})
     if !frame, do: raise("Cannot set input files to detached element")
     converted = convert_input_files(files, Page.context(Frame.page(frame)))
 
@@ -213,7 +214,7 @@ defmodule Playwright.Client.ElementHandle do
 
     copy =
       if mask,
-        do: Map.put(copy, :mask, Enum.map(mask, &%{frame: &1._frame, selector: &1._selector})),
+        do: Map.put(copy, :mask, Enum.map(mask, &%{frame: &1._frame, selector: Locator.selector_for_query(&1)})),
         else: copy
 
     result = channel_call(this, :screenshot, copy, Frame._timeout(get(this, :_frame), options))

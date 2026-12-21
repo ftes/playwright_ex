@@ -75,18 +75,26 @@ defmodule Playwright.Client.Screencast do
     if options[:onFrame], do: put(this, :_onFrame, Callers.bind_1(&ClientHelper.call_function(options.onFrame, [&1])))
 
     result =
-      channel_call(
-        get(this, :_page),
-        :screencastStart,
-        %{
-          size: options[:size],
-          quality: options[:quality],
-          fps: options[:fps],
-          sendFrames: !!options[:onFrame],
-          record: !!options[:path]
-        },
-        TimeoutSettings.k_no_timeout()
-      )
+      try do
+        channel_call(
+          get(this, :_page),
+          :screencastStart,
+          %{
+            size: options[:size],
+            quality: options[:quality],
+            fps: options[:fps],
+            sendFrames: !!options[:onFrame],
+            record: !!options[:path],
+            format: if(options[:path] && String.ends_with?(String.downcase(options.path), ".mp4"), do: "mp4")
+          },
+          TimeoutSettings.k_no_timeout()
+        )
+      rescue
+        e ->
+          put(this, :_started, false)
+          put(this, :_onFrame, nil)
+          reraise e, __STACKTRACE__
+      end
 
     if result[:artifact] do
       put(this, :_artifact, Artifact.from(result.artifact))

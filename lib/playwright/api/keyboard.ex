@@ -12,6 +12,12 @@ defmodule Playwright.Keyboard do
   For finer control, you can use `Playwright.Keyboard.down/2`, `Playwright.Keyboard.up/2`, and `Playwright.Keyboard.insert_text/2`
   to manually fire events as if they were generated from a real keyboard.
 
+  > #### Note {: .info}
+  >
+  > Caps Lock state emulation is not supported. Pressing `CapsLock` dispatches keyboard events, but does not make subsequent
+  > lowercase input uppercase. To type uppercase text, pass uppercase characters to `Playwright.Locator.press_sequentially/3` or
+  > `Playwright.Keyboard.type/3`.
+
   An example of holding down `Shift` in order to select and delete some text:
 
   ```elixir

@@ -178,8 +178,8 @@ defmodule Playwright.Client.Route do
         ClientHelper.truthy(options[:contentType]) ->
           Map.put(headers, "content-type", to_string(options.contentType))
 
-        ClientHelper.truthy(options[:json]) ->
-          Map.put(headers, "content-type", "application/json")
+        options[:json] != nil ->
+          Map.put_new(headers, "content-type", "application/json")
 
         ClientHelper.truthy(options[:path]) ->
           Map.put(headers, "content-type", MimeType.get_mime_type_for_path(options.path) || "application/octet-stream")

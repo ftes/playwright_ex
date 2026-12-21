@@ -20,7 +20,7 @@ defmodule Playwright.Page.PageAriaSnapshotJsonTest do
     end)
   end
 
-  test "AR-096 should snapshot roles, names and text", %{page: page} do
+  test "AR-096 should snapshot roles, names and text", %{page: page, server: server} do
     Page.set_content!(page, """
       <h1>title</h1>
       <ul aria-label="my list">
@@ -40,18 +40,64 @@ defmodule Playwright.Page.PageAriaSnapshotJsonTest do
                ]
              }
            ]
+
+    Playwright.TestServer.set_route(server, "/snapshot.svg", fn conn ->
+      conn
+      |> Plug.Conn.put_resp_header("content-type", "image/svg+xml")
+      |> Plug.Conn.send_resp(
+        200,
+        ~s(<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><text x="10" y="30">hello</text></svg>)
+      )
+    end)
+
+    Page.goto!(page, server.prefix <> "/snapshot.svg")
+    assert Page.evaluate!(page, "() => document.body") == :null
+    assert Page.aria_snapshot_json!(page, timeout: 2000) == [%{"role" => "img", "text" => "hello"}]
+
+    assert Page.aria_snapshot!(page, mode: :ai, timeout: 2000) ==
+             Locator.aria_snapshot!(Page.locator(page, ":root"), mode: :ai)
   end
 
   test "AR-097 should snapshot flags as properties", %{page: page} do
     Page.set_content!(page, """
-      <input type="checkbox" title="Check" checked>
-      <button disabled>Click</button>
+      <input type="checkbox" title="Check" checked required>
+      <button disabled aria-required="true">Click</button>
+      <input type="email" aria-label="Email" required aria-required="false">
+      <textarea aria-label="Notes" required></textarea>
+      <select aria-label="Country" required></select>
+      <div role="textbox" aria-label="Custom" aria-required="TrUe"></div>
+      <input aria-label="Optional" aria-required="false">
     """)
 
     assert Page.aria_snapshot_json!(page) == [
-             %{"role" => "checkbox", "name" => "Check", "checked" => true},
-             %{"role" => "button", "name" => "Click", "disabled" => true}
+             %{"role" => "checkbox", "name" => "Check", "checked" => true, "required" => true},
+             %{"role" => "button", "name" => "Click", "disabled" => true},
+             %{"role" => "textbox", "name" => "Email", "required" => true},
+             %{"role" => "textbox", "name" => "Notes", "required" => true},
+             %{"role" => "combobox", "name" => "Country", "required" => true},
+             %{"role" => "textbox", "name" => "Custom", "required" => true},
+             %{"role" => "textbox", "name" => "Optional"}
            ]
+
+    assert Locator.aria_snapshot!(Page.locator(page, "body")) ==
+             String.trim("""
+             - checkbox "Check" [checked] [required]
+             - button "Click" [disabled]
+             - textbox "Email" [required]
+             - textbox "Notes" [required]
+             - combobox "Country" [required]
+             - textbox "Custom" [required]
+             - textbox "Optional"
+             """)
+
+    Expect.to_match_aria_snapshot!(page, """
+    - textbox "Email" [required]
+    - textbox "Custom" [required=true]
+    - textbox "Optional" [required=false]
+    """)
+
+    Expect.not_to_match_aria_snapshot!(page, ~s(- textbox "Email" [required=false]))
+    Expect.not_to_match_aria_snapshot!(page, ~s(- textbox "Optional" [required]))
   end
 
   test "AR-098 should snapshot link url and textbox value", %{page: page} do

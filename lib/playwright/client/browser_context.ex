@@ -336,9 +336,10 @@ defmodule Playwright.Client.BrowserContext do
     get_or_freed(this, :_closingStatus, "closed") != "none"
   end
 
-  def new_page(this) do
+  def new_page(this, options \\ %{}) do
     if get(this, :_ownerPage), do: raise("Please use browser.newContext()")
-    Page.from(channel_call(this, :newPage, %{}, TimeoutSettings.k_no_timeout()).page)
+
+    Page.from(channel_call(this, :newPage, %{background: options[:background]}, TimeoutSettings.k_no_timeout()).page)
   end
 
   def cookies(this, urls \\ nil) do

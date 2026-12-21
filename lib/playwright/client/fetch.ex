@@ -126,6 +126,8 @@ defmodule Playwright.Client.APIRequest do
         else: options[:storageState]
 
     playwright = get(this, :_playwright)
+    default_traces_dir = (get(playwright, :_defaultLaunchOptions) || %{})[:tracesDir]
+    traces_dir = if default_traces_dir, do: Path.expand(default_traces_dir)
 
     context =
       APIRequestContext.from(
@@ -137,7 +139,7 @@ defmodule Playwright.Client.APIRequest do
               if(options[:extraHTTPHeaders], do: Headers.headers_object_to_array(options.extraHTTPHeaders)),
             storageState: storage_state,
             # We do not expose tracesDir in the API, so do not allow options to accidentally override it.
-            tracesDir: get(playwright, :_defaultLaunchOptions)[:tracesDir],
+            tracesDir: traces_dir,
             clientCertificates: BrowserContext.to_client_certificates_protocol(options[:clientCertificates]),
             httpCredentials: BrowserContext.to_http_credentials_protocol(options[:httpCredentials])
           }),
@@ -153,7 +155,7 @@ defmodule Playwright.Client.APIRequest do
       if(options[:timeout] != nil, do: options.timeout, else: get(playwright, :_defaultContextTimeout))
     )
 
-    put(get(context, :tracing), :_tracesDir, get(playwright, :_defaultLaunchOptions)[:tracesDir])
+    put(get(context, :tracing), :_tracesDir, traces_dir)
     ClientInstrumentation.run_after_create_request_context(get(context, :_instrumentation), context)
     context
   end

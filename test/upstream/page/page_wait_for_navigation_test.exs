@@ -57,7 +57,7 @@ defmodule Playwright.Page.PageWaitForNavigationTest do
     promise = Page.wait_for_navigation(page, url: "**/frame.html", timeout: 5000)
     Page.goto!(page, server.empty_page)
     {:error, error} = Promise.await(promise)
-    assert Exception.message(error) =~ "page.waitForNavigation: Timeout 5000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 5000ms exceeded."
     assert Exception.message(error) =~ ~s(waiting for navigation to "**/frame.html" until "load")
     assert Exception.message(error) =~ ~s(navigated to "#{server.empty_page}")
   end

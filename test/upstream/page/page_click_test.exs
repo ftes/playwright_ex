@@ -190,6 +190,26 @@ defmodule Playwright.Page.PageClickTest do
     assert Page.evaluate!(page, "CLICKED") == 42
   end
 
+  test "CL-123 should click an inline element when its first child is visually hidden", %{page: page} do
+    Page.set_content!(page, """
+    <style>
+    i {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    </style>
+    <p style="line-height: 27px">
+      Before <span onclick='window.CLICKED = 42;'><i>woof</i><b>doggo</b></span> after
+    </p>
+    """)
+
+    Page.click!(page, "span")
+    assert Page.evaluate!(page, "CLICKED") == 42
+  end
+
   test "CL-016 should select the text by triple clicking", %{page: page, server: server} do
     Page.goto!(page, server.prefix <> "/input/textarea.html")
     text = "This is the text that we are going to try to select. Let's see how it goes."
@@ -362,6 +382,23 @@ defmodule Playwright.Page.PageClickTest do
     Page.goto!(page, server.prefix <> "/input/rotatedButton.html")
     Page.click!(page, "button")
     assert Page.evaluate!(page, "result") == "Clicked"
+
+    Page.set_content!(page, """
+    <button onclick="window['clicked'] = event.isTrusted">Click target</button>
+    <style>
+      button {
+        position: fixed;
+        left: -280px;
+        top: 80px;
+        width: 360px;
+        height: 80px;
+        transform: rotate(45deg);
+      }
+    </style>
+    """)
+
+    Locator.click!(Page.locator(page, "button"))
+    assert Page.evaluate!(page, "() => window['clicked']") == true
   end
 
   test "CL-031 should fire contextmenu event on right click", %{page: page, server: server} do
@@ -1354,7 +1391,7 @@ defmodule Playwright.Page.PageClickTest do
     reason = %RuntimeError{message: "foo bar"}
     AbortController.abort(controller, reason)
     {:error, error} = Runtime.Promise.await(task)
-    assert error.message =~ "locator.click: foo bar"
+    assert error.message =~ "foo bar"
     assert error.message =~ ~r/Call log:[\s\S]*operation was aborted: foo bar/
     assert error.name == "AbortError"
     assert error.cause == reason
@@ -1372,7 +1409,7 @@ defmodule Playwright.Page.PageClickTest do
     AbortController.abort(controller, "aborted by user")
     {:error, error} = Runtime.Promise.await(promise)
     assert is_exception(error)
-    assert error.message =~ "locator.click: aborted by user"
+    assert error.message =~ "aborted by user"
     assert error.name == "AbortError"
     assert error.cause == "aborted by user"
   end

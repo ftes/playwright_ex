@@ -538,6 +538,8 @@ defmodule Playwright.Library.Chromium.OopifTest do
 
     browser = BrowserType.connect_over_cdp!(browser_type, "http://localhost:#{cdp_port}")
     page = browser |> Browser.contexts() |> hd() |> BrowserContext.pages() |> hd()
+    # OOPIFs are reported asynchronously. Poll to avoid a check-then-subscribe race.
+    Playwright.Expect.poll!(fn -> length(Page.frames(page)) end, &assert(&1 >= 2))
     assert length(Page.frames(page)) == 2
     assert_oopif_count(browser, 1)
 
@@ -592,6 +594,8 @@ defmodule Playwright.Library.Chromium.OopifTest do
     browser = BrowserType.connect_over_cdp!(browser_type, "http://localhost:#{cdp_port}")
     assert_oopif_count(browser, 2)
     page = browser |> Browser.contexts() |> hd() |> BrowserContext.pages() |> hd()
+    # deviation: poll to avoid a check-then-subscribe race as OOPIFs arrive.
+    Playwright.Expect.poll!(fn -> length(Page.frames(page)) end, &assert(&1 >= 4))
 
     expected_tree = [
       server.prefix <> "/nested-top.html",
@@ -655,5 +659,30 @@ defmodule Playwright.Library.Chromium.OopifTest do
     {:ok, port} = :inet.port(socket)
     :gen_tcp.close(socket)
     port
+  end
+
+  @tag :page
+  test "OO-030 should detach an oopif that was removed right after it went cross-process", %{page: page, server: server} do
+    Page.goto!(page, server.empty_page)
+
+    Page.evaluate!(
+      page,
+      """
+      async url => {
+          for (let delay = 0; delay < 20; delay += 0.5) {
+            const iframe = document.createElement('iframe');
+            iframe.src = url;
+            document.body.appendChild(iframe);
+            await new Promise(f => setTimeout(f, 0));
+            const start = performance.now();
+            while (performance.now() - start < delay) {}
+            iframe.remove();
+          }
+        }
+      """,
+      server.cross_process_prefix <> "/grid.html"
+    )
+
+    Playwright.Expect.poll!(fn -> length(Page.frames(page)) end, &assert(&1 == 1))
   end
 end

@@ -24,9 +24,6 @@ defmodule Playwright.Library.BrowsercontextCookiesTest do
   defp windows?, do: match?({:win32, _}, :os.type())
   defp linux?, do: match?({:unix, :linux}, :os.type())
 
-  # `(browserName === 'webkit' && isWindows && channel !== 'webkit-wsl') ? 'None' : 'Lax'`
-  defp lax(browser_name), do: if(browser_name == "webkit" and windows?(), do: "None", else: "Lax")
-
   defp set_cookie_route(server, path, cookie) do
     TestServer.set_route(server, path, fn conn ->
       conn |> Plug.Conn.put_resp_header("set-cookie", cookie) |> Plug.Conn.send_resp(200, "")
@@ -164,33 +161,25 @@ defmodule Playwright.Library.BrowsercontextCookiesTest do
   test "CO-006 should properly report \"Strict\" sameSite cookie", %{
     context: context,
     page: page,
-    server: server,
-    browser_name: browser_name
+    server: server
   } do
-    # it.fail(browserName === 'webkit' && platform === 'win32' && channel !== 'webkit-wsl')
-    expected_failure(browser_name == "webkit" and windows?(), fn ->
-      set_cookie_route(server, "/empty.html", "name=value;SameSite=Strict")
-      Page.goto!(page, server.empty_page)
-      cookies = BrowserContext.cookies!(context)
-      assert length(cookies) == 1
-      assert hd(cookies).sameSite == "Strict"
-    end)
+    set_cookie_route(server, "/empty.html", "name=value;SameSite=Strict")
+    Page.goto!(page, server.empty_page)
+    cookies = BrowserContext.cookies!(context)
+    assert length(cookies) == 1
+    assert hd(cookies).sameSite == "Strict"
   end
 
   test "CO-007 should properly report \"Lax\" sameSite cookie", %{
     context: context,
     page: page,
-    server: server,
-    browser_name: browser_name
+    server: server
   } do
-    # it.fail(browserName === 'webkit' && platform === 'win32' && channel !== 'webkit-wsl')
-    expected_failure(browser_name == "webkit" and windows?(), fn ->
-      set_cookie_route(server, "/empty.html", "name=value;SameSite=Lax")
-      Page.goto!(page, server.empty_page)
-      cookies = BrowserContext.cookies!(context)
-      assert length(cookies) == 1
-      assert hd(cookies).sameSite == "Lax"
-    end)
+    set_cookie_route(server, "/empty.html", "name=value;SameSite=Lax")
+    Page.goto!(page, server.empty_page)
+    cookies = BrowserContext.cookies!(context)
+    assert length(cookies) == 1
+    assert hd(cookies).sameSite == "Lax"
   end
 
   test "CO-008 should get multiple cookies", %{
@@ -238,7 +227,7 @@ defmodule Playwright.Library.BrowsercontextCookiesTest do
              ])
   end
 
-  test "CO-009 should get cookies from multiple urls", %{context: context, browser_name: browser_name} do
+  test "CO-009 should get cookies from multiple urls", %{context: context} do
     BrowserContext.add_cookies!(context, [
       %{url: "https://foo.com", name: "doggo", value: "woofs", sameSite: "None"},
       %{url: "https://bar.com", name: "catto", value: "purrs", sameSite: "Lax"},
@@ -257,7 +246,7 @@ defmodule Playwright.Library.BrowsercontextCookiesTest do
                  expires: -1,
                  httpOnly: false,
                  secure: true,
-                 sameSite: lax(browser_name)
+                 sameSite: "Lax"
                },
                %{
                  name: "doggo",
@@ -272,7 +261,7 @@ defmodule Playwright.Library.BrowsercontextCookiesTest do
              ])
   end
 
-  test "CO-010 should work with subdomain cookie", %{context: context, browser_name: browser_name} do
+  test "CO-010 should work with subdomain cookie", %{context: context} do
     BrowserContext.add_cookies!(context, [
       %{
         domain: ".foo.com",
@@ -293,7 +282,7 @@ defmodule Playwright.Library.BrowsercontextCookiesTest do
         expires: -1,
         httpOnly: false,
         secure: true,
-        sameSite: lax(browser_name)
+        sameSite: "Lax"
       }
     ]
 
@@ -328,8 +317,7 @@ defmodule Playwright.Library.BrowsercontextCookiesTest do
   end
 
   test "CO-013 should return secure cookies based on HTTP(S) protocol", %{
-    context: context,
-    browser_name: browser_name
+    context: context
   } do
     BrowserContext.add_cookies!(context, [
       %{url: "https://foo.com", name: "doggo", value: "woofs", sameSite: "Lax", secure: true},
@@ -344,7 +332,7 @@ defmodule Playwright.Library.BrowsercontextCookiesTest do
       expires: -1,
       httpOnly: false,
       secure: false,
-      sameSite: lax(browser_name)
+      sameSite: "Lax"
     }
 
     cookies = MapSet.new(BrowserContext.cookies!(context, "https://foo.com"))
@@ -360,7 +348,7 @@ defmodule Playwright.Library.BrowsercontextCookiesTest do
                  expires: -1,
                  httpOnly: false,
                  secure: true,
-                 sameSite: lax(browser_name)
+                 sameSite: "Lax"
                }
              ])
 

@@ -96,8 +96,34 @@ defmodule Playwright.Library.GeolocationTest do
     page = BrowserContext.new_page!(context)
     Page.goto!(page, server.empty_page)
 
-    geolocation = Page.evaluate!(page, @get_current_position)
-    assert geolocation == %{"latitude" => 10, "longitude" => 10}
+    get_geolocation = """
+    () => new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(position => {
+      resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+    }, error => reject(new Error(error.message)), { timeout: 5000 }))
+    """
+
+    assert Page.evaluate!(page, get_geolocation) == %{"latitude" => 10, "longitude" => 10}
+
+    Page.evaluate!(
+      page,
+      """
+      async url => {
+        const iframe = document.createElement('iframe');
+        iframe.allow = 'geolocation';
+        iframe.src = url;
+        document.body.appendChild(iframe);
+        await new Promise(resolve => iframe.onload = resolve);
+      }
+      """,
+      server.cross_process_prefix <> "/empty.html"
+    )
+
+    frame = Enum.at(Page.frames(page), 1)
+    assert Playwright.Frame.evaluate!(frame, get_geolocation) == %{"latitude" => 10, "longitude" => 10}
+    BrowserContext.set_geolocation!(context, %{latitude: 20, longitude: 20})
+    assert Playwright.Frame.evaluate!(frame, get_geolocation) == %{"latitude" => 20, "longitude" => 20}
+    Playwright.Locator.evaluate!(Page.locator(page, "iframe"), "iframe => iframe.remove()")
+    assert Page.evaluate!(page, get_geolocation) == %{"latitude" => 20, "longitude" => 20}
     BrowserContext.close!(context)
   end
 

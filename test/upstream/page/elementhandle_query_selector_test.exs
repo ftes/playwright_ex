@@ -30,6 +30,7 @@ defmodule Playwright.Page.ElementhandleQuerySelectorTest do
     assert second == nil
   end
 
+  @tag skip: if(@browser_name == "chromium", do: "upstream fixme: https://issues.chromium.org/u/1/issues/513824372")
   test "EH-069 should work for adopted elements", %{page: page, server: server} do
     Page.goto!(page, server.empty_page)
 

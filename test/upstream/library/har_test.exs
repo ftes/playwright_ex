@@ -122,8 +122,12 @@ defmodule Playwright.Library.HarTest do
     Page.goto!(page, "data:text/html,<title>Hello</title>")
     # For data: load comes before domcontentloaded...
     Page.wait_for_load_state!(page, :domcontentloaded)
+    page_with_dialog = BrowserContext.new_page!(Page.context(page))
+    dialog = Page.wait_for_event(page_with_dialog, :dialog)
+    Page.goto!(page_with_dialog, ~s|data:text/html,<body onload="alert(1)">|, wait_until: :commit)
+    Promise.await!(dialog)
     log = get_log(session)
-    assert length(log["pages"]) == 1
+    assert length(log["pages"]) == 2
     page_entry = hd(log["pages"])
     Utils.assert_truthy(page_entry["id"])
     assert page_entry["title"] == "Hello"
@@ -1477,6 +1481,8 @@ defmodule Playwright.Library.HarTest do
   end
 
   describe "tracing.startHar" do
+    test "HA-115 should wait for response bodies added while flushing"
+
     test "HA-060 should record a HAR with options", %{
       context_factory: context_factory,
       output_path: output_path,

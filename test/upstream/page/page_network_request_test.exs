@@ -552,6 +552,21 @@ defmodule Playwright.Page.PageNetworkRequestTest do
     assert cookie == "myCookie=myValue; myOtherCookie=myOtherValue"
   end
 
+  test "NE-146 should report cookie header when a route that does not match is registered", %{
+    page: page,
+    server: server
+  } do
+    expected_failure(@browser_name == "webkit", fn ->
+      Page.goto!(page, server.empty_page)
+      Page.evaluate!(page, "() => document.cookie = 'myCookie=myValue'")
+      Page.route!(page, "**/never-match", fn route -> Playwright.Route.continue!(route) end)
+      pending = Playwright.TestServer.wait_for_request(server, "/empty.html")
+      response = Page.goto!(page, server.empty_page)
+      assert Plug.Conn.get_req_header(Task.await(pending, :infinity), "cookie") == ["myCookie=myValue"]
+      assert Request.all_headers!(Playwright.Response.request(response))["cookie"] == "myCookie=myValue"
+    end)
+  end
+
   test "NE-027 should not allow to access frame on popup main request", %{page: page, server: server} do
     Page.set_content!(page, ~s(<a target=_blank href="#{server.empty_page}">click me</a>))
     request_promise = BrowserContext.wait_for_event(Page.context(page), :request)

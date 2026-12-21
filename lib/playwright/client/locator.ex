@@ -15,15 +15,65 @@ defmodule Playwright.Client.Locator do
   alias Playwright.Client.Frame
   alias Playwright.Client.FrameLocator
   alias Playwright.Client.JSHandle
+  alias Playwright.Client.Page
   alias Playwright.Client.TimeoutSettings
   alias Playwright.Isomorphic.LocatorGenerators
   alias Playwright.Isomorphic.LocatorUtils
   alias Playwright.Isomorphic.SelectorParser
   alias Playwright.Isomorphic.StringUtils
+  alias Playwright.Runtime.Heap
 
   # Elixir only: the handle is the facade's struct, `%Playwright.Locator{}` (gen.api copies these fields).
   @doc false
   def __struct_fields__, do: [:_frame, :_selector, _apiName: "Locator"]
+
+  # locator.ts module functions before `class Locator`.
+
+  defp restrict_to_visible(selector, restrict_result) do
+    {parts, capture} =
+      selector.parts
+      |> Enum.with_index()
+      |> Enum.reduce({[], nil}, fn {part, index}, {parts, capture} ->
+        parts = if part.name == "nth", do: add_visible_unless_explicit(parts), else: parts
+        capture = if index == selector[:capture], do: length(parts), else: capture
+        {parts ++ [restrict_nested_to_visible(part)], capture}
+      end)
+
+    parts = if restrict_result, do: add_visible_unless_explicit(parts), else: parts
+    %{parts: parts, capture: capture}
+  end
+
+  # `addVisibleUnlessExplicit`, a closure over `parts` in `restrictToVisible`: returns the new parts.
+  defp add_visible_unless_explicit(parts) do
+    last = parts |> Enum.reverse() |> Enum.find(&(&1.name != "internal:describe" and &1.name != "nth"))
+
+    if last && last.name != "visible",
+      do: parts ++ [%{name: "visible", body: "true", source: "true"}],
+      else: parts
+  end
+
+  defp restrict_nested_to_visible(part) do
+    case part.body do
+      %{parsed: body_parsed} = body ->
+        parsed = restrict_to_visible(body_parsed, false)
+
+        if length(parsed.parts) == length(body_parsed.parts) do
+          part
+        else
+          inner = JSON.encode!(SelectorParser.stringify_selector(parsed))
+
+          source =
+            if body[:distance] == nil,
+              do: inner,
+              else: "#{inner}, #{ClientHelper.number_to_string(body.distance)}"
+
+          %{part | body: %{body | parsed: parsed}, source: source}
+        end
+
+      _ ->
+        part
+    end
+  end
 
   def new(frame, selector, options \\ nil) do
     selector =
@@ -63,6 +113,12 @@ defmodule Playwright.Client.Locator do
     %Playwright.Locator{_frame: frame, _selector: selector}
   end
 
+  def selector_for_query(this) do
+    if !Heap.get(Page.context(Frame.page(this._frame)), :_options)[:locateOnlyVisible],
+      do: this._selector,
+      else: SelectorParser.stringify_selector(restrict_to_visible(SelectorParser.parse_selector(this._selector), true))
+  end
+
   def _wrap_api_call(this, func, options \\ %{}) do
     ChannelOwner._wrap_api_call(this._frame, func, options)
   end
@@ -75,12 +131,12 @@ defmodule Playwright.Client.Locator do
       ChannelOwner.channel_call(
         this._frame,
         :waitForSelector,
-        %{selector: this._selector, strict: true, state: "attached"},
+        %{selector: selector_for_query(this), strict: true, state: "attached"},
         %{signal: options[:signal], timeout: timeout}
       )
 
     handle = ElementHandle.from_nullable(result[:element])
-    if !handle, do: raise("Could not resolve #{this._selector} to DOM Element")
+    if !handle, do: raise("Could not resolve #{selector_for_query(this)} to DOM Element")
 
     try do
       task.(handle, if(deadline != 0, do: deadline - monotonic_time(), else: 0))
@@ -106,29 +162,41 @@ defmodule Playwright.Client.Locator do
   end
 
   def check(this, options \\ %{}) do
-    Frame.check(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.check(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def click(this, options \\ %{}) do
-    Frame.click(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.click(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def dblclick(this, options \\ %{}) do
-    Frame.dblclick(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.dblclick(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
     nil
   end
 
   def dispatch_event(this, type, event_init \\ nil, options \\ nil) do
     event_init = if event_init == nil, do: %{}, else: event_init
-    Frame.dispatch_event(this._frame, this._selector, type, event_init, Map.merge(%{strict: true}, options || %{}))
+
+    Frame.dispatch_event(
+      this._frame,
+      selector_for_query(this),
+      type,
+      event_init,
+      Map.merge(%{strict: true}, options || %{})
+    )
   end
 
   def drag_to(this, target, options \\ %{}) do
-    Frame.drag_and_drop(this._frame, this._selector, target._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.drag_and_drop(
+      this._frame,
+      selector_for_query(this),
+      selector_for_query(target),
+      Map.merge(%{strict: true}, options || %{})
+    )
   end
 
   def drop(this, payload, options \\ %{}) do
-    Frame._drop(this._frame, this._selector, payload, Map.merge(%{strict: true}, options || %{}))
+    Frame._drop(this._frame, selector_for_query(this), payload, Map.merge(%{strict: true}, options || %{}))
   end
 
   @api_call %{title: "Evaluate"}
@@ -140,7 +208,7 @@ defmodule Playwright.Client.Locator do
   end
 
   def evaluate_all(this, page_function, arg \\ nil) do
-    Frame.eval_on_selector_all(this._frame, this._selector, page_function, arg)
+    Frame.eval_on_selector_all(this._frame, selector_for_query(this), page_function, arg)
   end
 
   @api_call %{title: "Evaluate"}
@@ -152,7 +220,7 @@ defmodule Playwright.Client.Locator do
   end
 
   def fill(this, value, options \\ %{}) do
-    Frame.fill(this._frame, this._selector, value, Map.merge(%{strict: true}, options || %{}))
+    Frame.fill(this._frame, selector_for_query(this), value, Map.merge(%{strict: true}, options || %{}))
   end
 
   @api_call %{title: "Clear"}
@@ -163,7 +231,7 @@ defmodule Playwright.Client.Locator do
 
   def _highlight(this) do
     # VS Code extension uses this one, keep it for now.
-    Frame._highlight(this._frame, this._selector)
+    Frame._highlight(this._frame, selector_for_query(this))
   end
 
   def highlight(this, options \\ %{}) do
@@ -174,12 +242,12 @@ defmodule Playwright.Client.Locator do
         do: css_object_to_string(options.style),
         else: options[:style]
 
-    Frame._highlight(this._frame, this._selector, style)
+    Frame._highlight(this._frame, selector_for_query(this), style)
     DisposableStub.new(fn -> hide_highlight(this) end)
   end
 
   def hide_highlight(this) do
-    Frame._hide_highlight(this._frame, this._selector)
+    Frame._hide_highlight(this._frame, selector_for_query(this))
   end
 
   def locator(this, selector_or_locator, options \\ nil) do
@@ -236,11 +304,15 @@ defmodule Playwright.Client.Locator do
   end
 
   def element_handle(this, options \\ nil) do
-    Frame.wait_for_selector(this._frame, this._selector, Map.merge(%{strict: true, state: "attached"}, options || %{}))
+    Frame.wait_for_selector(
+      this._frame,
+      selector_for_query(this),
+      Map.merge(%{strict: true, state: "attached"}, options || %{})
+    )
   end
 
   def element_handles(this) do
-    Frame.query_selector_all(this._frame, this._selector)
+    Frame.query_selector_all(this._frame, selector_for_query(this))
   end
 
   def content_frame(this) do
@@ -283,14 +355,14 @@ defmodule Playwright.Client.Locator do
   end
 
   def focus(this, options \\ nil) do
-    Frame.focus(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.focus(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def blur(this, options \\ nil) do
     ChannelOwner.channel_call(
       this._frame,
       :blur,
-      Map.merge(%{selector: this._selector, strict: true}, options || %{}),
+      Map.merge(%{selector: selector_for_query(this), strict: true}, options || %{}),
       Frame._timeout(this._frame, options)
     )
 
@@ -298,7 +370,7 @@ defmodule Playwright.Client.Locator do
   end
 
   def count(this) do
-    Frame._query_count(this._frame, this._selector)
+    Frame._query_count(this._frame, selector_for_query(this))
   end
 
   def normalize(this) do
@@ -306,7 +378,7 @@ defmodule Playwright.Client.Locator do
       ChannelOwner.channel_call(
         this._frame,
         :resolveSelector,
-        %{selector: this._selector},
+        %{selector: selector_for_query(this)},
         TimeoutSettings.k_no_timeout()
       )
 
@@ -314,51 +386,51 @@ defmodule Playwright.Client.Locator do
   end
 
   def get_attribute(this, name, options \\ nil) do
-    Frame.get_attribute(this._frame, this._selector, name, Map.merge(%{strict: true}, options || %{}))
+    Frame.get_attribute(this._frame, selector_for_query(this), name, Map.merge(%{strict: true}, options || %{}))
   end
 
   def hover(this, options \\ %{}) do
-    Frame.hover(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.hover(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def inner_html(this, options \\ nil) do
-    Frame.inner_html(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.inner_html(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def inner_text(this, options \\ nil) do
-    Frame.inner_text(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.inner_text(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def input_value(this, options \\ nil) do
-    Frame.input_value(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.input_value(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def is_checked(this, options \\ nil) do
-    Frame.is_checked(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.is_checked(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def is_disabled(this, options \\ nil) do
-    Frame.is_disabled(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.is_disabled(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def is_editable(this, options \\ nil) do
-    Frame.is_editable(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.is_editable(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def is_enabled(this, options \\ nil) do
-    Frame.is_enabled(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.is_enabled(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def is_hidden(this, options \\ nil) do
-    Frame.is_hidden(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.is_hidden(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def is_visible(this, options \\ nil) do
-    Frame.is_visible(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.is_visible(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def press(this, key, options \\ %{}) do
-    Frame.press(this._frame, this._selector, key, Map.merge(%{strict: true}, options || %{}))
+    Frame.press(this._frame, selector_for_query(this), key, Map.merge(%{strict: true}, options || %{}))
   end
 
   @api_call %{title: "Screenshot"}
@@ -381,7 +453,7 @@ defmodule Playwright.Client.Locator do
       ChannelOwner.channel_call(
         this._frame,
         :ariaSnapshot,
-        %{mode: options[:mode], selector: this._selector, depth: options[:depth], boxes: options[:boxes]},
+        %{mode: options[:mode], selector: selector_for_query(this), depth: options[:depth], boxes: options[:boxes]},
         Frame._timeout(this._frame, options)
       )
 
@@ -395,7 +467,7 @@ defmodule Playwright.Client.Locator do
       ChannelOwner.channel_call(
         this._frame,
         :ariaSnapshotJSON,
-        %{mode: options[:mode], selector: this._selector, depth: options[:depth], boxes: options[:boxes]},
+        %{mode: options[:mode], selector: selector_for_query(this), depth: options[:depth], boxes: options[:boxes]},
         Frame._timeout(this._frame, options)
       )
 
@@ -414,7 +486,7 @@ defmodule Playwright.Client.Locator do
   end
 
   def select_option(this, values, options \\ %{}) do
-    Frame.select_option(this._frame, this._selector, values, Map.merge(%{strict: true}, options || %{}))
+    Frame.select_option(this._frame, selector_for_query(this), values, Map.merge(%{strict: true}, options || %{}))
   end
 
   @api_call %{title: "Select text"}
@@ -437,19 +509,19 @@ defmodule Playwright.Client.Locator do
   end
 
   def set_input_files(this, files, options \\ %{}) do
-    Frame.set_input_files(this._frame, this._selector, files, Map.merge(%{strict: true}, options || %{}))
+    Frame.set_input_files(this._frame, selector_for_query(this), files, Map.merge(%{strict: true}, options || %{}))
   end
 
   def tap(this, options \\ %{}) do
-    Frame.tap(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.tap(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def text_content(this, options \\ nil) do
-    Frame.text_content(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.text_content(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def type(this, text, options \\ %{}) do
-    Frame.type(this._frame, this._selector, text, Map.merge(%{strict: true}, options || %{}))
+    Frame.type(this._frame, selector_for_query(this), text, Map.merge(%{strict: true}, options || %{}))
   end
 
   def press_sequentially(this, text, options \\ %{}) do
@@ -457,26 +529,27 @@ defmodule Playwright.Client.Locator do
   end
 
   def uncheck(this, options \\ %{}) do
-    Frame.uncheck(this._frame, this._selector, Map.merge(%{strict: true}, options || %{}))
+    Frame.uncheck(this._frame, selector_for_query(this), Map.merge(%{strict: true}, options || %{}))
   end
 
   def all(this) do
-    for i <- 0..(count(this) - 1)//1, do: nth(this, i)
+    locator = new(this._frame, selector_for_query(this))
+    for i <- 0..(count(locator) - 1)//1, do: nth(locator, i)
   end
 
   def all_inner_texts(this) do
-    Frame.eval_on_selector_all(this._frame, this._selector, "ee => ee.map(e => e.innerText)")
+    Frame.eval_on_selector_all(this._frame, selector_for_query(this), "ee => ee.map(e => e.innerText)")
   end
 
   def all_text_contents(this) do
-    Frame.eval_on_selector_all(this._frame, this._selector, "ee => ee.map(e => e.textContent || '')")
+    Frame.eval_on_selector_all(this._frame, selector_for_query(this), "ee => ee.map(e => e.textContent || '')")
   end
 
   def wait_for(this, options \\ nil) do
     ChannelOwner.channel_call(
       this._frame,
       :waitForSelector,
-      Map.merge(%{selector: this._selector, strict: true, omitReturnValue: true}, options || %{}),
+      Map.merge(%{selector: selector_for_query(this), strict: true, omitReturnValue: true}, options || %{}),
       Frame._timeout(this._frame, options)
     )
 
@@ -488,7 +561,7 @@ defmodule Playwright.Client.Locator do
       this._frame,
       :waitForFunction,
       %{
-        selector: this._selector,
+        selector: selector_for_query(this),
         strict: true,
         expression: page_function,
         # isFunction: typeof pageFunction === 'function',  -- not ported: page functions are JS source
@@ -501,7 +574,7 @@ defmodule Playwright.Client.Locator do
   end
 
   def _expect(this, expression, options) do
-    Frame._expect(this._frame, expression, Map.put(options, :selector, this._selector))
+    Frame._expect(this._frame, expression, Map.put(options, :selector, selector_for_query(this)))
   end
 
   @doc false

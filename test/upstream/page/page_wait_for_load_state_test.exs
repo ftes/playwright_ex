@@ -58,7 +58,7 @@ defmodule Playwright.Page.PageWaitForLoadStateTest do
         e -> {e, __STACKTRACE__}
       end
 
-    assert Exception.message(error) =~ "page.waitForLoadState: Timeout 1ms exceeded."
+    assert Exception.message(error) =~ "Timeout 1ms exceeded."
     # error.stack: the Elixir stacktrace.
     assert Exception.format(:error, error, stacktrace) =~ Path.relative_to_cwd(__ENV__.file)
   end

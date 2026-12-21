@@ -20,15 +20,11 @@ defmodule Playwright.Library.BrowsercontextAddCookiesTest do
 
   defp header(conn, name), do: List.first(Plug.Conn.get_req_header(conn, name))
 
-  defp windows?, do: match?({:win32, _}, :os.type())
   defp linux?, do: match?({:unix, :linux}, :os.type())
   defp darwin?, do: match?({:unix, :darwin}, :os.type())
 
   # `new Set(cookies)` equality: order-insensitive.
   defp sort_by_name(cookies), do: Enum.sort_by(cookies, & &1.name)
-
-  # `(browserName === 'webkit' && isWindows && channel !== 'webkit-wsl') ? 'None' : x` (no channel here).
-  defp same_site(browser_name, value), do: if(browser_name == "webkit" and windows?(), do: "None", else: value)
 
   test "CO-019 should work @smoke", %{context: context, page: page, server: server} do
     Page.goto!(page, server.empty_page)
@@ -162,7 +158,7 @@ defmodule Playwright.Library.BrowsercontextAddCookiesTest do
             expires: -1,
             httpOnly: false,
             secure: false,
-            sameSite: same_site(browser_name, "Lax")
+            sameSite: "Lax"
           },
           %{
             name: "same-site-strict",
@@ -172,7 +168,7 @@ defmodule Playwright.Library.BrowsercontextAddCookiesTest do
             expires: -1,
             httpOnly: false,
             secure: false,
-            sameSite: same_site(browser_name, "Strict")
+            sameSite: "Strict"
           }
         ]
 
@@ -400,13 +396,20 @@ defmodule Playwright.Library.BrowsercontextAddCookiesTest do
                sameSite: default_same_site_cookie_value(browser_name)
              }
            ]
+
+    BrowserContext.add_cookies!(context, [%{url: server.prefix <> "/foo/bar", name: "default-path", value: "test"}])
+    assert Enum.find(BrowserContext.cookies!(context), &(&1.name == "default-path")).path == "/foo"
+
+    assert BrowserContext.cookies!(context, server.prefix <> "/foo") |> Enum.map(& &1.name) |> Enum.sort() == [
+             "default-path",
+             "defaults"
+           ]
   end
 
   test "CO-033 should set a cookie with a path", %{
     context: context,
     page: page,
-    server: server,
-    browser_name: browser_name
+    server: server
   } do
     Page.goto!(page, server.prefix <> "/grid.html")
 
@@ -429,7 +432,7 @@ defmodule Playwright.Library.BrowsercontextAddCookiesTest do
                expires: -1,
                httpOnly: false,
                secure: false,
-               sameSite: same_site(browser_name, "Lax")
+               sameSite: "Lax"
              }
            ]
 
@@ -496,8 +499,7 @@ defmodule Playwright.Library.BrowsercontextAddCookiesTest do
   test "CO-038 should set a cookie on a different domain", %{
     context: context,
     page: page,
-    server: server,
-    browser_name: browser_name
+    server: server
   } do
     Page.goto!(page, server.empty_page)
 
@@ -521,7 +523,7 @@ defmodule Playwright.Library.BrowsercontextAddCookiesTest do
                expires: -1,
                httpOnly: false,
                secure: true,
-               sameSite: same_site(browser_name, "Lax")
+               sameSite: "Lax"
              }
            ]
   end

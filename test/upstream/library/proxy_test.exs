@@ -80,19 +80,11 @@ defmodule Playwright.Library.ProxyTest do
         @tag additional_bypass: additional_bypass, target: target
         # it.skip(browserName === 'webkit' && platform === 'darwin' && ... && additionalBypass, 'Mac webkit does not proxy localhost when bypass rules are set.');
         @tag skip:
-               (cond do
-                  not (@browser_name == "webkit" and match?({:unix, :darwin}, :os.type())) ->
-                    nil
-
-                  target not in ["localhost", "127.0.0.1"] ->
-                    "env: Mac webkit (macOS 26) does not proxy the link-local 169.254.3.4 (upstream client too)"
-
-                  additional_bypass ->
-                    "upstream skip: Mac webkit does not proxy localhost when bypass rules are set."
-
-                  true ->
-                    "env: Mac webkit (macOS 26) bypasses the proxy for localhost and 127.0.0.1 (upstream client too)"
-                end)
+               if(
+                 @browser_name == "webkit" and match?({:unix, :darwin}, :os.type()) and
+                   target in ["localhost", "127.0.0.1"] and additional_bypass,
+                 do: "upstream skip: Mac webkit does not proxy localhost when bypass rules are set."
+               )
         test "PR-005 #{description}", %{
           browser_type: browser_type,
           server: server,

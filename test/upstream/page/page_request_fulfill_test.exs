@@ -440,16 +440,40 @@ defmodule Playwright.Page.PageRequestFulfillTest do
   test "RO-116 should fulfill json", %{page: page, server: server} do
     Page.goto!(page, server.empty_page)
 
-    Page.route!(page, "**/data.json", fn route ->
-      Route.fulfill(route, status: 201, headers: %{"foo" => "bar"}, json: %{bar: "baz"})
-    end)
+    cases = for json <- [%{bar: "baz"}, 1, :null, false, 0, ""], do: {[json: json], "application/json"}
 
-    response_promise = Page.wait_for_response(page, "**/*")
-    body = Page.evaluate!(page, "() => fetch('./data.json').then(r => r.text())")
-    response = Promise.await!(response_promise)
-    assert Response.status(response) == 201
-    assert Response.headers(response)["content-type"] == "application/json"
-    assert body == ~s({"bar":"baz"})
+    for {options, content_type} <-
+          cases ++
+            [
+              {[json: %{bar: "baz"}, headers: %{"content-type" => "application/problem+json"}],
+               "application/problem+json"},
+              {[json: %{bar: "baz"}, headers: %{"Content-Type" => "application/problem+json"}],
+               "application/problem+json"},
+              {[
+                 json: %{bar: "baz"},
+                 headers: %{"Content-Type" => "application/problem+json"},
+                 content_type: "text/plain"
+               ], "text/plain"}
+            ] do
+      Page.route!(
+        page,
+        "**/data.json",
+        fn route ->
+          Route.fulfill!(
+            route,
+            Keyword.merge(options, status: 201, headers: Map.merge(%{"foo" => "bar"}, options[:headers] || %{}))
+          )
+        end,
+        times: 1
+      )
+
+      response_promise = Page.wait_for_response(page, "**/data.json")
+      body = Page.evaluate!(page, "() => fetch('./data.json').then(r => r.text())")
+      response = Promise.await!(response_promise)
+      assert Response.status(response) == 201
+      assert Response.headers(response)["content-type"] == content_type
+      assert body == Playwright.Client.ClientHelper.json_stringify(options[:json])
+    end
   end
 
   test "RO-117 should fulfill with gzip and readback", %{page: page, server: server} do

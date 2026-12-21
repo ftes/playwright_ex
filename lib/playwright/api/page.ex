@@ -101,7 +101,7 @@ defmodule Playwright.Page do
 
   > #### Note {: .info}
   >
-  > When no [`Page.on(:dialog)`](Playwright.Page.html#module-dialog) or [`BrowserContext.on(:dialog)`](Playwright.BrowserContext.html#module-dialog) listeners are present, all dialogs are automatically dismissed.
+  > When no [`Page.on(:dialog)`](Playwright.Page.html#module-dialog) or [`BrowserContext.on(:dialog)`](Playwright.BrowserContext.html#module-dialog) listeners are present, all dialogs are automatically dismissed, except `beforeunload` dialogs, which are automatically accepted.
 
   ### `:dialog_closed`
 
@@ -1740,6 +1740,8 @@ defmodule Playwright.Page do
 
   @doc ~S"""
   Allows locating input elements by the text of the associated `<label>` or `aria-labelledby` element, or by the `aria-label` attribute.
+
+  Associated `<label>` elements are also supported for form-associated custom elements.
 
   **Usage**
 

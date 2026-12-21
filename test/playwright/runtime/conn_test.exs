@@ -123,7 +123,40 @@ defmodule Playwright.RuntimeConnTest do
       assert Page.evaluate!(page, "fetch('/data').then(r => r.text())") == "from handler"
     end
 
-    test "remove_all_listeners waits: the first to return leaves the second's rejection handler", %{
+    # EE-032: ignore only the invocations in the snapshot, even for the same event name.
+    test "ignoreErrors leaves unrelated and later listener errors observable", %{page: page} do
+      test = self()
+      release = RuntimePromise.new(page)
+      EventEmitter.on_sync(page, "error", &send(test, {:listener_error, &1.message}))
+
+      handler = fn message ->
+        fn _ ->
+          send(test, {:started, message, self()})
+          Promise.await!(release)
+          raise message
+        end
+      end
+
+      EventEmitter.on(page, "console", handler.("old"))
+      EventEmitter.on(page, "other", handler.("other"))
+      EventEmitter.emit(page, "console")
+      EventEmitter.emit(page, "other")
+      assert_receive {:started, "old", old}
+      assert_receive {:started, "other", _}
+      monitor = Process.monitor(old)
+      EventEmitter.remove_all_listeners(page, "console", behavior: "ignoreErrors")
+      EventEmitter.on(page, "console", handler.("new"))
+      EventEmitter.emit(page, "console")
+      assert_receive {:started, "new", _}
+
+      RuntimePromise.resolve(release, nil)
+      assert_receive {:listener_error, "other"}
+      assert_receive {:listener_error, "new"}
+      assert_receive {:DOWN, ^monitor, :process, ^old, :normal}
+      refute_received {:listener_error, "old"}
+    end
+
+    test "remove_all_listeners rejects only the wait for the failing listener's type", %{
       page: page,
       server: server
     } do
@@ -135,6 +168,7 @@ defmodule Playwright.RuntimeConnTest do
       Page.on(page, :console, fn _ ->
         RuntimePromise.resolve(reached_console, nil)
         Promise.await!(release_console)
+        raise "Error in console handler"
       end)
 
       Page.on(page, :request, fn _ ->
@@ -148,18 +182,14 @@ defmodule Playwright.RuntimeConnTest do
       Page.goto!(page, server.empty_page)
       Promise.await!(reached_request)
 
-      handler = fn -> Playwright.Runtime.Heap.get(page, :_rejectionHandler) end
       wait_console = RuntimePromise.async(fn -> Page.remove_all_listeners!(page, :console, behavior: :wait) end)
-      wait_until(fn -> handler.() != nil end)
-      console_handler = handler.()
       wait_request = RuntimePromise.async(fn -> Page.remove_all_listeners!(page, :request, behavior: :wait) end)
-      wait_until(fn -> handler.() != console_handler end)
 
+      # The console wait settles while the request handler still runs.
       RuntimePromise.resolve(release_console, nil)
-      assert {:ok, _} = Promise.await(wait_console)
+      assert {:error, %RuntimeError{message: "Error in console handler"}} = Promise.await(wait_console)
       RuntimePromise.resolve(release_request, nil)
-      assert {:error, error} = Promise.await(wait_request)
-      assert Exception.message(error) =~ "Error in request handler"
+      assert {:error, %RuntimeError{message: "Error in request handler"}} = Promise.await(wait_request)
     end
 
     test "console event before evaluate returns, 100 times", %{page: page, server: server} do

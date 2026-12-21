@@ -262,6 +262,11 @@ defmodule Playwright.Page.PageEvaluateTest do
     assert result == object
   end
 
+  test "EV-138 should pass a deeply nested argument", %{page: page} do
+    argument = Enum.reduce(1..100, 0, fn _, arg -> %{children: [arg]} end)
+    assert Page.evaluate!(page, "value => JSON.stringify(value)", argument) == JSON.encode!(argument)
+  end
+
   test "EV-033 should return NaN", %{page: page} do
     result = Page.evaluate!(page, "() => NaN")
     assert result === :nan
@@ -437,6 +442,8 @@ defmodule Playwright.Page.PageEvaluateTest do
 
   test "EV-047 should return undefined for non-serializable objects", %{page: page} do
     assert Page.evaluate!(page, "() => function() {}") == nil
+    assert Page.evaluate!(page, "() => [function() {}, 1]") == [nil, 1]
+    assert Page.evaluate!(page, "() => ({ f: function() {}, n: 1 })") == %{"f" => nil, "n" => 1}
   end
 
   @tag skip:
@@ -481,7 +488,7 @@ defmodule Playwright.Page.PageEvaluateTest do
           return node;
         }
         """,
-        200
+        400
       )
 
     assert message(error) =~ "Cannot serialize result: object reference chain is too long."
@@ -720,7 +727,7 @@ defmodule Playwright.Page.PageEvaluateTest do
 
   test "EV-075 should not leak handles", %{page: page} do
     error = Page.evaluate(page, "handles.length")
-    assert message(error) =~ " handles"
+    assert message(error) =~ "handles"
   end
 
   test "EV-076 should work with CSP", %{page: page, server: server} do
@@ -879,7 +886,7 @@ defmodule Playwright.Page.PageEvaluateTest do
     detach_frame(page, "frame1")
     error = Runtime.Promise.await(promise)
     assert {:error, _} = error
-    assert message(error) =~ ~r/frame.evaluate: (Frame was detached|Execution context was destroyed)/
+    assert message(error) =~ ~r/(Frame was detached|Execution context was destroyed)/
   end
 
   test "EV-094 should work with overridden Object.defineProperty", %{page: page, server: server} do

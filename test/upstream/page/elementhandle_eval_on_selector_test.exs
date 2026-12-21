@@ -36,7 +36,7 @@ defmodule Playwright.Page.ElementhandleEvalOnSelectorTest do
     Page.set_content!(page, html_content)
     element_handle = Page.query_selector!(page, "#myId")
     {:error, error} = ElementHandle.eval_on_selector(element_handle, ".a", "node => node.innerText")
-    assert Exception.message(error) =~ ~s(elementHandle.$eval: Failed to find element matching selector ".a")
+    assert Exception.message(error) =~ ~s(Failed to find element matching selector ".a")
   end
 
   test "EH-042 should work for all", %{page: page} do

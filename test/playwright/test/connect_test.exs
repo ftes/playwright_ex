@@ -127,7 +127,14 @@ defmodule Playwright.Test.ConnectTest do
     [header] = Plug.Conn.get_req_header(request, "x-playwright-launch-options")
     assert Plug.Conn.get_req_header(request, "foo") == ["bar"]
     assert header =~ ~S(Zo\u00eb \ud83d\ude00)
-    assert JSON.decode!(header) == %{"headless" => true, "slowMo" => 1, "env" => %{"NAME" => "Zoë 😀"}, "timeout" => 0}
+
+    assert JSON.decode!(header) == %{
+             "headless" => true,
+             "slowMo" => 1,
+             "env" => [%{"name" => "NAME", "value" => "Zoë 😀"}],
+             "ignoreAllDefaultArgs" => false,
+             "timeout" => 0
+           }
 
     headers = %{"x-playwright-launch-options" => "{}"}
     assert_connect_closed(server, fn -> browser(launch_options, Keyword.put(connect_options, :headers, headers)) end)

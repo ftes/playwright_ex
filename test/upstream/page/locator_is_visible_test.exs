@@ -14,7 +14,7 @@ defmodule Playwright.Page.LocatorIsVisibleTest do
   @moduletag :page
 
   test "LO-115 isVisible and isHidden should work", %{page: page} do
-    Page.set_content!(page, "<div>Hi</div><span></span>")
+    Page.set_content!(page, ~s(<div>Hi</div><span></span><form><input name="checkVisibility"></form>))
 
     div = Page.locator(page, "div")
     assert Locator.is_visible!(div) == true
@@ -30,6 +30,7 @@ defmodule Playwright.Page.LocatorIsVisibleTest do
 
     assert Page.is_visible!(page, "no-such-element") == false
     assert Page.is_hidden!(page, "no-such-element") == true
+    assert Locator.is_visible!(Page.locator(page, "form")) == true
   end
 
   test "LO-116 isVisible should be true for opacity:0", %{page: page} do

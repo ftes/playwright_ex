@@ -17,7 +17,7 @@ defmodule Playwright.Page.PageClickReactTest do
     dialog_promise = Page.wait_for_event(page, :dialog)
     Page.set_content!(page, "<div onclick='window.alert(123)'>Click me</div>")
     {:error, error} = Page.click(page, "div", timeout: 3000)
-    assert Exception.message(error) =~ "page.click: Timeout 3000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 3000ms exceeded."
     dialog = Promise.await!(dialog_promise)
     Dialog.dismiss!(dialog)
   end

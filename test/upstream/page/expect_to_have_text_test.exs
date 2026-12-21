@@ -214,6 +214,15 @@ defmodule Playwright.Page.ExpectToHaveTextTest do
       assert error.message =~ "Received: \"Text content"
     end
 
+    test "EX-329 should preserve received text when negated normalized matches fail", %{page: page} do
+      Page.set_content!(page, "<div id=node>Text   content</div>")
+      locator = Page.locator(page, "#node")
+      {:error, error} = Expect.not_to_have_text(locator, "Text content", timeout: 1000)
+      assert error.message =~ "Received: \"Text   content\"\n"
+      {:error, error} = Expect.not_to_contain_text(locator, "text", ignore_case: true, timeout: 1000)
+      assert error.message =~ "Received string: \"Text   content\"\n"
+    end
+
     test "EX-290 should work when selector does not match", %{page: page} do
       Page.set_content!(page, "<div>hello</div>")
       {:error, error} = Expect.not_to_have_text(Page.locator(page, "span"), "hello", timeout: 1000)

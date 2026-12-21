@@ -17,7 +17,7 @@ defmodule Playwright.Client.HarRouter do
   defstruct [:_localUtils, :_harId, :_notFoundAction, :_options]
 
   def create(local_utils, file, not_found_action, options) do
-    result = LocalUtils.har_open(local_utils, %{file: file})
+    result = LocalUtils.har_open(local_utils, %{file: Path.expand(file)})
     if result[:error], do: raise(result.error)
     new(local_utils, result.harId, not_found_action, options)
   end

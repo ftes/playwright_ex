@@ -18,8 +18,6 @@ defmodule Playwright.Library.Defaultbrowsercontext1Test do
 
   defp header(conn, name), do: List.first(Plug.Conn.get_req_header(conn, name))
 
-  defp windows?, do: match?({:win32, _}, :os.type())
-
   test "DC-001 context.cookies() should work @smoke", %{
     server: server,
     launch_persistent: launch_persistent,
@@ -54,8 +52,7 @@ defmodule Playwright.Library.Defaultbrowsercontext1Test do
 
   test "DC-002 context.addCookies() should work", %{
     server: server,
-    launch_persistent: launch_persistent,
-    browser_name: browser_name
+    launch_persistent: launch_persistent
   } do
     %{page: page} = launch_persistent.([])
     Page.goto!(page, server.empty_page)
@@ -75,7 +72,7 @@ defmodule Playwright.Library.Defaultbrowsercontext1Test do
                expires: -1,
                httpOnly: false,
                secure: false,
-               sameSite: if(browser_name == "webkit" and windows?(), do: "None", else: "Lax")
+               sameSite: "Lax"
              }
            ]
   end

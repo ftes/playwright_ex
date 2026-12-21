@@ -259,14 +259,14 @@ defmodule Playwright.Examples.LocatorTest do
 
   example "Locator.last",
     js: ~S"""
-    const banana = await page.getByRole('listitem').last();
+    const banana = page.getByRole('listitem').last();
     """ do
     banana = Page.get_by_role(page, :listitem) |> Locator.last()
   end
 
   example "Locator.nth",
     js: ~S"""
-    const banana = await page.getByRole('listitem').nth(2);
+    const banana = page.getByRole('listitem').nth(2);
     """ do
     banana = Page.get_by_role(page, :listitem) |> Locator.nth(2)
   end
@@ -607,13 +607,13 @@ defmodule Playwright.Examples.LocatorTest do
   example "Locator.selectOption",
     js: ~S"""
     // single selection matching the value or label
-    element.selectOption('blue');
+    await element.selectOption('blue');
 
     // single selection matching the label
-    element.selectOption({ label: 'Blue' });
+    await element.selectOption({ label: 'Blue' });
 
     // multiple selection for red, green and blue options
-    element.selectOption(['red', 'green', 'blue']);
+    await element.selectOption(['red', 'green', 'blue']);
     """,
     html: """
     <select multiple>

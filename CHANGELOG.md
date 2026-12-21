@@ -11,6 +11,14 @@ is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+Drives [Playwright 1.66.1](https://github.com/microsoft/playwright/releases/tag/v1.66.1), on
+Node 26.15.1.
+
+### Added
+
+- `locate_only_visible: true` restricts locator queries in a browser context to visible elements.
+- `BrowserContext.new_page/2` accepts `background: true`. Chromium screencasts can record MP4.
+
 ### Fixed
 
 - Match JavaScript when capitalizing an initial Unicode character, truncating with an

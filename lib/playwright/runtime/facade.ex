@@ -44,6 +44,7 @@ defmodule Playwright.Runtime.Facade do
     Playwright.ExpectError,
     # JS `new Error(message)` and the protocol's `ValidationError`, thrown by the client.
     RuntimeError,
+    Playwright.Isomorphic.CssParser.InvalidSelectorError,
     Playwright.Protocol.ValidatorPrimitives.ValidationError,
     # `JSON.parse` and `fs` errors.
     JSON.DecodeError,

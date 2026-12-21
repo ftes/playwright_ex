@@ -103,6 +103,7 @@ defmodule Playwright do
       isMobile: :is_mobile,
       javaScriptEnabled: :java_script_enabled,
       locale: :locale,
+      locateOnlyVisible: :locate_only_visible,
       logger: :logger,
       offline: :offline,
       permissions: :permissions,

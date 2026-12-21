@@ -84,6 +84,7 @@ defmodule Playwright.Root do
               | Playwright.ExpectError.t()
               | %RuntimeError{}
               | %Playwright.Protocol.ValidatorPrimitives.ValidationError{}
+              | %Playwright.Isomorphic.CssParser.InvalidSelectorError{}
               | %JSON.DecodeError{}
               | %File.Error{}
 

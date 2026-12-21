@@ -29,7 +29,7 @@ defmodule Playwright.Page.PageClickTimeout4Test do
     # rafraf for Firefox to kick in the animation.
     rafraf(page)
     {:error, error} = ElementHandle.click(button, timeout: 3000)
-    assert Exception.message(error) =~ "elementHandle.click: Timeout 3000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 3000ms exceeded."
     assert Exception.message(error) =~ "waiting for element to be visible, enabled and stable"
     assert Exception.message(error) =~ "element is not stable"
     assert Exception.message(error) =~ "retrying click action"

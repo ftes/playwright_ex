@@ -50,7 +50,7 @@ defmodule Playwright.Utils.Comparators do
   const [mimeType, actualPath, expectedPath, options, diffPath] = args;
   const result = utils.getComparator(mimeType)(fs.readFileSync(actualPath), fs.readFileSync(expectedPath), JSON.parse(options));
   if (result && result.diff)
-    fs.writeFileSync(diffPath, result.diff);
+    fs.writeFileSync(diffPath, result.diff());
   out(result ? { errorMessage: result.errorMessage, diff: !!result.diff } : null);
   """
 

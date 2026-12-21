@@ -82,8 +82,8 @@ defmodule Playwright.Test.JSONFormatterTest do
     file = Path.relative_to(__ENV__.file, Path.join(File.cwd!(), "test"))
     # The first project's specs first (the default project, `""`, has `waits`), as upstream merges them.
     assert [%{"file" => ^file, "specs" => [waits, pays]}] = report["suites"]
-    # Without `parameterize:` order, by name: the first project's `ok`, as upstream merges them.
-    assert %{"title" => "pays", "ok" => true, "tests" => [a, b]} = pays
+    # Without `parameterize:` order, by name. A failure in either project fails the spec.
+    assert %{"title" => "pays", "ok" => false, "tests" => [a, b]} = pays
     assert %{"projectName" => "b", "status" => "unexpected", "results" => [result]} = b
     assert %{"projectName" => "a", "status" => "expected"} = a
 
@@ -104,7 +104,7 @@ defmodule Playwright.Test.JSONFormatterTest do
     assert %{"status" => "flaky", "results" => [%{"retry" => 1}]} = test
   end
 
-  test "a spec's tests are in the order of `parameterize:`, its `ok` and `id` the first project's" do
+  test "a spec keeps parameterize order and the first project's id, and fails if any project fails" do
     project = &Playwright.Test.parameters(name: &1)
     projects = Playwright.Test.JSONFormatterTest.Projects
 
@@ -117,15 +117,14 @@ defmodule Playwright.Test.JSONFormatterTest do
 
     b = test_struct("test pays", module: projects, parameters: project.("b"))
 
-    # As upstream's: the first project's spec, the later's tests added, though one failed.
     spec = fn tests ->
       assert %{"suites" => [%{"specs" => [%{"ok" => ok, "id" => id, "tests" => tests}]}]} = report = report(tests)
       assert Enum.map(report["config"]["projects"], & &1["name"]) == ["b", "a"]
       {ok, id, Enum.map(tests, & &1["projectName"])}
     end
 
-    assert {true, id, ["b", "a"]} = spec.([a, b])
-    assert spec.([b, a]) == {true, id, ["b", "a"]}
+    assert {false, id, ["b", "a"]} = spec.([a, b])
+    assert spec.([b, a]) == {false, id, ["b", "a"]}
 
     # A module without `parameterize:` has the default project, first.
     assert %{"config" => %{"projects" => projects}} = report([a, test_struct("test waits", line: 20), b])

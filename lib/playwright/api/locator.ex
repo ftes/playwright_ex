@@ -202,6 +202,8 @@ defmodule Playwright.Locator do
      2. Does not wait for an element matching the locator, and fails when no elements match.
      3. Includes snapshots of `<iframe>`s inside the target.
      4. Can omit names that repeat printed descendants, such as a heading containing a link. Names that identify dialogs, landmarks, groups, tables and table headers are retained.
+     5. Shortens link URLs relative to `document.baseURI` when possible, otherwise uses a path starting with `/` for links on the same origin, or a full URL. Query strings and fragments are preserved, so resolving the printed URL against `document.baseURI` gives the original target.
+     6. Includes `/baseURI` on iframe nodes for resolving links inside each iframe. For the top-level document, the base URI is normally the page URL.
 
   *Since Playwright 1.49.*
 
@@ -279,8 +281,9 @@ defmodule Playwright.Locator do
   * `name` Accessible name of the element, if any.
   * `text` Text content of the element when it is the only child, or the content of a static text fragment.
   * `children` Child nodes and text fragments.
-  * Boolean and value properties for element state flags: `checked`, `disabled`, `expanded`, `active`, `invalid`, `level`, `pressed` and `selected`.
+  * Boolean and value properties for element state flags: `checked`, `disabled`, `expanded`, `active`, `invalid`, `level`, `pressed`, `required` and `selected`.
   * Additional element properties, for example `url` for links and `placeholder` for text boxes.
+  * `baseURI` Base URI of an iframe document in AI-optimized snapshots, used to resolve links in its children.
   * `ref` Element reference for AI-optimized snapshots.
   * `cursor` Set to `"pointer"` for clickable elements in AI-optimized snapshots.
   * `box` Bounding box of the element when `:boxes` is set.
@@ -1763,6 +1766,8 @@ defmodule Playwright.Locator do
 
   @doc ~S"""
   Allows locating input elements by the text of the associated `<label>` or `aria-labelledby` element, or by the `aria-label` attribute.
+
+  Associated `<label>` elements are also supported for form-associated custom elements.
 
   **Usage**
 

@@ -165,4 +165,42 @@ defmodule Playwright.Page.PageEventPopupTest do
     popup = Page.expect_popup!(page, fn -> Frame.evaluate!(frame, "() => window.open('')") end)
     assert popup
   end
+
+  @tag skip:
+         if(@browser_name == "chromium" and System.get_env("HEADED") != "1",
+           do: "upstream fixme: no site isolation in headless shell"
+         )
+  test "PO-030 should finish loading after opening a popup while a cross-site iframe is loading", %{
+    page: page,
+    server: server
+  } do
+    test = self()
+
+    Playwright.TestServer.set_route(server, "/frame.html", fn conn ->
+      send(test, {:frame, self()})
+
+      receive do
+        :finish ->
+          conn
+          |> Plug.Conn.put_resp_header("content-type", "text/html")
+          |> Plug.Conn.send_resp(200, "<body>frame</body>")
+      end
+    end)
+
+    Playwright.TestServer.set_route(server, "/opener.html", fn conn ->
+      conn
+      |> Plug.Conn.put_resp_header("content-type", "text/html")
+      |> Plug.Conn.send_resp(
+        200,
+        ~s|<iframe src="#{server.cross_process_prefix}/frame.html"></iframe><script>window.open('#{server.empty_page}')</script>|
+      )
+    end)
+
+    popup = Page.expect_popup!(page, fn -> Page.goto!(page, server.prefix <> "/opener.html", wait_until: "commit") end)
+    assert_receive {:frame, pid}
+    send(pid, :finish)
+    Page.wait_for_load_state!(popup, "load")
+    Page.wait_for_load_state!(page, "load")
+    assert Page.evaluate!(page, "() => document.readyState") == "complete"
+  end
 end

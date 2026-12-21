@@ -57,6 +57,11 @@ defmodule Playwright.Library.TracingTest do
     Keyboard.insert_text!(Page.keyboard(page), "abc")
     Page.goto!(page, server.prefix <> "/input/fileupload.html")
     Locator.set_input_files!(Page.locator(page, ~s(input[type="file"])), asset.("file-to-upload.txt"))
+    input = Page.query_selector!(page, ~s(input[type="file"]))
+    Playwright.ElementHandle.set_input_files!(input, asset.("file-to-upload.txt"))
+    Page.add_locator_handler!(page, Page.locator(page, "dialog"), fn -> nil end)
+    Page.add_locator_handler!(page, Page.locator(page, "dialog"), fn -> nil end)
+    Page.remove_locator_handler!(page, Page.locator(page, "dialog"))
     # Give it some time to produce screenshots.
     Page.wait_for_timeout!(page, 2000)
     Page.close!(page)
@@ -74,6 +79,11 @@ defmodule Playwright.Library.TracingTest do
              ~s(Insert "abc"),
              "Navigate #{host(server)}/input/fileupload.html",
              ~s{Set input files locator('input[type="file"]')},
+             ~s{Query selector locator('input[type="file"]')},
+             "Set input files",
+             "Register locator handler locator('dialog')",
+             "Register locator handler locator('dialog')",
+             "Unregister locator handler",
              "Wait for timeout",
              "Close page"
            ]
@@ -98,6 +108,9 @@ defmodule Playwright.Library.TracingTest do
 
     assert script
     assert script["snapshot"]["response"]["content"]["_file"] == nil
+    assert script["snapshot"]["response"]["bodySize"] > 0
+    assert script["snapshot"]["response"]["headersSize"] > 0
+    # fetchedBodies  -- not ported: toImplInWorkerScope (server internals)
   end
 
   @tag :tmp_dir

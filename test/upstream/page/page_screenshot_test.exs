@@ -191,6 +191,25 @@ defmodule Playwright.Page.PageScreenshotTest do
       to_match_snapshot(screenshot, "screenshot-grid-fullpage.png")
     end
 
+    test "SS-097 should take fullPage screenshots of SVG documents", %{page: page, server: server} do
+      Page.set_viewport_size!(page, %{width: 500, height: 500})
+
+      TestServer.set_route(server, "/full-page.svg", fn conn ->
+        conn
+        |> Plug.Conn.put_resp_header("content-type", "image/svg+xml")
+        |> Plug.Conn.send_resp(
+          200,
+          ~s(<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000"><rect width="800" height="1000" fill="orange"/></svg>)
+        )
+      end)
+
+      Page.goto!(page, server.prefix <> "/full-page.svg")
+      svg = decode_image(:png, Page.screenshot!(page, full_page: true))
+      assert svg.width == 800
+      assert svg.height == 1000
+      assert binary_part(svg.data, byte_size(svg.data), -4) == <<255, 165, 0, 255>>
+    end
+
     test "SS-012 should take fullPage screenshots and mask elements outside of it", %{page: page, server: server} do
       # annotation: issue https://github.com/microsoft/playwright/issues/30770
       Page.set_viewport_size!(page, %{width: 500, height: 500})
@@ -759,6 +778,27 @@ defmodule Playwright.Page.PageScreenshotTest do
   end
 
   describe "page screenshot animations" do
+    test "SS-098 should preserve scroll animation progress during screenshots", %{page: page} do
+      Page.set_content!(page, """
+      <style>
+        @keyframes reveal { from { opacity: 0 } to { opacity: 1 } }
+        body { timeline-scope: --progress; }
+        #scroller { width: 100px; overflow-x: auto; scroll-timeline: --progress x; }
+        #content { width: 200px; height: 20px; }
+        #indicator { width: 40px; height: 40px; background: red;
+          animation: reveal linear both; animation-timeline: --progress; }
+      </style>
+      <div id="scroller"><div id="content"></div></div>
+      <div id="indicator"></div>
+      """)
+
+      rafraf(page)
+      expected = Page.screenshot!(page, animations: "allow")
+      actual = Page.screenshot!(page, animations: "disabled")
+      assert compare_pngs(actual, expected) == nil
+      assert Page.screenshot!(page, animations: "allow") == expected
+    end
+
     test "SS-052 should not capture infinite css animation", %{page: page, server: server} do
       Page.goto!(page, server.prefix <> "/rotate-z.html")
       div = Page.locator(page, "div")

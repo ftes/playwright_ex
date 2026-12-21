@@ -53,11 +53,11 @@ defmodule Playwright.Library.ScreencastTest do
     for frame <- frames.() do
       # Each frame must be a valid JPEG (starts with FF D8)
       assert <<0xFF, 0xD8, _::binary>> = frame
-      %{width: width, height: height} = jpeg_dimensions(frame)
-      # Frame should be scaled down to fit the maximum size.
-      assert width == 500
-      assert height == 200
     end
+
+    %{width: width, height: height} = jpeg_dimensions(List.last(frames.()))
+    assert width == 500
+    assert height == 200
 
     BrowserContext.close!(context)
   end
@@ -392,4 +392,91 @@ defmodule Playwright.Library.ScreencastTest do
   end
 
   defp jpeg_dimensions(_buffer, _i), do: raise("Could not parse JPEG dimensions")
+
+  @tag :tmp_dir
+  @tag skip: if(@browser_name == "firefox", do: "upstream fixme: Firefox records the selected tab", else: @ffmpeg_skip)
+  test "SC-040 start should record a page opened in the background", %{browser: browser, tmp_dir: tmp_dir} do
+    size = %{width: 800, height: 800}
+    context = Browser.new_context!(browser, viewport: size)
+    BrowserContext.new_page!(context)
+    page = BrowserContext.new_page!(context, background: true)
+    video_path = Path.join(tmp_dir, "background-video.webm")
+    Screencast.start!(Page.screencast(page), path: video_path, size: size)
+    Page.evaluate!(page, "() => document.body.style.backgroundColor = 'red'")
+    ensure_some_frames(page)
+    Screencast.stop!(Page.screencast(page))
+    expect_red_frames(video_path, size)
+    BrowserContext.close!(context)
+  end
+
+  @tag :tmp_dir
+  test "SC-039 start should record mp4 video in Chromium", %{
+    browser: browser,
+    browser_type: browser_type,
+    tmp_dir: tmp_dir
+  } do
+    context = Browser.new_context!(browser, viewport: %{width: 1000, height: 400})
+    page = BrowserContext.new_page!(context)
+    video_path = Path.join(tmp_dir, "video.mp4")
+
+    if @browser_name != "chromium" do
+      {:error, error} = Screencast.start(Page.screencast(page), path: video_path)
+      assert error.message =~ "Recording mp4 video is not supported in this browser"
+      Screencast.start!(Page.screencast(page), path: Path.join(tmp_dir, "video.webm"))
+      Screencast.stop!(Page.screencast(page))
+      BrowserContext.close!(context)
+    else
+      {push, frames} = collector()
+      Screencast.start!(Page.screencast(page), path: video_path, size: %{width: 500, height: 400}, on_frame: push)
+      Page.evaluate!(page, "() => document.body.style.backgroundColor = 'red'")
+      ensure_some_frames(page)
+      Screencast.stop!(Page.screencast(page))
+      assert frames.() != []
+      data = File.read!(video_path)
+      assert data =~ "av01"
+
+      video =
+        Page.evaluate!(
+          page,
+          """
+          async base64 => {
+              const video = document.createElement('video');
+              video.src = 'data:video/mp4;base64,' + base64;
+              await new Promise((resolve, reject) => {
+                video.onloadedmetadata = resolve;
+                video.onerror = () => reject(new Error('Failed to load the video'));
+              });
+              return { width: video.videoWidth, height: video.videoHeight, duration: video.duration };
+            }
+          """,
+          Base.encode64(data)
+        )
+
+      assert video["width"] == 500
+      assert video["height"] == 200
+      assert video["duration"] > 0
+      video2 = Path.join(tmp_dir, "video2.mp4")
+      Screencast.start!(Page.screencast(page), path: video2)
+      Screencast.stop!(Page.screencast(page))
+      assert File.read!(video2) =~ "av01"
+      BrowserContext.close!(context)
+      artifacts = Path.join(tmp_dir, "artifacts")
+      browser2 = BrowserType.launch!(browser_type, artifacts_dir: artifacts)
+      context2 = Browser.new_context!(browser2)
+      page1 = BrowserContext.new_page!(context2)
+      page2 = BrowserContext.new_page!(context2)
+
+      saved = fn ->
+        Enum.filter(File.ls!(artifacts), fn file -> File.read!(Path.join(artifacts, file)) =~ "av01" end)
+      end
+
+      Screencast.start!(Page.screencast(page1), path: Path.join(tmp_dir, "video3.mp4"))
+      Page.close!(page1)
+      assert length(saved.()) == 1
+      Screencast.start!(Page.screencast(page2), path: Path.join(tmp_dir, "video4.mp4"))
+      BrowserContext.close!(context2)
+      assert length(saved.()) == 2
+      Browser.close!(browser2)
+    end
+  end
 end

@@ -196,4 +196,9 @@ defmodule Playwright.Page.PageBasicTest do
   test "PA-019 should iterate over page properties", %{page: page} do
     _props = for {_prop, value} <- Map.from_struct(page), is_map(value), do: Enumerable.impl_for(value)
   end
+
+  test "PA-057 should prefix the error message with the api name", %{page: page, server: server} do
+    {:error, error} = Page.goto(page, server.prefix <> "/empty.html", timeout: 1)
+    assert error.message =~ "page.goto: Timeout 1ms exceeded."
+  end
 end

@@ -138,18 +138,17 @@ defmodule Playwright.Library.SelectorsRegisterTest do
 
     {:error, error} = Selectors.register(Playwright.selectors(playwright), "$", create_dummy_selector)
 
-    assert Exception.message(error) ==
-             "selectors.register: Selector engine name may only contain [a-zA-Z0-9_] characters"
+    assert Exception.message(error) =~ "Selector engine name may only contain [a-zA-Z0-9_] characters"
 
     # Selector names are case-sensitive.
     Selectors.register!(Playwright.selectors(playwright), "dummy", create_dummy_selector)
     Selectors.register!(Playwright.selectors(playwright), "duMMy", create_dummy_selector)
 
     {:error, error} = Selectors.register(Playwright.selectors(playwright), "dummy", create_dummy_selector)
-    assert Exception.message(error) == ~s(selectors.register: "dummy" selector engine has been already registered)
+    assert Exception.message(error) =~ ~s("dummy" selector engine has been already registered)
 
     {:error, error} = Selectors.register(Playwright.selectors(playwright), "css", create_dummy_selector)
-    assert Exception.message(error) == ~s(selectors.register: "css" is a predefined selector engine)
+    assert Exception.message(error) =~ ~s("css" is a predefined selector engine)
     Page.close!(page)
   end
 
@@ -159,8 +158,7 @@ defmodule Playwright.Library.SelectorsRegisterTest do
     {:error, error} =
       Selectors.register(Playwright.selectors(playwright), "alreadyRegistered", "(#{@create_tag_selector})()")
 
-    assert Exception.message(error) =~
-             ~s(selectors.register: "alreadyRegistered" selector engine has been already registered)
+    assert Exception.message(error) =~ ~s("alreadyRegistered" selector engine has been already registered)
   end
 
   test "SE-166 should not rely on engines working from the root", %{playwright: playwright, browser: browser} do

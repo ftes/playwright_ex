@@ -334,20 +334,6 @@ defmodule Playwright.Client.Frame do
     JSHandle.parse_result(result.value)
   end
 
-  def _evaluate_expose_utility_script(this, page_function, arg \\ nil) do
-    # assertMaxArguments(arguments.length, 2);  -- not ported: Elixir arities are fixed
-    # isFunction: typeof pageFunction === 'function'  -- not ported: page functions are JS source
-    result =
-      channel_call(
-        this,
-        :evaluateExpression,
-        %{expression: page_function, arg: JSHandle.serialize_argument(arg)},
-        TimeoutSettings.k_no_timeout()
-      )
-
-    JSHandle.parse_result(result.value)
-  end
-
   # $  -- ported as query_selector/3
   def query_selector(this, selector, options \\ nil) do
     result =

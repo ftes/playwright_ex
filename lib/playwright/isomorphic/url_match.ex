@@ -21,7 +21,7 @@ defmodule Playwright.Isomorphic.UrlMatch do
   alias Playwright.RegExp
 
   # isHttpUrl  -- not ported: unused
-  # globToRegexPattern  -- not ported: LocalUtils.globToRegex (architecture: URL globs)
+  # literalToRegexPattern, globToRegexPattern  -- not ported: LocalUtils.globToRegex (architecture: URL globs)
   # isRegExp  -- ported as Playwright.RegExp.reg_exp?/1
   # isURLPattern, serializeURLPattern  -- not ported: URLPattern
 

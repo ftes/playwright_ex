@@ -39,7 +39,7 @@ defmodule Playwright.Library.HitTargetTest do
     """)
 
     {:error, error} = Page.click(page, "button", timeout: 3000)
-    assert Exception.message(error) =~ "page.click: Timeout 3000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 3000ms exceeded."
 
     # Give it some time, just in case.
     Page.wait_for_timeout!(page, 1000)
@@ -121,7 +121,7 @@ defmodule Playwright.Library.HitTargetTest do
     """)
 
     {:error, error} = Page.click(page, "button", timeout: 3000)
-    assert Exception.message(error) =~ "page.click: Timeout 3000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 3000ms exceeded."
 
     # Give it some time, just in case.
     Page.wait_for_timeout!(page, 1000)

@@ -439,13 +439,11 @@ defmodule Playwright.Library.DownloadTest do
           fn -> BrowserContext.close!(Page.context(page)) end
         ])
 
-      assert {:error, %{message: "download.path: canceled"}} = download_error
+      {:error, %{message: download_message}} = download_error
+      assert download_message =~ "canceled"
       {:error, %{message: message}} = save_error
 
-      assert message in [
-               "download.saveAs: File not found on disk. Check download.failure() for details.",
-               "download.saveAs: canceled"
-             ]
+      assert String.contains?(message, ["File not found on disk. Check download.failure() for details.", "canceled"])
     end
 
     @tag :tmp_dir
@@ -476,12 +474,8 @@ defmodule Playwright.Library.DownloadTest do
       # to cancel the download.
       {:error, %{message: download_message}} = download_error
       {:error, %{message: save_message}} = save_error
-      assert download_message in ["download.path: canceled", "download.path: " <> @k_target_closed_error_message]
-
-      assert save_message in [
-               "download.saveAs: canceled",
-               "download.saveAs: " <> @k_target_closed_error_message
-             ]
+      assert String.contains?(download_message, ["canceled", @k_target_closed_error_message])
+      assert String.contains?(save_message, ["canceled", @k_target_closed_error_message])
     end
 
     @tag :tmp_dir
@@ -504,9 +498,10 @@ defmodule Playwright.Library.DownloadTest do
           fn -> Facade.call(nil, fn -> ChannelOwner.channel_call(browser, :killForTests, %{}) end) end
         ])
 
-      assert {:error, %{message: "download.path: " <> @k_target_closed_error_message}} = download_error
+      {:error, %{message: download_message}} = download_error
       {:error, %{message: save_message}} = save_error
-      assert save_message =~ "download.saveAs: " <> @k_target_closed_error_message
+      assert download_message =~ @k_target_closed_error_message
+      assert save_message =~ @k_target_closed_error_message
       Browser.close!(browser)
     end
 

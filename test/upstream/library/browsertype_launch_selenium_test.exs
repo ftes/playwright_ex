@@ -182,7 +182,7 @@ defmodule Playwright.Library.BrowsertypeLaunchSeleniumTest do
 
   @tag :tmp_dir
   @tag skip: @chromium_only
-  test "BT-099 selenium grid 4.8.3 standalone chromium", %{browser_type: browser_type, asset: asset, tmp_dir: tmp_dir} do
+  test "BT-099 selenium grid 4.11.0 standalone chromium", %{browser_type: browser_type, asset: asset, tmp_dir: tmp_dir} do
     port = @worker_index * 5 + 15_123
 
     grid =
@@ -206,14 +206,32 @@ defmodule Playwright.Library.BrowsertypeLaunchSeleniumTest do
     Expect.to_have_title!(page, "Hello world")
     Browser.close!(browser)
 
-    assert output(grid) =~ "Starting ChromeDriver"
-    assert output(grid) =~ "Session created"
+    assert output(grid) =~ "Session created by the Node"
     wait_for_output(grid, "Deleted session")
   end
 
   @tag skip: @chromium_only
-  test "BT-100 selenium grid 4.8.3 hub + node chromium", %{browser_type: browser_type} do
+  test "BT-100 selenium grid 4.11.0 hub + node chromium", %{browser_type: browser_type} do
     port = @worker_index * 5 + 15_123
+
+    {help, 0} =
+      System.cmd(
+        "java",
+        [
+          "-jar",
+          selenium_4(),
+          "node",
+          "--grid-url",
+          "http://127.0.0.1:#{port}",
+          "--port",
+          to_string(port + 1),
+          "--help"
+        ],
+        stderr_to_stdout: true
+      )
+
+    refute help =~ "Was passed main parameter"
+    assert help =~ "--grid-url"
     hub = child_process(["java", "-jar", selenium_4(), "hub", "--port", to_string(port)])
     wait_for_port(port)
     test_hook_selenium_remote_url = "http://127.0.0.1:#{port}/"
@@ -242,13 +260,13 @@ defmodule Playwright.Library.BrowsertypeLaunchSeleniumTest do
     Browser.close!(browser)
 
     assert String.downcase(output(hub)) =~ "session request received by the distributor"
-    assert output(node) =~ "Starting ChromeDriver"
+    assert output(node) =~ "Session created by the Node"
     wait_for_output(hub, "Deleted session")
   end
 
   @tag :tmp_dir
   @tag skip: @chromium_only
-  test "BT-101 selenium grid 4.8.3 standalone chromium broken driver", %{
+  test "BT-101 selenium grid 4.11.0 standalone chromium broken driver", %{
     browser_type: browser_type,
     asset: asset,
     tmp_dir: tmp_dir
@@ -274,7 +292,7 @@ defmodule Playwright.Library.BrowsertypeLaunchSeleniumTest do
     assert Exception.message(error) =~
              "Error connecting to Selenium at http://127.0.0.1:#{port}/session: Could not start a new session"
 
-    refute output(grid) =~ "Starting ChromeDriver"
+    refute output(grid) =~ "Session created by the Node"
   end
 
   @tag skip: if(@browser_name == "chromium", do: "upstream skip: not chromium", else: @no_selenium)

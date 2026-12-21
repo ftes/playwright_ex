@@ -464,7 +464,7 @@ defmodule Playwright.Library.ClientCertificatesTest do
       Page.close!(page)
     end
 
-    test "CC-015 should pass through to non-matching origin with self-signed cert",
+    test "CC-015 should load non-matching origin with self-signed cert when ignoreHTTPSErrors is set",
          %{browser: browser, asset: asset, https_server: https_server} do
       TestServer.set_route(https_server, "/hello.html", fn conn ->
         conn
@@ -472,21 +472,79 @@ defmodule Playwright.Library.ClientCertificatesTest do
         |> Plug.Conn.send_resp(200, ~s(<html><body><div data-testid="message">hello</div></body></html>))
       end)
 
-      page = Browser.new_page!(browser, client_certificates: [trusted(asset, "https://not-matching.com")])
-      Page.goto!(page, https_server.prefix <> "/hello.html")
+      page =
+        Browser.new_page!(browser,
+          ignore_https_errors: true,
+          client_certificates: [trusted(asset, "https://not-matching.com")]
+        )
+
+      prefix =
+        if fake_localhost?(@browser_name),
+          do: String.replace(https_server.prefix, "localhost", "local.playwright"),
+          else: https_server.prefix
+
+      Page.goto!(page, prefix <> "/hello.html")
       Expect.to_have_text!(Page.get_by_test_id(page, "message"), "hello")
       Page.close!(page)
     end
 
-    test "CC-016 should not intercept TLS for origins without a client certificate",
-         %{browser: browser, asset: asset, https_server: https_server} do
-      # If the proxy intercepted this origin, the browser would see its self-signed cert (CN=localhost)
-      # instead of the real server cert (CN=playwright-test).
+    test "CC-042 should reject self-signed cert of non-matching origin by default", %{
+      browser: browser,
+      asset: asset,
+      https_server: https_server
+    } do
+      test = self()
+
+      TestServer.set_route(https_server, "/empty.html", fn conn ->
+        send(test, :requested)
+        Plug.Conn.send_resp(conn, 200, "")
+      end)
+
       page = Browser.new_page!(browser, client_certificates: [trusted(asset, "https://not-matching.com")])
-      response = Page.goto!(page, https_server.empty_page)
-      assert Response.ok(response) == true
-      security_details = Response.security_details!(response)
-      assert security_details.subjectName =~ "playwright-test"
+
+      prefix =
+        if fake_localhost?(@browser_name),
+          do: String.replace(https_server.prefix, "localhost", "local.playwright"),
+          else: https_server.prefix
+
+      url = prefix <> "/empty.html"
+      response = Page.goto!(page, url)
+      assert Response.status(response) == 503
+      Expect.to_be_visible!(Page.get_by_text(page, "Playwright client-certificate error: self-signed certificate"))
+      refute_received :requested
+      Page.close!(page)
+    end
+
+    test "CC-043 should reject request to server with self-signed cert by default", %{
+      browser: browser,
+      asset: asset,
+      https_server: https_server,
+      server: server
+    } do
+      test = self()
+
+      TestServer.set_route(https_server, "/data.json", fn conn ->
+        send(test, :requested)
+        Plug.Conn.send_resp(conn, 200, "{}")
+      end)
+
+      page = Browser.new_page!(browser, client_certificates: [trusted(asset, "https://not-matching.com")])
+
+      prefix =
+        if fake_localhost?(@browser_name),
+          do: String.replace(https_server.prefix, "localhost", "local.playwright"),
+          else: https_server.prefix
+
+      url = prefix <> "/data.json"
+      Page.goto!(page, server.empty_page)
+
+      response =
+        Page.expect_response!(page, url, fn ->
+          Page.evaluate!(page, "url => fetch(url, { mode: 'no-cors' }).catch(() => {})", url)
+        end)
+
+      assert Response.status(response) == 503
+      refute_received :requested
       Page.close!(page)
     end
 

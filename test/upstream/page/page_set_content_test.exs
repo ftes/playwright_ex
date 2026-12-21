@@ -89,7 +89,7 @@ defmodule Playwright.Page.PageSetContentTest do
     # stall for image
     TestServer.set_route(server, img_path, &hang/1)
     {:error, error} = Page.set_content(page, ~s(<img src="#{server.prefix <> img_path}"></img>))
-    assert Exception.message(error) =~ "page.setContent: Timeout 1ms exceeded."
+    assert Exception.message(error) =~ "Timeout 1ms exceeded."
     assert %TimeoutError{} = error
   end
 

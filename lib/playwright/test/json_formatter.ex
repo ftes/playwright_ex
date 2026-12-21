@@ -234,8 +234,11 @@ defmodule Playwright.Test.JSONFormatter do
 
     Enum.reduce(from.specs, to, fn spec, to ->
       case find_matching(to.specs, spec) do
-        nil -> %{to | specs: to.specs ++ [spec]}
-        index -> %{to | specs: List.update_at(to.specs, index, &%{&1 | tests: &1.tests ++ spec.tests})}
+        nil ->
+          %{to | specs: to.specs ++ [spec]}
+
+        index ->
+          %{to | specs: List.update_at(to.specs, index, &%{&1 | tests: &1.tests ++ spec.tests, ok: &1.ok and spec.ok})}
       end
     end)
   end

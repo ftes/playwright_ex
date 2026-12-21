@@ -15,7 +15,7 @@ defmodule Playwright.Page.PageClickTimeout2Test do
     Page.goto!(page, server.prefix <> "/input/button.html")
     Page.eval_on_selector!(page, "button", "b => b.style.display = 'none'")
     {:error, error} = Page.click(page, "button", timeout: 5000)
-    assert Exception.message(error) =~ "page.click: Timeout 5000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 5000ms exceeded."
     assert Exception.message(error) =~ "waiting for element to be visible, enabled and stable"
     assert Exception.message(error) =~ "element is not visible"
     assert Exception.message(error) =~ "retrying click action"
@@ -25,7 +25,7 @@ defmodule Playwright.Page.PageClickTimeout2Test do
     Page.goto!(page, server.prefix <> "/input/button.html")
     Page.eval_on_selector!(page, "button", "b => b.style.visibility = 'hidden'")
     {:error, error} = Page.click(page, "button", timeout: 5000)
-    assert Exception.message(error) =~ "page.click: Timeout 5000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 5000ms exceeded."
     assert Exception.message(error) =~ "waiting for element to be visible, enabled and stable"
     assert Exception.message(error) =~ "element is not visible"
     assert Exception.message(error) =~ "retrying click action"

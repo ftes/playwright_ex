@@ -36,7 +36,7 @@ defmodule Playwright.Runtime.Conn do
   alias Playwright.Client.EventEmitter
   alias Playwright.Runtime.Callers
   alias Playwright.Runtime.Heap
-  alias Playwright.Runtime.Invocation
+  alias Playwright.Runtime.Promise
   alias Playwright.Runtime.Zones
   alias Playwright.TargetClosedError
 
@@ -116,11 +116,14 @@ defmodule Playwright.Runtime.Conn do
   end
 
   @doc false
-  # Waits until no listener invocation of `emitter` for `type` (`nil`: any) is running.
-  # An `await` (of the pending handlers): the caller continues first.
-  def wait_pending(%{conn: conn, guid: guid}, type) do
-    Invocation.yield()
-    call(conn, {:wait_pending, guid, type})
+  # `_pendingHandlersFor(type)` (`nil`: any) of `emitter`, each added to `_ignoredHandlers`: their
+  # errors bypass the emitter (`invoke/5`). With `wait`, then `Promise.all` of them: waits until those
+  # invocations (not later ones) are done. An `await`: the caller continues first.
+  def ignore_pending(%{conn: conn, guid: guid}, type, wait, remove) do
+    # Register before yielding: the caller can release a handler as soon as we await.
+    waiter = if wait, do: Promise.from_messages(make_ref(), & &1, nil, conn)
+    call(conn, {:ignore_pending, guid, type, waiter, remove})
+    waiter
   end
 
   defp call(conn, request) do
@@ -303,6 +306,7 @@ defmodule Playwright.Runtime.Conn do
        busy: %{},
        # inv => {emitter guid, type}: listener invocations still running (`_pendingHandlers`)
        pending: %{},
+       ignored: MapSet.new(),
        pending_waiters: [],
        # the running stall timer's tag (`arm_stall/2`)
        stall: nil,
@@ -345,9 +349,24 @@ defmodule Playwright.Runtime.Conn do
     {:stop, :normal, :ok, state}
   end
 
-  def handle_call({:wait_pending, guid, type}, from, state) do
-    state = %{state | pending_waiters: [{from, guid, type} | state.pending_waiters]}
-    {:noreply, notify_pending(state)}
+  def handle_call({:ignore_pending, guid, type, waiter, remove}, _from, state) do
+    case catch_run(remove) do
+      {:ok, _} ->
+        invs = for {inv, {g, t}} <- state.pending, g == guid and (type == nil or t == type), do: inv
+        waiters = if waiter, do: [{waiter, invs} | state.pending_waiters], else: state.pending_waiters
+        state = %{state | ignored: Enum.into(invs, state.ignored), pending_waiters: waiters}
+        {:reply, {:ok, nil}, notify_pending(state)}
+
+      error ->
+        {:reply, error, state}
+    end
+  end
+
+  def handle_call({:pw_rejected, inv, error}, _from, state) do
+    # Promise.all rejects on the first failure of a handler in its snapshot.
+    {rejected, waiting} = Enum.split_with(state.pending_waiters, fn {_, invs} -> inv in invs end)
+    for {waiter, _} <- rejected, do: Promise.reject(waiter, error)
+    {:reply, MapSet.member?(state.ignored, inv), %{state | pending_waiters: waiting}}
   end
 
   @impl true
@@ -627,18 +646,22 @@ defmodule Playwright.Runtime.Conn do
     state = unblock(state, inv)
 
     case Map.pop(state.pending, inv) do
-      {nil, _} -> state
-      {_, pending} -> notify_pending(%{state | pending: pending})
+      {nil, _} ->
+        state
+
+      {_, pending} ->
+        # The WeakSet entry goes with its promise.
+        notify_pending(%{state | pending: pending, ignored: MapSet.delete(state.ignored, inv)})
     end
   end
 
   defp notify_pending(state) do
     {ready, waiting} =
-      Enum.split_with(state.pending_waiters, fn {_from, guid, type} ->
-        not Enum.any?(state.pending, fn {_inv, {g, t}} -> g == guid and (type == nil or t == type) end)
+      Enum.split_with(state.pending_waiters, fn {_waiter, invs} ->
+        not Enum.any?(invs, &Map.has_key?(state.pending, &1))
       end)
 
-    for {from, _, _} <- ready, do: GenServer.reply(from, {:ok, nil})
+    for {waiter, _} <- ready, do: Promise.resolve(waiter, nil)
     %{state | pending_waiters: waiting}
   end
 
@@ -662,7 +685,7 @@ defmodule Playwright.Runtime.Conn do
       spawn_monitor(fn ->
         Zones.restore(zone)
         Playwright.Runtime.Invocation.start(conn, inv, inv)
-        invoke(fun, arg, emitter, type)
+        invoke(fun, arg, emitter, type, inv)
       end)
 
     state = %{
@@ -704,25 +727,27 @@ defmodule Playwright.Runtime.Conn do
   end
 
   @doc false
-  # Runs a listener of `type` (`EventEmitter._callHandler`); an exception goes to the emitter's
-  # rejection handler (`removeAllListeners` with a behavior), else to its `error` listeners
+  # Runs a listener of `type` (`EventEmitter._callHandler`), as invocation `inv` (`nil`: a sync
+  # one, never pending); an exception goes only to waiters if the invocation is in `_ignoredHandlers`
+  # (`removeAllListeners` with a behavior, `ignore_pending/4`), else goes to its `error` listeners
   # (`EventEmitter._handle_listener_error/5`); what that throws is logged (JS: an uncaught exception).
-  def invoke(fun, arg, emitter, type) do
+  def invoke(fun, arg, emitter, type, inv \\ nil) do
     fun.(arg)
   catch
     kind, reason ->
       stacktrace = __STACKTRACE__
 
-      handler =
-        try do
-          Heap.get(emitter, :_rejectionHandler)
-        rescue
-          _ -> nil
-        end
+      if !ignored?(emitter, inv, Exception.normalize(kind, reason, stacktrace)) do
+        uncaught(fn -> EventEmitter._handle_listener_error(emitter, type, kind, reason, stacktrace) end)
+      end
+  end
 
-      if handler,
-        do: handler.(Exception.normalize(kind, reason, stacktrace)),
-        else: uncaught(fn -> EventEmitter._handle_listener_error(emitter, type, kind, reason, stacktrace) end)
+  defp ignored?(_emitter, nil, _error), do: false
+
+  defp ignored?(%{conn: conn}, inv, error) do
+    GenServer.call(conn, {:pw_rejected, inv, error}, :infinity)
+  catch
+    :exit, _ -> false
   end
 
   # Elixir only: in a `Playwright.Test` test (the listener's `$callers`) it fails the test.
@@ -752,7 +777,7 @@ defmodule Playwright.Runtime.Conn do
         Zones.restore(zone)
         Playwright.Runtime.Invocation.start(conn, inv, inv)
         # Elixir only: not once its test closes its contexts (`Callers.test_finished?/0`).
-        if !Callers.test_finished?(), do: invoke(fun, arg, emitter, type)
+        if !Callers.test_finished?(), do: invoke(fun, arg, emitter, type, inv)
         Process.delete(:pw_inv)
         Process.delete(:pw_barrier)
         send(conn, {:pw_done, inv, self()})

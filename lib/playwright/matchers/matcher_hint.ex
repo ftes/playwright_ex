@@ -45,6 +45,8 @@ defmodule Playwright.Matchers.MatcherHint do
   defp print_substring(val), do: String.replace(val, ~r/"|\\/, "\\\\\\0")
 
   # `start`, `length` count characters (UTF-16 code units in JS).
+  def print_received_string_contain_expected_substring(utils, received, -1, _length), do: utils.print_received(received)
+
   def print_received_string_contain_expected_substring(utils, received, start, length) do
     utils.received_color(
       ~s(") <>

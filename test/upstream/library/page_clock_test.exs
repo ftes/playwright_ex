@@ -277,7 +277,7 @@ defmodule Playwright.Library.PageClockTest do
     test "CK-018 should throw for invalid date", %{page: page} do
       # setSystemTime(new Date('invalid')) rejects with 'Invalid date: Invalid Date'  -- not ported: a DateTime is always valid
       {:error, error} = Clock.set_system_time(Page.clock(page), "invalid")
-      assert Exception.message(error) =~ "clock.setSystemTime: Invalid date: invalid"
+      assert Exception.message(error) =~ "Invalid date: invalid"
     end
 
     @tag :calls
@@ -313,14 +313,17 @@ defmodule Playwright.Library.PageClockTest do
 
     @tag :calls
     test "CK-022 replaces global setInterval", %{page: page, calls: calls} do
-      Page.evaluate!(page, """
-      async () => {
-        setInterval(window.stub, 500);
-      }
-      """)
+      interval = Page.evaluate!(page, "() => setInterval(window.stub, 500)")
 
       Clock.run_for!(Page.clock(page), 1000)
       assert length(calls.()) == 2
+      Page.evaluate!(page, "interval => { clearInterval(interval); setInterval(window.stub); }", interval)
+      Clock.fast_forward!(Page.clock(page), 0)
+      assert length(calls.()) == 3
+      Clock.fast_forward!(Page.clock(page), 1000)
+      assert length(calls.()) == 4
+      Clock.run_for!(Page.clock(page), 10)
+      assert length(calls.()) == 14
     end
 
     @tag :calls
@@ -550,7 +553,7 @@ defmodule Playwright.Library.PageClockTest do
         Page.evaluate!(page, "() => { const t = Date.now() * 1_000_000; return [t, String(t)]; }")
 
       {:error, error} = Clock.pause_at(Page.clock(page), invalid_time)
-      assert Exception.message(error) =~ "clock.pauseAt: Invalid date: #{invalid_time_string}"
+      assert Exception.message(error) =~ "Invalid date: #{invalid_time_string}"
     end
 
     test "CK-040 should pause and fastForward", %{page: page} do

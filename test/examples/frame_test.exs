@@ -208,13 +208,13 @@ defmodule Playwright.Examples.FrameTest do
   example "Frame.selectOption",
     js: ~S"""
     // Single selection matching the value or label
-    frame.selectOption('select#colors', 'blue');
+    await frame.selectOption('select#colors', 'blue');
 
     // single selection matching both the value and the label
-    frame.selectOption('select#colors', { label: 'Blue' });
+    await frame.selectOption('select#colors', { label: 'Blue' });
 
     // multiple selection
-    frame.selectOption('select#colors', ['red', 'green', 'blue']);
+    await frame.selectOption('select#colors', ['red', 'green', 'blue']);
     """,
     html: @select,
     given: [frame: Page.main_frame(page)] do

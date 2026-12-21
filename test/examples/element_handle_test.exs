@@ -108,13 +108,13 @@ defmodule Playwright.Examples.ElementHandleTest do
   example "ElementHandle.selectOption",
     js: ~S"""
     // Single selection matching the value or label
-    handle.selectOption('blue');
+    await handle.selectOption('blue');
 
     // single selection matching the label
-    handle.selectOption({ label: 'Blue' });
+    await handle.selectOption({ label: 'Blue' });
 
     // multiple selection
-    handle.selectOption(['red', 'green', 'blue']);
+    await handle.selectOption(['red', 'green', 'blue']);
     """,
     html: """
     <select multiple>

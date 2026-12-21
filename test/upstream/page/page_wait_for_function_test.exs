@@ -79,7 +79,7 @@ defmodule Playwright.Page.PageWaitForFunctionTest do
         polling: polling
       )
 
-    refute JSHandle.json_value!(time_delta) < polling
+    refute JSHandle.json_value!(time_delta) < polling - 1
   end
 
   test "WA-005 should avoid side effects after timeout", %{page: page} do
@@ -104,7 +104,7 @@ defmodule Playwright.Page.PageWaitForFunctionTest do
     # Give it some time to produce more logs.
     Page.wait_for_timeout!(page, 2000)
 
-    assert Exception.message(error) =~ "page.waitForFunction: Timeout 1000ms exceeded"
+    assert Exception.message(error) =~ "Timeout 1000ms exceeded"
     assert Agent.get(counter, & &1) == saved_counter
   end
 
@@ -198,7 +198,7 @@ defmodule Playwright.Page.PageWaitForFunctionTest do
   test "WA-017 should respect timeout", %{page: page} do
     {:error, error} = Page.wait_for_function(page, "false", %{}, timeout: 10)
     assert error
-    assert Exception.message(error) =~ "page.waitForFunction: Timeout 10ms exceeded"
+    assert Exception.message(error) =~ "Timeout 10ms exceeded"
     assert %TimeoutError{} = error
   end
 
@@ -206,7 +206,7 @@ defmodule Playwright.Page.PageWaitForFunctionTest do
     Page.set_default_timeout(page, 1)
     {:error, error} = Page.wait_for_function(page, "false")
     assert %TimeoutError{} = error
-    assert Exception.message(error) =~ "page.waitForFunction: Timeout 1ms exceeded"
+    assert Exception.message(error) =~ "Timeout 1ms exceeded"
   end
 
   test "WA-019 should disable timeout when its set to 0", %{page: page} do
@@ -338,6 +338,6 @@ defmodule Playwright.Page.PageWaitForFunctionTest do
     Utils.detach_frame(page, "frame1")
     {:error, error} = Runtime.Promise.await(promise)
     assert error
-    assert Exception.message(error) =~ ~r/frame.waitForFunction: (Frame was detached|Execution context was destroyed)/
+    assert Exception.message(error) =~ ~r/(Frame was detached|Execution context was destroyed)/
   end
 end

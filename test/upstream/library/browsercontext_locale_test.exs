@@ -22,7 +22,8 @@ defmodule Playwright.Library.BrowsercontextLocaleTest do
     request = TestServer.wait_for_request(server, "/empty.html")
     Page.goto!(page, server.empty_page)
     request = Task.await(request, :infinity)
-    assert String.slice(header(request, "accept-language"), 0, 5) == "fr-CH"
+    expected = if @browser_name == "webkit" and match?({:unix, :darwin}, :os.type()), do: "fr-FR", else: "fr-CH"
+    assert String.slice(header(request, "accept-language"), 0, 5) == expected
     BrowserContext.close!(context)
   end
 
@@ -199,7 +200,12 @@ defmodule Playwright.Library.BrowsercontextLocaleTest do
       assert ConsoleMessage.text(languages) == "languages:ru-RU"
     end
 
-    assert header(request, "accept-language") =~ "ru-RU"
+    if @browser_name == "webkit" and match?({:unix, :darwin}, :os.type()) do
+      assert header(request, "accept-language") == "ru"
+    else
+      assert header(request, "accept-language") =~ "ru-RU"
+    end
+
     BrowserContext.close!(context)
   end
 

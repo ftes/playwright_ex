@@ -144,23 +144,35 @@ defmodule Playwright.Page.PageFilechooserTest do
   end
 
   test "FC-008 should work when file input is not attached to DOM", %{page: page, asset: asset} do
-    set_files = set_files_on_chooser(page, asset.("file-to-upload.txt"))
+    Page.set_content!(page, "<button>Open</button>")
+
+    Page.evaluate!(page, """
+    () => {
+      document.querySelector('button').onclick = () => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        window['events'] = [];
+        for (const type of ['cancel', 'input', 'change'])
+          input.addEventListener(type, () => window['events'].push(`${type} ${input.files.length}`));
+        input.click();
+      };
+    }
+    """)
+
+    chooser = Page.expect_file_chooser!(page, fn -> Page.click!(page, "button") end)
+    FileChooser.set_files!(chooser, asset.("file-to-upload.txt"))
+    assert Page.evaluate!(page, "() => window['events']") == ["input 1", "change 1"]
 
     content =
-      Page.evaluate!(page, """
-      async () => {
-        const el = document.createElement('input');
-        el.type = 'file';
-        el.click();
-        await new Promise(x => el.oninput = x);
+      Playwright.JSHandle.evaluate!(FileChooser.element(chooser), """
+      input => {
         const reader = new FileReader();
         const promise = new Promise(fulfill => reader.onload = fulfill);
-        reader.readAsText(el.files[0]);
+        reader.readAsText(input.files[0]);
         return promise.then(() => reader.result);
       }
       """)
 
-    Runtime.Promise.await(set_files)
     assert content == "contents of the file"
   end
 
@@ -312,14 +324,6 @@ defmodule Playwright.Page.PageFilechooserTest do
     assert content == "contents of the file"
   end
 
-  @tag skip:
-         if(@browser_name == "firefox",
-           do:
-             "flaky: Firefox 1572's Juggler checks file chooser interception again when it creates " <>
-               "the picker, after fileChooserOpened, so the waiter's updateSubscription(false) can let " <>
-               "a native picker open, and the second click opens none. Upstream's client hits it too " <>
-               "(mostly on a just-launched Firefox): https://github.com/microsoft/playwright/issues/44143"
-         )
   test "FC-020 should be able to reset selected files with empty file list", %{page: page, asset: asset} do
     Page.set_content!(page, "<input type=file>")
     set_files1 = set_files_on_chooser(page, asset.("file-to-upload.txt"))

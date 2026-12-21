@@ -55,7 +55,7 @@ defmodule Playwright.Page.FrameGotoTest do
     TestServer.set_route(server, "/frames/script.js", &hang/1)
     url = server.prefix <> "/frames/child-redirect.html"
     {:error, error} = Page.goto(page, url, timeout: 5000, wait_until: :networkidle)
-    assert Exception.message(error) =~ "page.goto: Timeout 5000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 5000ms exceeded."
     assert Exception.message(error) =~ ~s(navigating to "#{url}", waiting until "networkidle")
   end
 

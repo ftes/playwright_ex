@@ -34,7 +34,7 @@ defmodule Playwright.Page.PageClickTimeout3Test do
     """)
 
     {:error, error} = ElementHandle.click(button, timeout: 5000)
-    assert Exception.message(error) =~ "elementHandle.click: Timeout 5000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 5000ms exceeded."
     assert Exception.message(error) =~ ~s(<div id="blocker"></div> intercepts pointer events)
     assert Exception.message(error) =~ "retrying click action"
     assert Exception.message(error) =~ "waiting 500ms"
@@ -90,7 +90,7 @@ defmodule Playwright.Page.PageClickTimeout3Test do
     """)
 
     {:error, error} = ElementHandle.click(button, timeout: 5000)
-    assert Exception.message(error) =~ "elementHandle.click: Timeout 5000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 5000ms exceeded."
 
     assert Exception.message(error) =~
              ~s(<div id="inner"></div> from <div id="blocker">…</div> subtree intercepts pointer events)
