@@ -34,6 +34,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
@@ -45,11 +46,30 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 21
           persist-credentials: false
+      - id: rotation
+        run: |
+          runtime=lib/playwright/runtime
+          runner=lib/playwright/test
+          tests=test/playwright/test
+          areas=(
+            "driver-and-mix-tasks lib/playwright/driver.ex lib/mix test/playwright/driver* test/mix"
+            "runtime-calls-and-options $runtime/callers.ex $runtime/facade.ex $runtime/invocation.ex $runtime/protocol_type.ex test/playwright/runtime/facade* test/playwright/options_metadata* $tests/callers*"
+            "reports-and-artifacts $runner/report* $runner/results.ex $runner/recorder.ex $runner/html_formatter.ex $runner/partition_formatter.ex $tests/report* $tests/result* $tests/artifacts* $tests/*formatter* $tests/snapshots* $tests/test_tracing*"
+            "test-setup-and-projects $runner.ex $runner/options.ex $runner/project.ex $tests/setup_all_test.exs $tests/setup_all_info* $tests/*project* $tests/*options* $tests/parameterize* $tests/registration* $tests/*step* $tests/test_macro* $tests/scope* $tests/on_exit* $tests/end_to_end* $tests/test_info* test/playwright_test.exs"
+            "connection-and-promises $runtime/conn.ex $runtime/heap.ex $runtime/process_owner.ex $runtime/promise.ex test/playwright/runtime/conn* test/playwright/runtime/heap* test/playwright/runtime/promise* test/playwright/runtime/retention* test/playwright/runtime/stress* test/playwright/runtime/perf* test/playwright/promise_test.exs $tests/connect*"
+            "native-test-helpers $runner/assertions.ex $runner/server_trace* $runner/stdio.ex $tests/assertions* $tests/server_trace* $tests/stdio* $tests/request_context*"
+            "browser-pool-and-timeouts $runner/browser_pool.ex $runner/pool* $runner/setup_all_timeout.ex $tests/browser_pool* $tests/setup_all_timeout* $tests/timeouts*"
+          )
+          read -r area focus <<< "${areas[$(( (GITHUB_RUN_NUMBER - 1) % ${#areas[@]} ))]}"
+          echo "area=$area" >> "$GITHUB_OUTPUT"
+          echo "focus=$focus" >> "$GITHUB_OUTPUT"
       - id: select
-        uses: ftes/ci/opencode-nightly@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
+        uses: ftes/ci/opencode-nightly@04f526bd785defc130a611622b437f88ef70b7c7 # v1.0.33
         with:
           phase: select
-          focus: Evidence of maintenance problems in native Playwright code
+          focus: ${{ steps.rotation.outputs.area }}
+          focus-paths: ${{ steps.rotation.outputs.focus }}
+          skip-history: ${{ env.EDITOR_PHASE == 'infer' }}
       - name: Give the editor recent changes for context
         if: steps.select.outputs.eligible == 'true'
         run: |
@@ -57,12 +77,12 @@ jobs:
             jq -Rs '{recent_changes: .[:8000]}' > "$RUNNER_TEMP/recent.json"
       - name: Set up the trusted Mix formatter
         if: steps.select.outputs.eligible == 'true'
-        uses: ftes/ci/setup@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
+        uses: ftes/ci/setup@04f526bd785defc130a611622b437f88ef70b7c7 # v1.0.33
         with:
           cache: "false"
       - id: infer
         if: env.EDITOR_PHASE == 'repair' || steps.select.outputs.eligible == 'true'
-        uses: ftes/ci/opencode-nightly@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
+        uses: ftes/ci/opencode-nightly@04f526bd785defc130a611622b437f88ef70b7c7 # v1.0.33
         with:
           phase: ${{ env.EDITOR_PHASE }}
           instructions: prompt
@@ -99,11 +119,11 @@ jobs:
       diagnostic: ${{ steps.check.outputs.diagnostic }}
     steps: &check_steps
       - *checkout
-      - uses: ftes/ci/setup@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
+      - uses: ftes/ci/setup@04f526bd785defc130a611622b437f88ef70b7c7 # v1.0.33
         with:
           cache: "false"
       - id: normalize
-        uses: ftes/ci/opencode-nightly@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
+        uses: ftes/ci/opencode-nightly@04f526bd785defc130a611622b437f88ef70b7c7 # v1.0.33
         with:
           phase: normalize
           manage-artifacts: "true"
@@ -112,7 +132,7 @@ jobs:
           edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
           exclude: ${{ env.NIGHTLY_EXCLUSIONS }}
       - if: steps.normalize.outputs.artifact-id != ''
-        uses: ftes/ci/playwright-browser@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
+        uses: ftes/ci/playwright-browser@04f526bd785defc130a611622b437f88ef70b7c7 # v1.0.33
         with:
           cache: "false"
           browser: chromium
@@ -131,7 +151,7 @@ jobs:
       - name: Check the sealed candidate
         id: check
         if: steps.normalize.outputs.artifact-id != ''
-        uses: ftes/ci/opencode-nightly@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
+        uses: ftes/ci/opencode-nightly@04f526bd785defc130a611622b437f88ef70b7c7 # v1.0.33
         with:
           phase: verify
           manage-artifacts: "true"
@@ -194,7 +214,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.recheck.outputs.artifact || needs.verify.outputs.artifact }}
           path: ${{ runner.temp }}/normalized
-      - uses: ftes/ci/opencode-nightly@30be53bd945671737c9b28eedb39887a853046c8 # v1.0.32
+      - uses: ftes/ci/opencode-nightly@04f526bd785defc130a611622b437f88ef70b7c7 # v1.0.33
         with:
           phase: publish
           edit-paths: ${{ env.NIGHTLY_EDIT_PATHS }}
