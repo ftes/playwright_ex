@@ -171,6 +171,7 @@ defmodule Playwright.Protocol.Validator do
                    ]}}
              ]}},
          strictSelectors: {:optional, :boolean},
+         locateOnlyVisible: {:optional, :boolean},
          serviceWorkers: {:optional, {:enum, ["allow", "block"]}},
          selectorEngines: {:optional, {:array, {:type, "SelectorEngine"}}},
          testIdAttributeName: {:optional, :string},
@@ -436,6 +437,7 @@ defmodule Playwright.Protocol.Validator do
                    ]}}
              ]}},
          strictSelectors: {:optional, :boolean},
+         locateOnlyVisible: {:optional, :boolean},
          serviceWorkers: {:optional, {:enum, ["allow", "block"]}},
          selectorEngines: {:optional, {:array, {:type, "SelectorEngine"}}},
          testIdAttributeName: {:optional, :string},
@@ -521,6 +523,7 @@ defmodule Playwright.Protocol.Validator do
                    ]}}
              ]}},
          strictSelectors: {:optional, :boolean},
+         locateOnlyVisible: {:optional, :boolean},
          serviceWorkers: {:optional, {:enum, ["allow", "block"]}},
          selectorEngines: {:optional, {:array, {:type, "SelectorEngine"}}},
          testIdAttributeName: {:optional, :string},
@@ -634,6 +637,7 @@ defmodule Playwright.Protocol.Validator do
                         ]}}
                   ]}},
               strictSelectors: {:optional, :boolean},
+              locateOnlyVisible: {:optional, :boolean},
               serviceWorkers: {:optional, {:enum, ["allow", "block"]}},
               selectorEngines: {:optional, {:array, {:type, "SelectorEngine"}}},
               testIdAttributeName: {:optional, :string}
@@ -743,7 +747,7 @@ defmodule Playwright.Protocol.Validator do
     do: {:object, [permissions: {:array, :string}, origin: {:optional, :string}]}
 
   def scheme("BrowserContextGrantPermissionsResult"), do: {:optional, {:object, []}}
-  def scheme("BrowserContextNewPageParams"), do: {:optional, {:object, []}}
+  def scheme("BrowserContextNewPageParams"), do: {:object, [background: {:optional, :boolean}]}
   def scheme("BrowserContextNewPageResult"), do: {:object, [page: {:channel, ["Page"]}]}
   def scheme("BrowserContextRegisterSelectorEngineParams"), do: {:object, [selectorEngine: {:type, "SelectorEngine"}]}
   def scheme("BrowserContextRegisterSelectorEngineResult"), do: {:optional, {:object, []}}
@@ -1060,6 +1064,7 @@ defmodule Playwright.Protocol.Validator do
                    ]}}
              ]}},
          strictSelectors: {:optional, :boolean},
+         locateOnlyVisible: {:optional, :boolean},
          serviceWorkers: {:optional, {:enum, ["allow", "block"]}},
          selectorEngines: {:optional, {:array, {:type, "SelectorEngine"}}},
          testIdAttributeName: {:optional, :string},
@@ -1080,15 +1085,15 @@ defmodule Playwright.Protocol.Validator do
          isLocal: {:optional, :boolean},
          noDefaults: {:optional, :boolean},
          isWebView: {:optional, :boolean},
+         maxPageAttachTime: {:optional, :float},
          artifactsDir: {:optional, :string},
-         transport: {:optional, :binary}
+         transport: {:optional, :binary},
+         selectorEngines: {:optional, {:array, {:type, "SelectorEngine"}}},
+         testIdAttributeName: {:optional, :string}
        ]}
 
   def scheme("BrowserTypeConnectOverCDPResult"),
     do: {:object, [browser: {:channel, ["Browser"]}, defaultContext: {:optional, {:channel, ["BrowserContext"]}}]}
-
-  def scheme("BrowserTypeConnectToWorkerParams"), do: {:object, [endpoint: :string]}
-  def scheme("BrowserTypeConnectToWorkerResult"), do: {:object, [worker: {:channel, ["Worker"]}]}
 
   def scheme("Metadata"),
     do:
@@ -1162,6 +1167,7 @@ defmodule Playwright.Protocol.Validator do
                    ]}}
              ]}},
          strictSelectors: {:optional, :boolean},
+         locateOnlyVisible: {:optional, :boolean},
          timezoneId: {:optional, :string},
          tracesDir: {:optional, :string},
          artifactsDir: {:optional, :string},
@@ -2519,7 +2525,8 @@ defmodule Playwright.Protocol.Validator do
          quality: {:optional, :int},
          fps: {:optional, :int},
          sendFrames: {:optional, :boolean},
-         record: {:optional, :boolean}
+         record: {:optional, :boolean},
+         format: {:optional, {:enum, ["webm", "mp4"]}}
        ]}
 
   def scheme("PageScreencastStartResult"), do: {:object, [artifact: {:optional, {:channel, ["Artifact"]}}]}
@@ -3023,8 +3030,6 @@ defmodule Playwright.Protocol.Validator do
        ]}
 
   def scheme("WorkerCloseEvent"), do: {:optional, {:object, []}}
-  def scheme("WorkerDisconnectParams"), do: {:object, [reason: {:optional, :string}]}
-  def scheme("WorkerDisconnectResult"), do: {:optional, {:object, []}}
 
   def scheme("WorkerEvaluateExpressionParams"),
     do: {:object, [expression: :string, isFunction: {:optional, :boolean}, arg: {:type, "SerializedArgument"}]}

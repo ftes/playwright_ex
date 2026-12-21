@@ -61,6 +61,9 @@ FE-187      __testHookLookup (in-process test hook): the test checks the driver'
 # library/browsercontext-route
 RO-185      URLPattern
 # library/browsertype-connect
+CR-047      toImpl (server internals)
+HA-115      toImpl (server internals)
+library/unit/serialized-fs   Node filesystem helper
 BT-096      Starts an in-process remote.PlaywrightServer and reads its private _dontReuseBrowsers (server internals)
 # library/browsertype-launch
 BT-012      __testHookBeforeCreateBrowser is a JS function

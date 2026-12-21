@@ -94,8 +94,7 @@ defmodule Playwright.Client.ClientHelperTest do
     response = Page.goto!(page, server.empty_page)
     assert Response.text!(response) == "null"
     assert Response.json!(response) == :null
-    # `options.json` is falsy: no JSON content type, as in JS.
-    refute Response.headers(response)["content-type"] == "application/json"
+    assert Response.headers(response)["content-type"] == "application/json"
   end
 
   @tag :page

@@ -797,6 +797,26 @@ defmodule Playwright.Library.Chromium.ChromiumTest do
   end
 
   @tag :page
+  test "CR-048 should emit console messages from service worker with a page listener only", %{
+    page: page,
+    context: context,
+    server: server
+  } do
+    worker =
+      BrowserContext.expect_event!(context, :service_worker, fn ->
+        Page.goto!(page, server.prefix <> "/serviceworkers/empty/sw.html")
+      end)
+
+    message =
+      Page.expect_console_message!(page, fn ->
+        Worker.evaluate!(worker, "() => console.log('hello from service worker')")
+      end)
+
+    assert ConsoleMessage.text(message) == "hello from service worker"
+    assert ConsoleMessage.worker(message) == worker
+  end
+
+  @tag :page
   @tag skip: @chromium_only
   test "CR-026 should capture console.log from ServiceWorker start", %{context: context, page: page, server: server} do
     TestServer.set_route(server, "/serviceworkers/empty/sw.js", fn conn ->
@@ -889,6 +909,8 @@ defmodule Playwright.Library.Chromium.ChromiumTest do
       end
     end
   end
+
+  test "CR-047 should open a page in the background"
 
   @tag :page
   test "CR-031 should fire dialogclosed event when dialog is closed out of band", %{page: page} do

@@ -90,7 +90,6 @@ defmodule Playwright.Library.BrowsercontextFetchTest do
   # `new URLSearchParams(query).getAll(name)`
   defp get_all(query, name), do: for({^name, value} <- URI.query_decoder(query || ""), do: value)
 
-  defp windows?, do: match?({:win32, _}, :os.type())
   defp linux?, do: match?({:unix, :linux}, :os.type())
 
   # formidable: a minimal multipart/form-data parser on the request body, parts in order.
@@ -211,14 +210,14 @@ defmodule Playwright.Library.BrowsercontextFetchTest do
   test "FE-092 should throw on network error", %{context: context, server: server} do
     TestServer.set_route(server, "/test", &destroy_socket/1)
     {:error, error} = APIRequestContext.get(BrowserContext.request(context), server.prefix <> "/test")
-    assert Exception.message(error) =~ "apiRequestContext.get: socket hang up"
+    assert Exception.message(error) =~ "socket hang up"
   end
 
   test "FE-093 should throw on network error after redirect", %{context: context, server: server} do
     TestServer.set_redirect(server, "/redirect", "/test")
     TestServer.set_route(server, "/test", &destroy_socket/1)
     {:error, error} = APIRequestContext.get(BrowserContext.request(context), server.prefix <> "/redirect")
-    assert Exception.message(error) =~ "apiRequestContext.get: socket hang up"
+    assert Exception.message(error) =~ "socket hang up"
   end
 
   defp send_partial_body_and_destroy(conn) do
@@ -230,14 +229,14 @@ defmodule Playwright.Library.BrowsercontextFetchTest do
   test "FE-094 should throw on network error when sending body", %{context: context, server: server} do
     TestServer.set_route(server, "/test", &send_partial_body_and_destroy/1)
     {:error, error} = APIRequestContext.get(BrowserContext.request(context), server.prefix <> "/test")
-    assert Exception.message(error) =~ "apiRequestContext.get: aborted"
+    assert Exception.message(error) =~ "aborted"
   end
 
   test "FE-095 should throw on network error when sending body after redirect", %{context: context, server: server} do
     TestServer.set_redirect(server, "/redirect", "/test")
     TestServer.set_route(server, "/test", &send_partial_body_and_destroy/1)
     {:error, error} = APIRequestContext.get(BrowserContext.request(context), server.prefix <> "/redirect")
-    assert Exception.message(error) =~ "apiRequestContext.get: aborted"
+    assert Exception.message(error) =~ "aborted"
   end
 
   test "FE-096 should add session cookies to request", %{context_factory: context_factory, server: server} do
@@ -615,7 +614,7 @@ defmodule Playwright.Library.BrowsercontextFetchTest do
     refute request_header(server_request, "cookie")
   end
 
-  test "FE-116 should handle cookies on redirects", %{context: context, server: server, browser_name: browser_name} do
+  test "FE-116 should handle cookies on redirects", %{context: context, server: server} do
     TestServer.set_route(server, "/redirect1", fn conn ->
       conn
       |> set_cookies(["r1=v1;SameSite=Lax"])
@@ -647,13 +646,11 @@ defmodule Playwright.Library.BrowsercontextFetchTest do
     assert request_header(req3, "cookie") == "r1=v1"
 
     cookies = BrowserContext.cookies!(context)
-    # channel !== 'webkit-wsl': we run no channel
-    same_site = if browser_name == "webkit" and windows?(), do: "None", else: "Lax"
 
     assert MapSet.new(cookies) ==
              MapSet.new([
                %{
-                 sameSite: same_site,
+                 sameSite: "Lax",
                  name: "r2",
                  value: "v2",
                  domain: server.hostname,
@@ -663,7 +660,7 @@ defmodule Playwright.Library.BrowsercontextFetchTest do
                  secure: false
                },
                %{
-                 sameSite: same_site,
+                 sameSite: "Lax",
                  name: "r1",
                  value: "v1",
                  domain: server.hostname,
@@ -1020,7 +1017,7 @@ defmodule Playwright.Library.BrowsercontextFetchTest do
   test "FE-148 should support timeout option", %{context: context, server: server} do
     TestServer.set_route(server, "/slow", &send_head_and_hang/1)
     {:error, error} = APIRequestContext.get(BrowserContext.request(context), server.prefix <> "/slow", timeout: 10)
-    assert Exception.message(error) =~ "apiRequestContext.get: Timeout 10ms exceeded"
+    assert Exception.message(error) =~ "Timeout 10ms exceeded"
   end
 
   test "FE-149 should support a timeout of 0", %{context: context, server: server} do
@@ -1041,7 +1038,7 @@ defmodule Playwright.Library.BrowsercontextFetchTest do
 
     BrowserContext.set_default_timeout(context, 100)
     {:error, error} = APIRequestContext.get(BrowserContext.request(context), server.prefix <> "/redirect")
-    assert Exception.message(error) =~ "apiRequestContext.get: Timeout 100ms exceeded"
+    assert Exception.message(error) =~ "Timeout 100ms exceeded"
   end
 
   test "FE-151 should not hang on a brotli encoded Range request", %{context: context, server: server} do
@@ -1404,8 +1401,7 @@ defmodule Playwright.Library.BrowsercontextFetchTest do
 
   test "FE-170 should support SameSite cookie attribute over https", %{
     context_factory: context_factory,
-    https_server: https_server,
-    browser_name: browser_name
+    https_server: https_server
   } do
     # Cookies with SameSite=None must also specify the Secure attribute. WebKit navigation
     # to HTTP url will fail if the response contains a cookie with Secure attribute, so
@@ -1422,10 +1418,7 @@ defmodule Playwright.Library.BrowsercontextFetchTest do
       APIRequestContext.get!(Page.request(page), https_server.empty_page)
       [cookie] = BrowserContext.cookies!(Page.context(page))
 
-      # channel !== 'webkit-wsl': we run no channel
-      if browser_name == "webkit" and windows?(),
-        do: assert(cookie.sameSite == "None"),
-        else: assert(cookie.sameSite == value)
+      assert cookie.sameSite == value
     end
   end
 
@@ -1470,7 +1463,6 @@ defmodule Playwright.Library.BrowsercontextFetchTest do
       cond do
         browser_name == "chromium" and value == "None" -> refute cookie
         browser_name == "webkit" and linux?() and value == "None" -> refute cookie
-        browser_name == "webkit" and windows?() -> assert cookie.sameSite == "None"
         true -> assert cookie.sameSite == value
       end
     end

@@ -78,6 +78,81 @@ defmodule Playwright.Library.BrowsercontextBasicTest do
     Page.close!(page2)
   end
 
+  @tag :page
+  test "BC-084 should locate only visible elements when configured", %{page: page, context_factory: context_factory} do
+    content = """
+    <section hidden><button data-testid="save">Save</button></section>
+    <section style="display: contents">
+      <button data-testid="save" onclick="this.textContent = 'Saved'">Save<span hidden>marker</span></button>
+    </section>
+    <iframe srcdoc="<button hidden>Save</button><button>Save</button>"></iframe>
+    """
+
+    Page.set_content!(page, content)
+    Expect.to_have_count!(Page.get_by_test_id(page, "save"), 2)
+    {:error, error} = Locator.click(Page.get_by_test_id(page, "save"))
+    assert error.message =~ "strict mode violation"
+    context = context_factory.(locate_only_visible: true)
+    visible_page = BrowserContext.new_page!(context)
+    Page.set_content!(visible_page, content)
+    save = Page.get_by_test_id(visible_page, "save")
+    Expect.to_have_count!(save, 1)
+    assert Locator.count!(save) == 1
+    assert Locator.all_text_contents!(save) == ["Savemarker"]
+    [only_save] = Locator.all!(save)
+    Expect.to_have_text!(only_save, "Savemarker")
+    Expect.to_have_text!(Locator.first(save), "Savemarker")
+    Expect.to_have_text!(Locator.last(save), "Savemarker")
+    Expect.to_have_count!(save |> Locator.visible() |> Locator.first(), 1)
+    section = Page.locator(visible_page, "section")
+    Expect.to_have_count!(Locator.get_by_test_id(Locator.first(section), "save"), 1)
+
+    Expect.to_have_count!(
+      Locator.filter(Page.locator(visible_page, "body"), has: Locator.get_by_text(Locator.first(save), "marker")),
+      1
+    )
+
+    Expect.to_have_text!(Page.locator(visible_page, "button >> nth=0"), "Savemarker")
+    Expect.to_have_count!(Locator.get_by_test_id(section, "save"), 1)
+    Expect.to_have_count!(Locator.locator(section, save), 1)
+    Expect.to_have_count!(Locator.filter(save, has: Page.get_by_text(visible_page, "marker")), 1)
+
+    Expect.to_have_count!(
+      save |> Locator.and_(Page.locator(visible_page, "button")) |> Locator.or_(Page.locator(visible_page, "missing")),
+      1
+    )
+
+    Expect.to_have_text!(Locator.describe(save, "save button"), "Savemarker")
+    Locator.click!(save)
+    Expect.to_have_text!(save, "Saved")
+    frame = Page.frame_locator(visible_page, "iframe")
+    Expect.to_have_count!(Playwright.FrameLocator.get_by_text(frame, "Save"), 1)
+
+    Expect.to_have_count!(
+      frame |> Playwright.FrameLocator.first() |> Playwright.FrameLocator.get_by_text("Save") |> Locator.first(),
+      1
+    )
+
+    Expect.to_have_count!(
+      Page.locator(visible_page, "iframe")
+      |> Locator.content_frame()
+      |> Playwright.FrameLocator.locator(Page.get_by_text(visible_page, "Save")),
+      1
+    )
+
+    Expect.to_be_hidden!(Page.locator(visible_page, "section[hidden]"))
+    Locator.wait_for!(Page.locator(visible_page, "section[hidden]"), state: "hidden")
+    assert length(Page.query_selector_all!(visible_page, "button")) == 2
+    hidden = Locator.filter(save, visible: false)
+    Expect.to_have_count!(hidden, 1)
+    Expect.to_have_count!(Locator.first(hidden), 1)
+    Expect.to_have_count!(hidden |> Locator.describe("hidden save") |> Locator.first(), 1)
+    Page.set_content!(visible_page, ~s(<input type="file" hidden>))
+    file_input = Locator.filter(Page.locator(visible_page, "input"), visible: false)
+    Locator.set_input_files!(file_input, %{name: "file.txt", mimeType: "text/plain", buffer: "contents"})
+    assert Locator.evaluate!(file_input, "input => input.files[0].name") == "file.txt"
+  end
+
   test "BC-003 should be able to hover across browser contexts in parallel", %{browser: browser} do
     # it.fixme(browserName === 'firefox' && !headless, 'Hover is flaky in headed Firefox');
     html = """

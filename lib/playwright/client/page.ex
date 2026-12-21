@@ -499,7 +499,7 @@ defmodule Playwright.Client.Page do
       channel_call(
         this,
         :registerLocatorHandler,
-        %{selector: locator._selector, noWaitAfter: options[:noWaitAfter]},
+        %{selector: Locator.selector_for_query(locator), noWaitAfter: options[:noWaitAfter]},
         TimeoutSettings.k_no_timeout(),
         fn %{uid: uid} ->
           map_set(this, :_locatorHandlers, uid, %{
@@ -558,6 +558,7 @@ defmodule Playwright.Client.Page do
     with {e, stacktrace} <- error, do: reraise(e, stacktrace)
   end
 
+  @api_call %{}
   def remove_locator_handler(this, locator) do
     for {uid, data} <- map_entries(this, :_locatorHandlers) do
       if Locator._equals(data.locator, locator) do
@@ -899,7 +900,7 @@ defmodule Playwright.Client.Page do
 
     copy =
       if mask,
-        do: Map.put(copy, :mask, Enum.map(mask, &%{frame: &1._frame, selector: &1._selector})),
+        do: Map.put(copy, :mask, Enum.map(mask, &%{frame: &1._frame, selector: Locator.selector_for_query(&1)})),
         else: copy
 
     result = channel_call(this, :screenshot, copy, TimeoutSettings.timeout(get(this, :_timeoutSettings), options))
@@ -921,8 +922,12 @@ defmodule Playwright.Client.Page do
     _wrap_api_call(
       this,
       fn _ ->
-        mask = if options[:mask], do: Enum.map(options.mask, &%{frame: &1._frame, selector: &1._selector})
-        locator = if options[:locator], do: %{frame: options.locator._frame, selector: options.locator._selector}
+        mask =
+          if options[:mask], do: Enum.map(options.mask, &%{frame: &1._frame, selector: Locator.selector_for_query(&1)})
+
+        locator =
+          if options[:locator],
+            do: %{frame: options.locator._frame, selector: Locator.selector_for_query(options.locator)}
 
         try do
           result =

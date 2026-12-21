@@ -150,6 +150,7 @@ defmodule Playwright.Isomorphic.StringUtils do
   # truncateDataUrl, escapeRegExp, escapeHTMLAttribute  -- not ported
 
   def escape_html(s), do: String.replace(s, ~r/[&<]/u, &if(&1 == "&", do: "&amp;", else: "&lt;"))
+  # HtmlBuilder, text, openTag, attribute, endOpenTag, closeTag, toString, isSafeName  -- not ported: trace viewer
   # longestCommonSubstring, parseRegex, tomlBasicString, tomlArray, tomlMultilineBasicString  -- not ported
 
   def strip_ansi_escapes(str) do

@@ -118,6 +118,36 @@ defmodule Playwright.Page.FrameHierarchyTest do
     assert received(:attached) == []
     assert length(received(:detached)) == 4
     assert length(received(:navigated)) == 1
+
+    for {path, next} <- [{"/redirect1.html", "/redirect2.html"}, {"/redirect2.html", "/empty.html"}] do
+      TestServer.set_route(server, path, fn conn ->
+        conn
+        |> Plug.Conn.put_resp_header("content-type", "text/html")
+        |> Plug.Conn.send_resp(200, """
+        <script>
+          addEventListener('message', () => location.href = #{JSON.encode!(server.prefix <> next)}, { once: true });
+        </script>
+        <iframe src="#{server.cross_process_prefix}/navigating-child.html"></iframe>
+        """)
+      end)
+    end
+
+    TestServer.set_route(server, "/navigating-child.html", fn conn ->
+      conn
+      |> Plug.Conn.put_resp_header("content-type", "text/html")
+      |> Plug.Conn.send_resp(200, """
+      <iframe src="/frames/frame.html"></iframe>
+      <script>
+        parent.postMessage('redirect', '*');
+        location.href = '/frames/two-frames.html';
+      </script>
+      """)
+    end)
+
+    Page.goto!(page, server.prefix <> "/redirect1.html", wait_until: :commit)
+    Page.wait_for_url!(page, server.empty_page)
+    assert Page.frames(page) == [Page.main_frame(page)]
+    Playwright.Expect.to_have_count!(Page.locator(page, "iframe"), 0)
   end
 
   test "FR-030 should support framesets", %{page: page, server: server} do

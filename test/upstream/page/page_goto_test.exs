@@ -104,6 +104,105 @@ defmodule Playwright.Page.PageGotoTest do
     assert is_exception(error)
   end
 
+  @tag skip: if(System.get_env("INSIDE_DOCKER"), do: "upstream skip: Docker does not support IPv6 by default")
+  test "NA-098 should work with redirect chain through visited sites", %{page: page, server: server} do
+    third_site = "http://[::1]:#{server.port}"
+    TestServer.set_redirect(server, "/redirect1", server.cross_process_prefix <> "/redirect2")
+    TestServer.set_redirect(server, "/redirect2", server.empty_page)
+
+    for site <- [server.prefix, server.cross_process_prefix, third_site],
+        do: Response.finished!(Page.goto!(page, site <> "/empty.html"))
+
+    response = Page.goto!(page, third_site <> "/redirect1")
+    assert Response.status(response) == 200
+    assert Page.url(page) == server.empty_page
+  end
+
+  test "NA-099 should fail request of a canceled cross-process navigation", %{page: page, server: server} do
+    TestServer.set_route(server, "/hang.html", &hang/1)
+    Page.goto!(page, server.empty_page)
+    failed = Page.wait_for_event(page, :request_failed)
+    # deviation: subscribe-first (OTP runtime)
+    request = TestServer.wait_for_request(server, "/hang.html")
+    error = Runtime.Promise.async(fn -> Page.goto(page, server.cross_process_prefix <> "/hang.html") end)
+    Task.await(request, :infinity)
+    Page.goto!(page, server.prefix <> "/title.html")
+    assert Request.url(Playwright.Promise.await!(failed)) == server.cross_process_prefix <> "/hang.html"
+    assert {:error, e} = Runtime.Promise.await(error)
+    assert is_exception(e)
+  end
+
+  defp expect_redirect_chain(page, navigate, urls) do
+    {:ok, finished} = Agent.start_link(fn -> [] end)
+    test = self()
+    Page.on(page, :request_finished, fn r -> Agent.update(finished, &[Request.url(r) | &1]) end)
+    Page.on(page, :request_failed, fn r -> send(test, {:failed, Request.url(r)}) end)
+    response = navigate.()
+
+    chain =
+      Stream.unfold(Response.request(response), fn
+        nil -> nil
+        request -> {request, Request.redirected_from(request)}
+      end)
+      |> Enum.reverse()
+
+    assert Enum.map(chain, &Request.url/1) == urls
+
+    statuses =
+      Enum.map(chain, &Task.async(fn -> Response.status(Request.response!(&1)) end)) |> Task.await_many(:infinity)
+
+    assert statuses == List.duplicate(302, length(urls) - 1) ++ [200]
+    Expect.poll!(fn -> urls -- Agent.get(finished, & &1) end, &assert(&1 == []))
+    refute_received {:failed, _}
+  end
+
+  test "NA-100 should report cross-process redirect chain back to the initial site", %{page: page, server: server} do
+    TestServer.set_redirect(server, "/redirect1", server.cross_process_prefix <> "/redirect2")
+    TestServer.set_redirect(server, "/redirect2", server.empty_page)
+    Response.finished!(Page.goto!(page, server.cross_process_prefix <> "/empty.html"))
+    Response.finished!(Page.goto!(page, server.prefix <> "/title.html"))
+
+    expect_redirect_chain(page, fn -> Page.goto!(page, server.prefix <> "/redirect1") end, [
+      server.prefix <> "/redirect1",
+      server.cross_process_prefix <> "/redirect2",
+      server.empty_page
+    ])
+  end
+
+  for with_route <- [false, true] do
+    @tag skip: if(System.get_env("INSIDE_DOCKER"), do: "upstream skip: Docker does not support IPv6 by default")
+    test "NA-101 should report cross-process redirect chain through visited sites#{if with_route, do: " with route", else: ""}",
+         %{page: page, server: server} do
+      third_site = "http://[::1]:#{server.port}"
+      TestServer.set_redirect(server, "/redirect1", server.cross_process_prefix <> "/redirect2")
+      TestServer.set_redirect(server, "/redirect2", server.empty_page)
+
+      for site <- [server.prefix, server.cross_process_prefix, third_site],
+          do: Response.finished!(Page.goto!(page, site <> "/empty.html"))
+
+      test = self()
+
+      if unquote(with_route) do
+        Page.route!(page, "**/*", fn route ->
+          send(test, {:routed, Request.url(Route.request(route))})
+          Route.continue!(route)
+        end)
+      end
+
+      expect_redirect_chain(page, fn -> Page.goto!(page, third_site <> "/redirect1") end, [
+        third_site <> "/redirect1",
+        server.cross_process_prefix <> "/redirect2",
+        server.empty_page
+      ])
+
+      if unquote(with_route) do
+        assert_received {:routed, url}
+        assert url == third_site <> "/redirect1"
+        refute_received {:routed, _}
+      end
+    end
+  end
+
   test "NA-008 should work with Cross-Origin-Opener-Policy", %{page: page, server: server} do
     TestServer.set_route(server, "/empty.html", fn conn ->
       conn
@@ -394,7 +493,7 @@ defmodule Playwright.Page.PageGotoTest do
     # Hang for request to the empty.html
     TestServer.set_route(server, "/empty.html", &hang/1)
     {:error, error} = Page.goto(page, server.prefix <> "/empty.html", timeout: 1)
-    assert Exception.message(error) =~ "page.goto: Timeout 1ms exceeded."
+    assert Exception.message(error) =~ "Timeout 1ms exceeded."
     assert Exception.message(error) =~ server.prefix <> "/empty.html"
     assert %TimeoutError{} = error
   end
@@ -405,7 +504,7 @@ defmodule Playwright.Page.PageGotoTest do
     BrowserContext.set_default_navigation_timeout(Page.context(page), 2)
     Page.set_default_navigation_timeout(page, 1)
     {:error, error} = Page.goto(page, server.prefix <> "/empty.html")
-    assert Exception.message(error) =~ "page.goto: Timeout 1ms exceeded."
+    assert Exception.message(error) =~ "Timeout 1ms exceeded."
     assert Exception.message(error) =~ server.prefix <> "/empty.html"
     assert %TimeoutError{} = error
   end
@@ -415,7 +514,7 @@ defmodule Playwright.Page.PageGotoTest do
     TestServer.set_route(server, "/empty.html", &hang/1)
     BrowserContext.set_default_navigation_timeout(Page.context(page), 2)
     {:error, error} = Page.goto(page, server.prefix <> "/empty.html")
-    assert Exception.message(error) =~ "page.goto: Timeout 2ms exceeded."
+    assert Exception.message(error) =~ "Timeout 2ms exceeded."
     assert Exception.message(error) =~ server.prefix <> "/empty.html"
     assert %TimeoutError{} = error
   end
@@ -428,7 +527,7 @@ defmodule Playwright.Page.PageGotoTest do
     BrowserContext.set_default_timeout(Page.context(page), 2)
     Page.set_default_timeout(page, 1)
     {:error, error} = Page.goto(page, server.prefix <> "/empty.html")
-    assert Exception.message(error) =~ "page.goto: Timeout 1ms exceeded."
+    assert Exception.message(error) =~ "Timeout 1ms exceeded."
     assert Exception.message(error) =~ server.prefix <> "/empty.html"
     assert %TimeoutError{} = error
   end
@@ -440,7 +539,7 @@ defmodule Playwright.Page.PageGotoTest do
     BrowserContext.set_default_navigation_timeout(Page.context(page), nil)
     BrowserContext.set_default_timeout(Page.context(page), 2)
     {:error, error} = Page.goto(page, server.prefix <> "/empty.html")
-    assert Exception.message(error) =~ "page.goto: Timeout 2ms exceeded."
+    assert Exception.message(error) =~ "Timeout 2ms exceeded."
     assert Exception.message(error) =~ server.prefix <> "/empty.html"
     assert %TimeoutError{} = error
   end
@@ -451,7 +550,7 @@ defmodule Playwright.Page.PageGotoTest do
     Page.set_default_timeout(page, 0)
     Page.set_default_navigation_timeout(page, 1)
     {:error, error} = Page.goto(page, server.prefix <> "/empty.html")
-    assert Exception.message(error) =~ "page.goto: Timeout 1ms exceeded."
+    assert Exception.message(error) =~ "Timeout 1ms exceeded."
     assert Exception.message(error) =~ server.prefix <> "/empty.html"
     assert %TimeoutError{} = error
   end
@@ -489,12 +588,12 @@ defmodule Playwright.Page.PageGotoTest do
 
       "webkit" ->
         assert Exception.message(error) =~
-                 ~s(page.goto: Navigation to "#{server.prefix <> "/empty.html"}" is interrupted by another navigation to "#{server.prefix <> "/one-style.html"}")
+                 ~s(Navigation to "#{server.prefix <> "/empty.html"}" is interrupted by another navigation to "#{server.prefix <> "/one-style.html"}")
 
       _ ->
         # Firefox might yield either NS_BINDING_ABORTED or 'navigation interrupted by another one'
         assert Exception.message(error) =~
-                 ~s(page.goto: Navigation to "#{server.prefix <> "/empty.html"}" is interrupted by another navigation to "#{server.prefix <> "/one-style.html"}") or
+                 ~s(Navigation to "#{server.prefix <> "/empty.html"}" is interrupted by another navigation to "#{server.prefix <> "/one-style.html"}") or
                  Exception.message(error) =~ "NS_BINDING_ABORTED"
     end
   end
@@ -542,7 +641,7 @@ defmodule Playwright.Page.PageGotoTest do
 
       "webkit" ->
         assert Exception.message(error) =~
-                 ~s(page.goto: Navigation to "#{server.prefix <> "/b"}" is interrupted by another navigation to "#{server.prefix <> "/c"}")
+                 ~s(Navigation to "#{server.prefix <> "/b"}" is interrupted by another navigation to "#{server.prefix <> "/c"}")
 
         Expect.to_have_url!(page, server.prefix <> "/c")
 
@@ -923,5 +1022,48 @@ defmodule Playwright.Page.PageGotoTest do
     url = "http://admin:admin@localhost:#{server.port}/empty.html"
     Page.goto!(page, url)
     assert Page.url(page) == url
+  end
+
+  @tag skip: if(@browser_name == "chromium", do: "upstream fixme: https://issues.chromium.org/issues/589233823")
+  test "NA-097 should navigate while a new service worker takes over", %{page: page, server: server} do
+    {:ok, version} = Agent.start_link(fn -> 0 end)
+
+    TestServer.set_route(server, "/sw.js", fn conn ->
+      conn
+      |> Plug.Conn.put_resp_header("content-type", "text/javascript")
+      |> Plug.Conn.send_resp(200, """
+      // version #{Agent.get_and_update(version, &{&1 + 1, &1 + 1})}
+      let release;
+      self.addEventListener('install', () => self.skipWaiting());
+      self.addEventListener('fetch', event => event.respondWith(fetch(event.request)));
+      self.addEventListener('message', event => {
+        if (event.data === 'hold') {
+          event.waitUntil(new Promise(f => release = f));
+          return;
+        }
+        const end = Date.now() + 500;
+        while (Date.now() < end) {}
+        release();
+      });
+      """)
+    end)
+
+    Page.goto!(page, server.empty_page)
+
+    registration =
+      Page.evaluate_handle!(page, """
+      async () => {
+        await navigator.serviceWorker.register('/sw.js');
+        const registration = await navigator.serviceWorker.ready;
+        registration.active.postMessage('hold');
+        return registration;
+      }
+      """)
+
+    Playwright.JSHandle.evaluate!(registration, "r => r.update()")
+    Page.wait_for_function!(page, "r => r.waiting", registration)
+    Playwright.JSHandle.evaluate!(registration, "r => r.active.postMessage('release')")
+    Page.goto!(page, server.prefix <> "/title.html")
+    Expect.to_have_title!(page, "Woof-Woof")
   end
 end

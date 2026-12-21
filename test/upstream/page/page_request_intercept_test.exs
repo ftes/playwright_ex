@@ -201,7 +201,7 @@ defmodule Playwright.Page.PageRequestInterceptTest do
     {:error, error} = Page.goto(page, server.prefix <> "/slow", timeout: 2000)
     assert Exception.message(error) =~ "Timeout 2000ms exceeded"
     assert_receive {:fetch_error, fetch_error}, 5000
-    assert Exception.message(fetch_error) =~ "route.fetch: Timeout 1000ms exceeded"
+    assert Exception.message(fetch_error) =~ "Timeout 1000ms exceeded"
   end
 
   test "RO-144 should not follow redirects when maxRedirects is set to 0 in route.fetch", %{page: page, server: server} do

@@ -73,7 +73,7 @@ defmodule Playwright.BrowserContext do
 
   > #### Note {: .info}
   >
-  > When no [`Page.on(:dialog)`](Playwright.Page.html#module-dialog) or [`BrowserContext.on(:dialog)`](Playwright.BrowserContext.html#module-dialog) listeners are present, all dialogs are automatically dismissed.
+  > When no [`Page.on(:dialog)`](Playwright.Page.html#module-dialog) or [`BrowserContext.on(:dialog)`](Playwright.BrowserContext.html#module-dialog) listeners are present, all dialogs are automatically dismissed, except `beforeunload` dialogs, which are automatically accepted.
 
   ### `:dialog_closed`
 
@@ -468,7 +468,7 @@ defmodule Playwright.BrowserContext do
   context = Browser.new_context!(browser)
   BrowserContext.grant_permissions!(context, ["clipboard-read"])
   # do stuff ..
-  BrowserContext.clear_permissions(context)
+  BrowserContext.clear_permissions!(context)
   ```
 
   *Since Playwright 1.8.*
@@ -706,20 +706,35 @@ defmodule Playwright.BrowserContext do
     end)
   end
 
+  @new_page_options {:object, %{background: {:background, nil}}}
+
+  @typedoc "Options of `new_page/2`, see its docs."
+  @type new_page_options :: [background: boolean()] | %{optional(:background) => boolean()}
+
   @doc ~S"""
   Creates a new page in the browser context.
 
   *Since Playwright 1.8.*
+
+  ## Options
+
+  * `:background` (`t:boolean/0`) - *Since Playwright 1.66.* Whether to open the page in the background, without selecting it and bringing it to front. Defaults to `false`.
   """
-  @spec new_page(t()) :: {:ok, Playwright.Page.t()} | {:error, Playwright.error()}
-  def new_page(%Playwright.BrowserContext{} = browser_context) do
-    Facade.async("browserContext.newPage", fn -> Playwright.Client.BrowserContext.new_page(browser_context) end)
+  @spec new_page(t(), new_page_options()) :: {:ok, Playwright.Page.t()} | {:error, Playwright.error()}
+  def new_page(%Playwright.BrowserContext{} = browser_context, options \\ []) do
+    options = Facade.options!(options, @new_page_options, "browserContext.newPage")
+
+    Facade.async("browserContext.newPage", fn -> Playwright.Client.BrowserContext.new_page(browser_context, options) end)
   end
 
-  @doc "Like `new_page/1`, but returns the value and raises on error."
-  @spec new_page!(t()) :: Playwright.Page.t()
-  def new_page!(%Playwright.BrowserContext{} = browser_context) do
-    Facade.async!("browserContext.newPage", fn -> Playwright.Client.BrowserContext.new_page(browser_context) end)
+  @doc "Like `new_page/2`, but returns the value and raises on error."
+  @spec new_page!(t(), new_page_options()) :: Playwright.Page.t()
+  def new_page!(%Playwright.BrowserContext{} = browser_context, options \\ []) do
+    options = Facade.options!(options, @new_page_options, "browserContext.newPage")
+
+    Facade.async!("browserContext.newPage", fn ->
+      Playwright.Client.BrowserContext.new_page(browser_context, options)
+    end)
   end
 
   @doc ~S"""
@@ -1251,7 +1266,11 @@ defmodule Playwright.BrowserContext do
 
     > #### Note {: .info}
     >
-    > Offline emulation only affects requests that go through the browser's regular network stack, such as page navigations, `fetch()`, `XMLHttpRequest` and WebSockets. It does not affect WebRTC traffic: established `RTCPeerConnection`s keep sending and receiving media over UDP. To test WebRTC connection loss, interrupt the connection outside the browser, for example by stopping the TURN server or using an OS-level firewall.
+    > Offline emulation affects HTTP requests, such as page navigations, `fetch()` and `XMLHttpRequest`.
+    >
+    > WebSocket behavior depends on the browser and whether the connection is already established. Chromium and Firefox fail new WebSocket connections while offline, but do not close already-open connections. Chromium can defer incoming messages until the context goes back online, rather than lose them; Firefox can continue delivering messages while offline. WebKit can allow both new WebSocket connections and traffic on established connections while offline. Do not rely on offline emulation to test WebSocket message loss or connection closure.
+    >
+    > Offline emulation does not affect WebRTC traffic: established `RTCPeerConnection`s keep sending and receiving media over UDP. To test WebRTC connection loss, interrupt the connection outside the browser, for example by stopping the TURN server or using an OS-level firewall.
   """
   @spec set_offline(t(), boolean()) :: :ok | {:error, Playwright.error()}
   def set_offline(%Playwright.BrowserContext{} = browser_context, offline) do
@@ -2081,6 +2100,18 @@ defmodule Playwright.BrowserContext do
     ]
   end
 
+  def __options__(:new_page) do
+    [
+      background: %{
+        type_doc: "`t:boolean/0`",
+        doc:
+          "Whether to open the page in the background, without selecting it and bringing it to front. Defaults to `false`.",
+        since: "1.66",
+        spec: quote(do: boolean())
+      }
+    ]
+  end
+
   def __options__(:remove_all_listeners) do
     [
       behavior: %{
@@ -2297,6 +2328,7 @@ defmodule Playwright.BrowserContext do
   def __options_type__(:clear_cookies), do: @clear_cookies_options
   def __options_type__(:close), do: @close_options
   def __options_type__(:grant_permissions), do: @grant_permissions_options
+  def __options_type__(:new_page), do: @new_page_options
   def __options_type__(:remove_all_listeners), do: @remove_all_listeners_options
   def __options_type__(:route), do: @route_options
   def __options_type__(:route_from_har), do: @route_from_har_options

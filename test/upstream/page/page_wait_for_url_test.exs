@@ -24,7 +24,7 @@ defmodule Playwright.Page.PageWaitForUrlTest do
     promise = Runtime.Promise.async(fn -> Page.wait_for_url(page, "**/frame.html", timeout: 2500) end)
     Page.goto!(page, server.empty_page)
     {:error, error} = Runtime.Promise.await(promise)
-    assert Exception.message(error) =~ "page.waitForURL: Timeout 2500ms exceeded."
+    assert Exception.message(error) =~ "Timeout 2500ms exceeded."
   end
 
   test "WA-112 should work with both domcontentloaded and load", %{page: page, server: server} do

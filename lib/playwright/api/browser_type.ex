@@ -37,6 +37,23 @@ defmodule Playwright.BrowserType do
                     %{
                       expose_network: {:exposeNetwork, nil},
                       headers: {:headers, nil},
+                      launch_options:
+                        {:launchOptions,
+                         {:fields,
+                          %{
+                            args: nil,
+                            artifactsDir: nil,
+                            channel: nil,
+                            chromiumSandbox: nil,
+                            downloadsPath: nil,
+                            executablePath: nil,
+                            firefoxUserPrefs: nil,
+                            headless: nil,
+                            ignoreDefaultArgs: nil,
+                            proxy: {:fields, %{server: nil, bypass: nil, username: nil, password: nil}},
+                            slowMo: nil,
+                            timeout: nil
+                          }}},
                       slow_mo: {:slowMo, nil},
                       timeout: {:timeout, nil}
                     }}
@@ -46,12 +63,50 @@ defmodule Playwright.BrowserType do
           [
             expose_network: String.t(),
             headers: %{optional(String.t()) => String.t()},
+            launch_options: %{
+              optional(:args) => [String.t()],
+              optional(:artifactsDir) => String.t(),
+              optional(:channel) => String.t(),
+              optional(:chromiumSandbox) => boolean(),
+              optional(:downloadsPath) => String.t(),
+              optional(:executablePath) => String.t(),
+              optional(:firefoxUserPrefs) => %{optional(String.t()) => String.t() | number() | boolean()},
+              optional(:headless) => boolean(),
+              optional(:ignoreDefaultArgs) => boolean() | [String.t()],
+              optional(:proxy) => %{
+                required(:server) => String.t(),
+                optional(:bypass) => String.t(),
+                optional(:username) => String.t(),
+                optional(:password) => String.t()
+              },
+              optional(:slowMo) => number(),
+              optional(:timeout) => number() | :infinity
+            },
             slow_mo: number(),
             timeout: number() | :infinity
           ]
           | %{
               optional(:expose_network) => String.t(),
               optional(:headers) => %{optional(String.t()) => String.t()},
+              optional(:launch_options) => %{
+                optional(:args) => [String.t()],
+                optional(:artifactsDir) => String.t(),
+                optional(:channel) => String.t(),
+                optional(:chromiumSandbox) => boolean(),
+                optional(:downloadsPath) => String.t(),
+                optional(:executablePath) => String.t(),
+                optional(:firefoxUserPrefs) => %{optional(String.t()) => String.t() | number() | boolean()},
+                optional(:headless) => boolean(),
+                optional(:ignoreDefaultArgs) => boolean() | [String.t()],
+                optional(:proxy) => %{
+                  required(:server) => String.t(),
+                  optional(:bypass) => String.t(),
+                  optional(:username) => String.t(),
+                  optional(:password) => String.t()
+                },
+                optional(:slowMo) => number(),
+                optional(:timeout) => number() | :infinity
+              },
               optional(:slow_mo) => number(),
               optional(:timeout) => number() | :infinity
             }
@@ -85,6 +140,26 @@ defmodule Playwright.BrowserType do
     1. `"<loopback>"` to expose localhost network.
     1. `"*.test.internal-domain,*.staging.internal-domain,<loopback>"` to expose test/staging deployments and localhost.
   * `:headers` (`%{optional(String.t()) => String.t()}`) - *Since Playwright 1.11.* Additional HTTP headers to be sent with web socket connect request. Optional.
+  * `:launch_options` (`t:map/0`) - *Since Playwright 1.66.* Options used to launch the browser. These options have the same meaning as the options of `Playwright.BrowserType.launch/2`.
+    Only applies when the server launches a browser for each connection. The server ignores the options that it does not allow.
+    * `:args` - Additional arguments to pass to the browser instance.
+    * `:artifactsDir` - If specified, artifacts (traces, videos, downloads, HAR files, etc.) are saved into this directory.
+    * `:channel` - Browser distribution channel.
+    * `:chromiumSandbox` - Enable Chromium sandboxing. Defaults to `false`.
+    * `:downloadsPath` - If specified, accepted downloads are downloaded into this directory.
+    * `:executablePath` - Path to a browser executable to run instead of the bundled one.
+    * `:firefoxUserPrefs` - Firefox user preferences.
+    * `:headless` - Whether to run browser in headless mode. Defaults to `true`.
+    * `:ignoreDefaultArgs` - If `true`, Playwright does not pass its own configurations args and only uses the ones from `args`. If an array is given, then filters out the given default arguments.
+    * `:proxy` - Network proxy settings.
+      * `:server` - Proxy to be used for all requests. HTTP and SOCKS proxies are supported, for example `http://myproxy.com:3128` or `socks5://myproxy.com:3128`. Short form `myproxy.com:3128` is considered an HTTP proxy.
+      * `:bypass` - Optional comma-separated domains to bypass proxy, for example `".com, chromium.org, .domain.com"`.
+      * `:username` - Optional username to use if HTTP proxy requires authentication.
+      * `:password` - Optional password to use if HTTP proxy requires authentication.
+    * `:slowMo` - Slows down Playwright operations by the specified amount of milliseconds.
+    * `:timeout` - Maximum time in milliseconds to wait for the browser instance to start. Defaults to `180000` (3 minutes).
+
+      In Elixir, `:infinity` is the same as `0`: no timeout.
   * `:slow_mo` (`t:number/0`) - *Since Playwright 1.10.* Slows down Playwright operations by the specified amount of milliseconds. Useful so that you
     can see what is going on. Defaults to 0.
   * `:timeout` (`t:number/0` | `:infinity`) - *Since Playwright 1.10.* Maximum time in milliseconds to wait for the connection to be established. Defaults to
@@ -172,18 +247,33 @@ defmodule Playwright.BrowserType do
 
   * `endpoint_url` - *Since Playwright 1.11.* A CDP websocket endpoint or http url to connect to. For example `http://localhost:9222/` or `ws://127.0.0.1:9222/devtools/browser/387adf4c-243f-4051-a181-46798f4a46f4`.
 
-    Alternatively, a browser channel name such as `chrome` or `msedge` to connect to a browser with remote debugging enabled in its default user data directory. On Linux, Playwright uses `CHROME_USER_DATA_DIR` when set. Otherwise, it uses `CHROME_CONFIG_HOME`, then `XDG_CONFIG_HOME`, then `~/.config` to locate that directory.
+    Alternatively, a URL that tells which running browser to connect to:
+
+    * `remote-debugging://<channel>` - a browser with remote debugging enabled, for example `remote-debugging://msedge`. The optional `userDataDir` parameter is the user data directory of the browser, when it is not the default one: `remote-debugging://chrome?userDataDir=/path/to/data`. A bare channel name such as `chrome` is the same as `remote-debugging://chrome`.
+    * `extension://<channel>/<profile directory>` - the tabs of a browser profile, through the [Playwright Extension](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm), for example `extension://chrome/Profile 1`. Playwright opens the connect page of the extension in that profile, and the user selects the tabs to share. Without the profile directory, Playwright uses the `Default` profile. The optional parameters are `userDataDir`, the user data directory of the browser when it is not the default one, and `:executable_path`, the path to the browser executable when it is not at the standard location: `extension://chromium?executablePath=/path/to/chrome&userDataDir=/path/to/data`. Pass the other options of this connection in `:headers`.
+
+    The values of `userDataDir` and `:executable_path` must be URL-encoded, for example with `encodeURIComponent` or `URLSearchParams`. The channel is a browser channel name such as `chrome`, `chrome-beta` or `msedge`. The default user data directory of the channel is where the browser keeps its data. On Linux, Playwright uses `CHROME_USER_DATA_DIR` when set. Otherwise, it uses `CHROME_CONFIG_HOME`, then `XDG_CONFIG_HOME`, then `~/.config` to locate that directory.
 
   ## Options
 
   * `:artifacts_dir` (`t:String.t/0`) - *Since Playwright 1.61.* If specified, browser artifacts (such as traces and downloads) are saved into this directory.
   * `:endpoint_url` (`t:String.t/0`) - *Since Playwright 1.14.*
   * `:headers` (`%{optional(String.t()) => String.t()}`) - *Since Playwright 1.11.* Additional HTTP headers to be sent with connect request. Optional.
+
+    When `endpoint_url` is an extension URL such as `extension://chrome`, the headers are not sent. They are the options of the connection:
+
+    * `x-playwright-extension-token` - the token of the extension. With the token, the user does not have to approve the connection. Without the token, the user must approve the connection before `:timeout` expires, so set it to a value that gives the user enough time.
+    * `x-playwright-extension-client-name` - the name of the client that the extension shows to the user.
+    * `x-playwright-extension-tab-group` - pass `false` to keep the tabs out of a tab group.
+    * `x-playwright-extension-tab-group-title` - the title of the tab group.
+    * `x-playwright-extension-tab-group-color` - the color of the tab group: `green`, `blue`, `purple`, `orange`, `pink`, `cyan`, `yellow` or `red`.
+    * `x-playwright-extension-background` - pass `true` to keep the tabs from becoming active.
+    * `x-playwright-extension-close-tabs-on-disconnect` - pass `true` to close the tabs of the connection when the client disconnects. This includes the tabs that the user picked for the connection.
   * `:is_local` (`t:boolean/0`) - *Since Playwright 1.58.* Tells Playwright that it runs on the same host as the CDP server. It will enable certain optimizations that rely upon
     the file system being the same between Playwright and the Browser.
   * `:no_defaults` (`t:boolean/0`) - *Since Playwright 1.60.* When true, Playwright will not apply its default overrides to the existing default browser context.
     Specifically, `:accept_downloads` and font families are left at the browser's
-    settings, focus emulation is not enabled, and media emulation options (such as `:color_scheme`,
+    settings, and media emulation options (such as `:color_scheme`,
     `:reduced_motion`, `:forced_colors`, and
     `contrast`) are not applied. Useful when attaching to a user's daily-driver
     browser where these overrides would interfere with existing browser state. New contexts created via
@@ -455,6 +545,7 @@ defmodule Playwright.BrowserType do
                                         is_mobile: {:isMobile, nil},
                                         java_script_enabled: {:javaScriptEnabled, nil},
                                         locale: {:locale, nil},
+                                        locate_only_visible: {:locateOnlyVisible, nil},
                                         logger: {:logger, {:fields, %{isEnabled: nil, log: nil}}},
                                         offline: {:offline, nil},
                                         permissions: {:permissions, nil},
@@ -555,6 +646,7 @@ defmodule Playwright.BrowserType do
             is_mobile: boolean(),
             java_script_enabled: boolean(),
             locale: String.t(),
+            locate_only_visible: boolean(),
             logger: %{
               isEnabled: (String.t(), String.t() -> boolean()),
               log: (String.t(), String.t(), String.t() | Exception.t(), [map()], %{optional(:color) => String.t()} ->
@@ -661,6 +753,7 @@ defmodule Playwright.BrowserType do
               optional(:is_mobile) => boolean(),
               optional(:java_script_enabled) => boolean(),
               optional(:locale) => String.t(),
+              optional(:locate_only_visible) => boolean(),
               optional(:logger) => %{
                 isEnabled: (String.t(), String.t() -> boolean()),
                 log: (String.t(), String.t(), String.t() | Exception.t(), [map()], %{optional(:color) => String.t()} ->
@@ -818,6 +911,35 @@ defmodule Playwright.BrowserType do
   * `:is_mobile` (`t:boolean/0`) - Whether the `meta viewport` tag is taken into account and touch events are enabled. isMobile is a part of device, so you don't actually need to set it manually. Defaults to `false`. Learn more about [mobile emulation](https://playwright.dev/docs/emulation#ismobile).
   * `:java_script_enabled` (`t:boolean/0`) - Whether or not to enable JavaScript in the context. Defaults to `true`. Learn more about [disabling JavaScript](https://playwright.dev/docs/emulation#javascript-enabled).
   * `:locale` (`t:String.t/0`) - Specify user locale, for example `en-GB`, `de-DE`, etc. Locale will affect `navigator.language` value, `Accept-Language` request header value as well as number and date formatting rules. Defaults to the system default locale. Learn more about emulation in our [emulation guide](https://playwright.dev/docs/emulation#locale--timezone).
+  * `:locate_only_visible` (`t:boolean/0`) - Whether locators in this context find only [visible](https://playwright.dev/docs/actionability#visible) elements.
+    Defaults to `false`.
+
+    When enabled, Playwright applies two rules:
+
+    1. The element that a locator finds must be visible. Actions, assertions and queries behave as if
+       `Playwright.Locator.visible/1` was called at the end of the locator chain.
+    1. `Playwright.Locator.first/1`, `Playwright.Locator.last/1` and `Playwright.Locator.nth/2` select among visible
+       elements. They behave as if `Playwright.Locator.visible/1` was called immediately before them.
+
+    ```js
+    // <div hidden>One</div> <div>Two</div> <div>Three</div>
+    await expect(page.locator('div')).toHaveCount(2);
+    await expect(page.locator('div').first()).toHaveText('Two');
+    await expect(page.locator('div').last()).toHaveText('Three');
+    ```
+
+    An explicit visibility filter always has priority. Playwright does not add its own filter in a position
+    that already has one. For example, `Page.locator(page, "div") |> Locator.filter(visible: false) |> Locator.first()` finds the first
+    hidden element.
+
+    All other parts of the locator chain are not filtered. In `Page.locator(page, "section") |> Locator.get_by_role(:button)`,
+    the button must be visible, but the section can be hidden by the [visibility](https://playwright.dev/docs/actionability#visible) rules,
+    for example because it has zero size. The same applies to the inner locators of `Playwright.Locator.filter/2`,
+
+    `Playwright.Locator.and_/2` and `Playwright.Locator.or_/2`: only the second rule applies to them.
+
+    This option does not change the accessibility rules of `Playwright.Page.get_by_role/3`
+    or the behavior of selector-based methods such as `Playwright.Page.query_selector/3`.
   * `:logger` (`t:map/0`) - Logger sink for Playwright logging.
     * `:isEnabled` - Determines whether sink is interested in the logger with the given name and severity.
     * `:log`
@@ -951,6 +1073,34 @@ defmodule Playwright.BrowserType do
         since: "1.11",
         spec: quote(do: %{optional(String.t()) => String.t()})
       },
+      launch_options: %{
+        type_doc: "`t:map/0`",
+        doc:
+          "Options used to launch the browser. These options have the same meaning as the options of `Playwright.BrowserType.launch/2`. Only applies when the server launches a browser for each connection. The server ignores the options that it does not allow.",
+        since: "1.66",
+        spec:
+          quote(
+            do: %{
+              optional(:args) => [String.t()],
+              optional(:artifactsDir) => String.t(),
+              optional(:channel) => String.t(),
+              optional(:chromiumSandbox) => boolean(),
+              optional(:downloadsPath) => String.t(),
+              optional(:executablePath) => String.t(),
+              optional(:firefoxUserPrefs) => %{optional(String.t()) => String.t() | number() | boolean()},
+              optional(:headless) => boolean(),
+              optional(:ignoreDefaultArgs) => boolean() | [String.t()],
+              optional(:proxy) => %{
+                required(:server) => String.t(),
+                optional(:bypass) => String.t(),
+                optional(:username) => String.t(),
+                optional(:password) => String.t()
+              },
+              optional(:slowMo) => number(),
+              optional(:timeout) => number() | :infinity
+            }
+          )
+      },
       slow_mo: %{
         type_doc: "`t:number/0`",
         doc:
@@ -992,7 +1142,7 @@ defmodule Playwright.BrowserType do
       no_defaults: %{
         type_doc: "`t:boolean/0`",
         doc:
-          "When true, Playwright will not apply its default overrides to the existing default browser context. Specifically, `:accept_downloads` and font families are left at the browser's settings, focus emulation is not enabled, and media emulation options (such as `:color_scheme`, `:reduced_motion`, `:forced_colors`, and `contrast`) are not applied. Useful when attaching to a user's daily-driver browser where these overrides would interfere with existing browser state. New contexts created via `Playwright.Browser.new_context/2` are not affected. Defaults to `false`.",
+          "When true, Playwright will not apply its default overrides to the existing default browser context. Specifically, `:accept_downloads` and font families are left at the browser's settings, and media emulation options (such as `:color_scheme`, `:reduced_motion`, `:forced_colors`, and `contrast`) are not applied. Useful when attaching to a user's daily-driver browser where these overrides would interfere with existing browser state. New contexts created via `Playwright.Browser.new_context/2` are not affected. Defaults to `false`.",
         since: "1.60",
         spec: quote(do: boolean())
       },
@@ -1377,6 +1527,13 @@ defmodule Playwright.BrowserType do
           "Specify user locale, for example `en-GB`, `de-DE`, etc. Locale will affect `navigator.language` value, `Accept-Language` request header value as well as number and date formatting rules. Defaults to the system default locale. Learn more about emulation in our [emulation guide](https://playwright.dev/docs/emulation#locale--timezone).",
         since: nil,
         spec: quote(do: String.t())
+      },
+      locate_only_visible: %{
+        type_doc: "`t:boolean/0`",
+        doc:
+          "Whether locators in this context find only [visible](https://playwright.dev/docs/actionability#visible) elements. Defaults to `false`.",
+        since: nil,
+        spec: quote(do: boolean())
       },
       logger: %{
         type_doc: "`t:map/0`",

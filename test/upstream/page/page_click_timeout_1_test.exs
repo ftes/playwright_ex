@@ -22,7 +22,7 @@ defmodule Playwright.Page.PageClickTimeout1Test do
 
     {:error, error} = Page.click(page, "text=Click target", timeout: 3000)
     assert Page.evaluate!(page, "window.__CLICKED") == nil
-    assert Exception.message(error) =~ "page.click: Timeout 3000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 3000ms exceeded."
     assert Exception.message(error) =~ "element is not enabled"
     assert Exception.message(error) =~ "retrying click action"
   end
@@ -35,7 +35,7 @@ defmodule Playwright.Page.PageClickTimeout1Test do
 
     {:error, error} = Page.click(page, "text=Click target", timeout: 3000)
     assert Page.evaluate!(page, "window.__CLICKED") == nil
-    assert Exception.message(error) =~ "page.click: Timeout 3000ms exceeded."
+    assert Exception.message(error) =~ "Timeout 3000ms exceeded."
     assert Exception.message(error) =~ "element is inert"
     assert Exception.message(error) =~ "retrying click action"
   end

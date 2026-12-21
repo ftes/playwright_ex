@@ -60,7 +60,6 @@ defmodule Playwright.Page.WorkersTest do
     Page.evaluate!(page, "workerObj => workerObj.terminate()", worker_obj)
     assert_receive {:destroyed, ^worker}, 5000
     {:error, error} = JSHandle.get_property(worker_this_obj, "self")
-    assert Exception.message(error) =~ "jsHandle.getProperty"
     assert Exception.message(error) =~ @k_target_closed_error_message
   end
 
@@ -81,7 +80,10 @@ defmodule Playwright.Page.WorkersTest do
     eval_promise = Runtime.Promise.async(fn -> Worker.evaluate(worker, "() => new Promise(() => {})") end)
     Page.close!(page)
     {:error, error} = Runtime.Promise.await(eval_promise)
-    assert Exception.message(error) =~ "worker.evaluate"
+
+    assert Exception.message(error) =~
+             ~r/(Target page, context or browser has been closed|Execution context was destroyed)/
+
     assert_receive {:close, ^worker}
   end
 
@@ -101,8 +103,9 @@ defmodule Playwright.Page.WorkersTest do
 
   test "WO-005 should have timestamp on worker console messages", %{page: page} do
     # it.skip(isAndroid, ...), it.skip(channel === 'webkit-wsl', ...)
-    # Account for the rounding of fractional timestamps.
-    before = System.os_time(:millisecond) - 1
+    # The browser and test process clocks can differ by a few milliseconds on Windows.
+    margin = 10
+    before = System.os_time(:millisecond) - margin
 
     message =
       Page.expect_event!(page, :console, fn ->
@@ -112,8 +115,7 @@ defmodule Playwright.Page.WorkersTest do
         )
       end)
 
-    # Account for the rounding of fractional timestamps.
-    after_ = System.os_time(:millisecond) + 1
+    after_ = System.os_time(:millisecond) + margin
     assert ConsoleMessage.text(message) == "ts"
     assert ConsoleMessage.timestamp(message) >= before
     assert ConsoleMessage.timestamp(message) <= after_
@@ -451,6 +453,9 @@ defmodule Playwright.Page.WorkersTest do
     assert Worker.evaluate!(worker, "() => fetch('/one-style.css').catch(e => 'error')") == "error"
     BrowserContext.set_offline!(Page.context(page), false)
     Expect.poll!(fn -> Worker.evaluate!(worker, "() => navigator.onLine") end, &assert(&1 == true))
+
+    assert Worker.evaluate!(worker, "() => fetch('/one-style.css').then(response => response.status, e => 'error')") ==
+             200
   end
 
   # annotation: issue 39948
@@ -512,5 +517,43 @@ defmodule Playwright.Page.WorkersTest do
     response = Request.response!(request)
     headers = Response.all_headers!(response)
     Utils.assert_truthy(headers["content-type"])
+  end
+
+  test "WO-032 should run a shared worker after redirected dedicated workers", %{page: page, server: server} do
+    for name <- ["classic", "module", "shared"] do
+      Playwright.TestServer.set_redirect(server, "/#{name}/worker.js", "v2/worker.js")
+      helper = if name == "module", do: "export const value = 'v2';", else: "self.value = 'v2';"
+
+      worker =
+        case name do
+          "module" -> "import { value } from './helper.js'; postMessage(value);"
+          "shared" -> "importScripts('helper.js'); onconnect = event => event.ports[0].postMessage(self.value);"
+          _ -> "importScripts('helper.js'); postMessage(self.value);"
+        end
+
+      for {file, script} <- [{"helper", helper}, {"worker", worker}] do
+        Playwright.TestServer.set_route(server, "/#{name}/v2/#{file}.js", fn conn ->
+          conn |> Plug.Conn.put_resp_header("content-type", "text/javascript") |> Plug.Conn.send_resp(200, script)
+        end)
+      end
+    end
+
+    Page.goto!(page, server.empty_page)
+
+    for name <- ["classic", "module", "shared"] do
+      assert Page.evaluate!(
+               page,
+               """
+               name => new Promise((resolve, reject) => {
+                     const url = `/${name}/worker.js`;
+                     const worker = name === 'shared' ? new SharedWorker(url) : new Worker(url, { type: name === 'module' ? 'module' : 'classic' });
+                     worker.onerror = event => reject(new Error(event.message));
+                     const port = worker instanceof SharedWorker ? worker.port : worker;
+                     port.onmessage = event => resolve(event.data);
+                   })
+               """,
+               name
+             ) == "v2"
+    end
   end
 end

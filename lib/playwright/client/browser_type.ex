@@ -13,8 +13,8 @@ defmodule Playwright.Client.BrowserType do
   alias Playwright.Client.ClientInstrumentation
   alias Playwright.Client.Connect
   alias Playwright.Client.Selectors
-  alias Playwright.Client.Worker
   alias Playwright.Isomorphic.Headers
+  alias Playwright.Utils.Ascii
 
   def new(parent, type, guid, initializer) do
     this = ChannelOwner.new(__MODULE__, parent, type, guid, initializer)
@@ -47,13 +47,8 @@ defmodule Playwright.Client.BrowserType do
 
     logger = options[:logger] || (get(get(this, :_playwright), :_defaultLaunchOptions) || %{})[:logger]
     options = Map.merge(get(get(this, :_playwright), :_defaultLaunchOptions) || %{}, options)
-
-    launch_options =
-      Map.merge(options, %{
-        ignoreDefaultArgs: if(is_list(options[:ignoreDefaultArgs]), do: options[:ignoreDefaultArgs]),
-        ignoreAllDefaultArgs: !!options[:ignoreDefaultArgs] and !is_list(options[:ignoreDefaultArgs]),
-        env: if(options[:env], do: ClientHelper.env_object_to_array(options[:env]))
-      })
+    options = if options[:tracesDir], do: Map.put(options, :tracesDir, Path.expand(options.tracesDir)), else: options
+    launch_options = to_launch_params(options)
 
     # Elixir only: `_set_creator/1`, the calling process is the browser's creator (here and below).
     browser =
@@ -84,6 +79,7 @@ defmodule Playwright.Client.BrowserType do
         Map.merge(get(get(this, :_playwright), :_defaultLaunchOptions) || %{}, options)
       )
 
+    options = if options[:tracesDir], do: Map.put(options, :tracesDir, Path.expand(options.tracesDir)), else: options
     options = ClientInstrumentation.run_before_create_browser_context(get(this, :_instrumentation), options)
 
     logger = options[:logger] || (get(get(this, :_playwright), :_defaultLaunchOptions) || %{})[:logger]
@@ -134,9 +130,25 @@ defmodule Playwright.Client.BrowserType do
   end
 
   def _connect(this, params) do
+    {launch_options, connect_params} = Map.pop(params, :launchOptions)
+
+    connect_params =
+      if launch_options do
+        Map.put(
+          connect_params,
+          :headers,
+          Map.merge(
+            %{"x-playwright-launch-options" => Ascii.json_stringify_force_ascii(to_launch_params(launch_options))},
+            connect_params[:headers] || %{}
+          )
+        )
+      else
+        connect_params
+      end
+
     browser =
       ChannelOwner._set_creator(
-        Connect.connect_to_browser(get(this, :_playwright), Map.merge(%{browserName: name(this)}, params))
+        Connect.connect_to_browser(get(this, :_playwright), Map.merge(%{browserName: name(this)}, connect_params))
       )
 
     Browser._connect_to_browser_type(browser, this, %{}, nil)
@@ -166,7 +178,7 @@ defmodule Playwright.Client.BrowserType do
       channel_call(
         this,
         :connectOverCDP,
-        %{
+        Selectors._with_selector_options(get(get(this, :_playwright), :selectors), %{
           endpointURL: endpoint_url,
           # transport: transport as any,  -- not ported: connectOverCDP(transport)
           headers: if(params[:headers], do: Headers.headers_object_to_array(params.headers)),
@@ -174,8 +186,9 @@ defmodule Playwright.Client.BrowserType do
           isLocal: params[:isLocal],
           noDefaults: params[:noDefaults],
           isWebView: params[:isWebView],
+          maxPageAttachTime: params[:maxPageAttachTime],
           artifactsDir: params[:artifactsDir]
-        },
+        }),
         TimeoutSettings.timeout(TimeoutSettings.new(nil), params),
         fn result -> Browser._connect_to_browser_type(Browser.from(result.browser), this, %{}, nil) end
       )
@@ -197,18 +210,12 @@ defmodule Playwright.Client.BrowserType do
     browser
   end
 
-  def _connect_to_worker(this, endpoint, options \\ %{}) do
-    if name(this) != "chromium", do: raise("Connecting to workers is only supported in Chromium.")
-
-    result =
-      channel_call(
-        this,
-        :connectToWorker,
-        %{endpoint: endpoint},
-        TimeoutSettings.timeout(TimeoutSettings.new(nil), options)
-      )
-
-    Worker.from(result.worker)
+  defp to_launch_params(options) do
+    Map.merge(options, %{
+      ignoreDefaultArgs: if(is_list(options[:ignoreDefaultArgs]), do: options[:ignoreDefaultArgs]),
+      ignoreAllDefaultArgs: !!options[:ignoreDefaultArgs] and !is_list(options[:ignoreDefaultArgs]),
+      env: if(options[:env], do: ClientHelper.env_object_to_array(options[:env]))
+    })
   end
 
   # isConnectionTransport  -- not ported: connectOverCDP(transport) (architecture: Generated facade)

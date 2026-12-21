@@ -79,6 +79,18 @@ defmodule Playwright.Library.BrowsercontextStorageStateTest do
     local_storage2 = Page.evaluate!(page, "window.localStorage")
     assert local_storage2 == %{"name2" => "value2"}
 
+    disabled_context =
+      context_factory.(java_script_enabled: false, storage_state: BrowserContext.storage_state!(context))
+
+    disabled_page = BrowserContext.new_page!(disabled_context)
+
+    Page.route!(disabled_page, "**/*", fn route ->
+      Route.fulfill!(route, body: "<script>localStorage.clear()</script>")
+    end)
+
+    Page.goto!(disabled_page, "https://www.example.com")
+    assert Page.evaluate!(disabled_page, "window.localStorage") == %{"name2" => "value2"}
+
     BrowserContext.close!(context)
   end
 
@@ -89,7 +101,7 @@ defmodule Playwright.Library.BrowsercontextStorageStateTest do
         storage_state: %{cookies: [], origins: [%{origin: "foo", localStorage: [%{name: "name1", value: "value1"}]}]}
       )
 
-    assert Exception.message(error) =~ "browser.newContext: Error setting storage state:"
+    assert Exception.message(error) =~ "Error setting storage state:"
     assert Exception.message(error) =~ "foo"
   end
 
@@ -557,19 +569,25 @@ defmodule Playwright.Library.BrowsercontextStorageStateTest do
                        records: [
                          %{
                            # `valueEncoded` is protocol `json`: string keys
-                           valueEncoded: %{
-                             "id" => 1,
-                             "o" => [
-                               %{"k" => "taskTitle", "v" => "Pet the cat"},
-                               %{"k" => "hours", "v" => "1"},
-                               %{"k" => "minutes", "v" => "1"},
-                               %{"k" => "day", "v" => "01"},
-                               %{"k" => "month", "v" => "January"},
-                               %{"k" => "year", "v" => "2025"},
-                               %{"k" => "notified", "v" => "no"},
-                               %{"k" => "binaryTitle", "v" => %{"ab" => %{"b" => "UGV0IHRoZSBjYXQ="}}}
-                             ]
-                           }
+                           valueEncoded: [
+                             "o",
+                             "taskTitle",
+                             "Pet the cat",
+                             "hours",
+                             "1",
+                             "minutes",
+                             "1",
+                             "day",
+                             "01",
+                             "month",
+                             "January",
+                             "year",
+                             "2025",
+                             "notified",
+                             "no",
+                             "binaryTitle",
+                             %{"ab" => %{"b" => "UGV0IHRoZSBjYXQ="}}
+                           ]
                          }
                        ],
                        indexes: Enum.map(["day", "hours", "minutes", "month", "notified", "year"], index)
@@ -681,6 +699,65 @@ defmodule Playwright.Library.BrowsercontextStorageStateTest do
                ["zero", 0]
              ]
     end
+  end
+
+  test "ST-033 should read IndexedDB values in the encoding of older versions", %{
+    context_factory: context_factory,
+    server: server
+  } do
+    encoded = %{
+      id: 1,
+      o: [
+        %{k: "list", v: %{id: 3, a: [1, %{d: "2020-01-01T00:00:00.000Z"}]}},
+        %{k: "self", v: %{ref: 1}},
+        %{k: "map", v: %{id: 5, m: [%{k: "mk", v: %{ref: 3}}]}},
+        %{k: "set", v: %{id: 6, s: ["item"]}},
+        %{k: "sameSet", v: %{ref: 6}}
+      ]
+    }
+
+    store = %{name: "store", autoIncrement: false, indexes: [], records: [%{key: "key", valueEncoded: encoded}]}
+
+    storage_state = %{
+      cookies: [],
+      origins: [%{origin: server.prefix, localStorage: [], indexedDB: [%{name: "db", version: 1, stores: [store]}]}]
+    }
+
+    context = context_factory.(storage_state: storage_state)
+    page = Playwright.BrowserContext.new_page!(context)
+    Page.goto!(page, server.empty_page)
+
+    result =
+      Page.evaluate!(page, """
+      async () => {
+          const db = await new Promise((resolve, reject) => {
+            const request = indexedDB.open('db', 1);
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => resolve(request.result);
+          });
+          const request = db.transaction('store', 'readonly').objectStore('store').get('key');
+          const value = await new Promise((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          db.close();
+          return {
+            list: [value.list[0], value.list[1].toISOString()],
+            self: value.self === value,
+            map: value.map.get('mk') === value.list,
+            set: [...value.set],
+            sameSet: value.sameSet === value.set,
+          };
+        }
+      """)
+
+    assert result == %{
+             "list" => [1, "2020-01-01T00:00:00.000Z"],
+             "self" => true,
+             "map" => true,
+             "set" => ["item"],
+             "sameSet" => true
+           }
   end
 
   @tag :page

@@ -136,7 +136,7 @@ defmodule Playwright.Page.PageWaitForSelector1Test do
 
     {:error, error} = Promise.await!(watchdog)
     message = Exception.message(error)
-    assert message =~ "frame.waitForSelector: Timeout 5000ms exceeded."
+    assert message =~ "Timeout 5000ms exceeded."
     assert message =~ "waiting for locator('div') to be visible"
 
     assert message =~
@@ -176,7 +176,7 @@ defmodule Playwright.Page.PageWaitForSelector1Test do
 
     {:error, error} = Promise.await!(watchdog)
     message = Exception.message(error)
-    assert message =~ "frame.waitForSelector: Timeout 5000ms exceeded."
+    assert message =~ "Timeout 5000ms exceeded."
     assert message =~ "waiting for locator('div') to be hidden"
     assert message =~ ~s(locator resolved to visible <div id="mydiv" class="foo bar">hello</div>)
     assert message =~ ~s(locator resolved to visible <div class="another">hello</div>)
@@ -263,6 +263,6 @@ defmodule Playwright.Page.PageWaitForSelector1Test do
     Utils.detach_frame(page, "frame1")
     {:error, wait_error} = Runtime.Promise.await(wait_promise)
     assert wait_error
-    assert Exception.message(wait_error) =~ "frame.waitForSelector: Frame was detached"
+    assert Exception.message(wait_error) =~ "Frame was detached"
   end
 end

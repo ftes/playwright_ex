@@ -116,6 +116,10 @@ defmodule Playwright.Library.BrowsercontextProxyTest do
     BrowserContext.close!(context)
   end
 
+  @tag skip:
+         if(@browser_name == "webkit" and match?({:unix, :darwin}, :os.type()),
+           do: "env: macOS WebKit reports the secure cookie but does not send it (upstream client too)"
+         )
   test "PR-022 should send secure cookies to subdomain.localhost", %{
     context_factory: context_factory,
     browser_name: browser_name,
@@ -198,19 +202,11 @@ defmodule Playwright.Library.BrowsercontextProxyTest do
           ] do
         @tag additional_bypass: additional_bypass, target: target
         @tag skip:
-               (cond do
-                  not (@browser_name == "webkit" and match?({:unix, :darwin}, :os.type())) ->
-                    nil
-
-                  target not in ["localhost", "127.0.0.1"] ->
-                    "env: Mac webkit (macOS 26) does not proxy the link-local 169.254.3.4 (upstream client too)"
-
-                  additional_bypass ->
-                    "upstream skip: Mac webkit does not proxy localhost when bypass rules are set"
-
-                  true ->
-                    "env: Mac webkit (macOS 26) bypasses the proxy for localhost and 127.0.0.1 (upstream client too)"
-                end)
+               if(
+                 @browser_name == "webkit" and match?({:unix, :darwin}, :os.type()) and
+                   target in ["localhost", "127.0.0.1"] and additional_bypass,
+                 do: "upstream skip: Mac webkit does not proxy localhost when bypass rules are set"
+               )
         test "PR-024 #{description}", %{
           context_factory: context_factory,
           server: server,

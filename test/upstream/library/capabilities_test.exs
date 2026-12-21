@@ -21,6 +21,15 @@ defmodule Playwright.Library.CapabilitiesTest do
 
   @moduletag :page
 
+  if @browser_name == "firefox" do
+    setup_all %{browser_type: browser_type} do
+      %{
+        browser:
+          Playwright.BrowserType.launch!(browser_type, firefox_user_prefs: %{"full-screen-api.ignore-widgets" => true})
+      }
+    end
+  end
+
   @is_windows match?({:win32, _}, :os.type())
   # Upstream's CI runs Linux under xvfb-run: headless Firefox without a display finds no GL driver.
   @no_display match?({:unix, :linux}, :os.type()) and System.get_env("DISPLAY") in [nil, ""]
@@ -341,7 +350,10 @@ defmodule Playwright.Library.CapabilitiesTest do
     assert type == if(browser_name == "webkit", do: "function", else: "undefined")
   end
 
-  # it.fixme(firefox && !headless)  -- not honored: we run headless
+  @tag skip:
+         if(@browser_name == "webkit" and not match?({:unix, :linux}, :os.type()),
+           do: "upstream fixme: popup fullscreen rejects on Windows and hangs teardown on macOS"
+         )
   test "CA-020 requestFullscreen", %{page: page, server: server} do
     # issue: https://github.com/microsoft/playwright/issues/22832
     Page.goto!(page, server.empty_page)
@@ -365,6 +377,27 @@ defmodule Playwright.Library.CapabilitiesTest do
     """)
 
     Utils.assert_falsy(Page.evaluate!(page, "() => !!document.fullscreenElement"))
+
+    popup =
+      Page.expect_popup!(page, fn ->
+        Page.evaluate!(page, "url => window.open(url, 'popup', 'popup')", server.empty_page)
+      end)
+
+    Page.wait_for_load_state!(popup)
+    Playwright.Mouse.click!(Page.mouse(popup), 10, 10)
+
+    Page.evaluate!(popup, """
+    () => {
+      document.addEventListener('keydown', event => {
+        if (event.key === 'f')
+          document.documentElement.requestFullscreen().then(() => window['fullscreenResult'] = 'success', error => window['fullscreenResult'] = String(error));
+      });
+    }
+    """)
+
+    Playwright.Keyboard.press!(Page.keyboard(popup), "f")
+    Expect.poll!(fn -> Page.evaluate!(popup, "() => window['fullscreenResult']") end, &assert(&1 == "success"))
+    assert Page.evaluate!(popup, "() => document.fullscreenElement === document.documentElement") == true
   end
 
   test "CA-021 should send no Content-Length header for GET requests with a Content-Type", %{page: page, server: server} do

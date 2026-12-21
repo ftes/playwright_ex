@@ -74,8 +74,8 @@ defmodule Playwright.Library.BrowsertypeConnectTest do
     port
   end
 
-  # The `connect` fixture: connected browsers are closed after the test. Test hooks
-  # (`(options as any).__testHook...`) are no API options, so with them it calls the client.
+  # The `connect` fixture: connected browsers are closed after the test. Test hooks and
+  # `_defaultLaunchOptions` include fields outside the public API, so call the client.
   defp connect(browser_type, ws_endpoint, options \\ [], test_options \\ []) do
     options = Map.new(options)
     {hooks, options} = Map.split(options, [:__testHookBeforeCreateBrowser])
@@ -87,27 +87,16 @@ defmodule Playwright.Library.BrowsertypeConnectTest do
 
     launch_options = Map.merge(default_launch_options(browser_type), Map.new(test_options[:launch_options] || []))
 
-    options =
-      Map.put(
-        options,
-        :headers,
-        Map.merge(%{"x-playwright-launch-options" => JSON.encode!(launch_options)}, options[:headers] || %{})
-      )
+    params =
+      options
+      |> Facade.options!(BrowserType.__options_type__(:connect), "browserType.connect")
+      |> Map.merge(hooks)
+      |> Map.put(:launchOptions, launch_options)
 
     result =
-      if hooks == %{} do
-        BrowserType.connect(browser_type, ws_endpoint, options)
-      else
-        params =
-          for {key, js} <- [headers: :headers, timeout: :timeout, expose_network: :exposeNetwork, slow_mo: :slowMo],
-              Map.has_key?(options, key),
-              into: hooks,
-              do: {js, options[key]}
-
-        Facade.async("browserType.connect", fn ->
-          Playwright.Client.BrowserType.connect(browser_type, ws_endpoint, params)
-        end)
-      end
+      Facade.async("browserType.connect", fn ->
+        Playwright.Client.BrowserType.connect(browser_type, ws_endpoint, params)
+      end)
 
     with {:ok, browser} <- result, do: on_exit(fn -> Browser.close(browser) end)
     result
@@ -132,16 +121,6 @@ defmodule Playwright.Library.BrowsertypeConnectTest do
   end
 
   defp header(conn, name), do: List.first(Plug.Conn.get_req_header(conn, name))
-
-  # Keeps the response open (upstream: no `res.end()`) until the client closes the connection,
-  # then the handler dies with its socket.
-  defp wait_for_close(conn, on_close) do
-    %Plug.Conn{adapter: {Bandit.Adapter, adapter}} = conn
-    ThousandIsland.Socket.recv(adapter.transport.socket, 0, 30_000)
-    on_close.()
-    ThousandIsland.Socket.close(adapter.transport.socket)
-    Process.exit(self(), :kill)
-  end
 
   defp write_200mb(path) do
     str = String.duplicate("A", 4 * 1024)
@@ -262,7 +241,7 @@ defmodule Playwright.Library.BrowsertypeConnectTest do
         end)
 
         {:error, error} = connect(browser_type, "ws://localhost:#{server.port}/ws")
-        assert Exception.message(error) =~ "browserType.connect: Oh my!"
+        assert Exception.message(error) =~ "Oh my!"
       end
 
       test "BT-038 should be able to reconnect to a browser", %{
@@ -400,12 +379,12 @@ defmodule Playwright.Library.BrowsertypeConnectTest do
 
       test "BT-044 should timeout in socket while connecting", %{browser_type: browser_type, server: server} do
         {:error, e} = connect(browser_type, "ws://localhost:#{server.port}/ws-slow", timeout: 1000)
-        assert Exception.message(e) =~ "browserType.connect: Timeout 1000ms exceeded"
+        assert Exception.message(e) =~ "Timeout 1000ms exceeded"
       end
 
       test "BT-045 should timeout in connect while connecting", %{browser_type: browser_type, server: server} do
         {:error, e} = connect(browser_type, "ws://localhost:#{server.port}/ws", timeout: 100)
-        assert Exception.message(e) =~ "browserType.connect: Timeout 100ms exceeded"
+        assert Exception.message(e) =~ "Timeout 100ms exceeded"
       end
 
       test "BT-046 should send extra headers with connect request", %{browser_type: browser_type, server: server} do
@@ -969,10 +948,7 @@ defmodule Playwright.Library.BrowsertypeConnectTest do
       } do
         remote_server = start_remote_server.(kind, %{})
 
-        browser =
-          BrowserType.connect!(browser_type, PlaywrightServer.ws_endpoint(remote_server),
-            headers: %{"x-playwright-launch-options" => JSON.encode!(default_launch_options(browser_type))}
-          )
+        browser = connect!(browser_type, PlaywrightServer.ws_endpoint(remote_server))
 
         page = Browser.new_page!(browser)
         assert Page.evaluate!(page, "1 + 2") == 3
@@ -1199,19 +1175,6 @@ defmodule Playwright.Library.BrowsertypeConnectTest do
         # rounds it to seconds in WebKit: 1696272058110 -> 1696272058000.
         for {timestamp, expected} <- Enum.zip(timestamps, expected_timestamps),
             do: assert(abs(timestamp - expected) <= 1000)
-      end
-
-      test "BT-079 should connect over http", %{
-        browser_type: browser_type,
-        start_remote_server: start_remote_server,
-        kind: kind
-      } do
-        remote_server = start_remote_server.(kind, %{})
-
-        url = URI.parse(PlaywrightServer.ws_endpoint(remote_server))
-        browser = connect!(browser_type, "http://localhost:#{url.port}")
-        Utils.assert_truthy(Browser.version(browser))
-        Browser.close!(browser)
       end
 
       # test.describe('socks proxy'): ExUnit has no nested describe.
@@ -1610,6 +1573,47 @@ defmodule Playwright.Library.BrowsertypeConnectTest do
     assert Exception.message(error) =~ "client version: v#{major}.#{minor}"
   end
 
+  test "BT-105 run-server should exit when stdin closes" do
+    # deviation: an Erlang port cannot half-close stdin. Let the driver's Node own the pipe.
+    {node, [cli]} = Playwright.Driver.ensure_installed()
+
+    script = """
+    const child = require('node:child_process').spawn(process.execPath, [process.argv[1], 'run-server', '--port=0']);
+    child.stdout.on('data', data => {
+      if (data.toString().includes('Listening on ')) {
+        console.log('listening');
+        child.stdin.end();
+      }
+    });
+    child.on('exit', (exitCode, signal) => console.log(JSON.stringify({exitCode, signal})));
+    """
+
+    {output, 0} = System.cmd(node, ["-e", script, cli])
+    ["listening", result] = String.split(output, "\n", trim: true)
+    assert JSON.decode!(result) == %{"exitCode" => 0, "signal" => nil}
+  end
+
+  test "BT-108 run-server should accept only the Host headers from --allowed-hosts", %{
+    start_remote_server: start_remote_server,
+    browser_type: browser_type
+  } do
+    server = start_remote_server.("run-server", %{allowedHosts: ["playwright:3000", "pw.example.com"]})
+    endpoint = PlaywrightServer.ws_endpoint(server)
+
+    for host <- ["playwright:3000", "pw.example.com"] do
+      browser = connect!(browser_type, endpoint, headers: %{"Host" => host})
+      page = Browser.new_page!(browser)
+      assert Page.evaluate!(page, "1 + 2") == 3
+      Browser.close!(browser)
+    end
+
+    {:error, error} = connect(browser_type, endpoint, headers: %{"Host" => "other:3000"})
+    assert error.message =~ "403 Forbidden"
+    {:error, error} = connect(browser_type, endpoint)
+    assert error.message =~ "403 Forbidden"
+    PlaywrightServer.close(server)
+  end
+
   # https://github.com/microsoft/playwright/issues/42394
   @tag :tmp_dir
   test "BT-094 should filter local paths from unsafe launch options", %{
@@ -1646,22 +1650,6 @@ defmodule Playwright.Library.BrowsertypeConnectTest do
 
     %{actions: actions} = parse_trace_raw(trace_path, playwright)
     assert "Set content" in actions
-  end
-
-  test "BT-095 should timeout after redirect when connecting over http", %{browser_type: browser_type, server: server} do
-    TestServer.set_redirect(server, "/connect/json", "/connect/slow")
-    test = self()
-
-    TestServer.set_route(server, "/connect/slow", fn conn ->
-      # `req.socket.on('close', () => aborted = true)`
-      wait_for_close(conn, fn -> send(test, :aborted) end)
-    end)
-
-    {:error, error} =
-      connect(browser_type, "#{server.prefix}/connect", timeout: 2000, headers: %{"Connection" => "Close"})
-
-    assert Exception.message(error) =~ "Timeout 2000ms exceeded."
-    assert_receive :aborted, 5000
   end
 
   # annotation: { type: 'issue', description: 'https://github.com/microsoft/playwright/issues/43421' }

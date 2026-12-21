@@ -92,6 +92,11 @@ defmodule Playwright.Screencast do
     Higher frame rates make animations and scrolling smoother at the cost of more CPU spent on encoding. Combine with `:size` to record high resolution videos. The video can only contain as many distinct frames as the browser produces; Firefox and WebKit currently capture up to 25 frames per second.
   * `:on_frame` (`(%{data: binary(), timestamp: number(), viewportWidth: integer(), viewportHeight: integer()} -> term())`) - Callback that receives JPEG-encoded frame data along with the page viewport size at the time of capture.
   * `:path` (`t:String.t/0`) - Path where the video should be saved when the screencast is stopped. When provided, video recording is started.
+
+    The file extension selects the video format:
+
+    * `.webm` records VP9 video in a WebM file. All browsers support this format.
+    * `.mp4` records AV1 video in an MP4 file with the built-in encoder of the browser. Only Chromium supports this format, other browsers fail. The video keeps the aspect ratio of the page and fits into `:size`. `:quality` does not apply to it.
   * `:quality` (`t:integer/0`) - The quality of the image, between 0-100.
   * `:size` (`t:map/0`) - Specifies the dimensions of screencast frames. The actual frame is scaled to preserve the page's aspect ratio and may be smaller than these bounds.
     If a screencast is already active (e.g. started by tracing or video recording), the existing configuration takes precedence and the frame size may exceed these bounds or this option may be ignored.

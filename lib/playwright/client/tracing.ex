@@ -137,20 +137,20 @@ defmodule Playwright.Client.Tracing do
   end
 
   @api_call %{}
-  def start_har(this, path, options \\ %{}) do
+  def start_har(this, har_path, options \\ %{}) do
     options = options || %{}
 
     if get(this, :_harId), do: raise("HAR recording has already been started")
 
-    if options[:resourcesDir] && Regex.match?(~r/\.zip\z/i, path),
+    if options[:resourcesDir] && Regex.match?(~r/\.zip\z/i, har_path),
       do: raise("resourcesDir option is not compatible with a .zip har file")
 
-    default_content = if Regex.match?(~r/\.zip\z/i, path), do: "attach", else: "embed"
+    default_content = if Regex.match?(~r/\.zip\z/i, har_path), do: "attach", else: "embed"
 
     put(
       this,
       :_harId,
-      _record_into_har(this, path, nil, %{
+      _record_into_har(this, har_path, nil, %{
         url: options[:urlFilter],
         updateContent: if(options[:content] == nil, do: default_content, else: options.content),
         updateMode: if(options[:mode] == nil, do: "full", else: options.mode),
@@ -171,6 +171,8 @@ defmodule Playwright.Client.Tracing do
   end
 
   def _record_into_har(this, har, page, options \\ %{}) do
+    har = Path.expand(har)
+    resources_dir = if options[:resourcesDir], do: Path.expand(options.resourcesDir)
     is_zip = Regex.match?(~r/\.zip\z/i, har)
     url = options[:url]
 
@@ -187,13 +189,13 @@ defmodule Playwright.Client.Tracing do
             urlRegexFlags: elem(Playwright.RegExp.to_js(url), 1),
             mode: options[:updateMode] || "minimal",
             harPath: if(is_zip, do: nil, else: har),
-            resourcesDir: options[:resourcesDir]
+            resourcesDir: resources_dir
           }
         },
         TimeoutSettings.k_no_timeout()
       )
 
-    update(this, :_harRecorders, &Map.put(&1, har_id, %{path: har, resourcesDir: options[:resourcesDir]}))
+    update(this, :_harRecorders, &Map.put(&1, har_id, %{path: har, resourcesDir: resources_dir}))
     har_id
   end
 
@@ -307,6 +309,7 @@ defmodule Playwright.Client.Tracing do
       local_utils = Connection.local_utils(get(this, :_connection))
       if !local_utils, do: raise("Cannot save trace in thin clients")
 
+      file_path = Path.expand(file_path)
       is_local = !Connection.is_remote(get(this, :_connection))
 
       if is_local do

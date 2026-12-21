@@ -83,7 +83,7 @@ defmodule Playwright.Library.PageEventCrashTest do
     Promise.await!(navigation)
     crash(page)
     {:error, error} = Runtime.Promise.await(promise)
-    assert Exception.message(error) =~ "page.goto: Page crashed"
+    assert Exception.message(error) =~ "Page crashed"
   end
 
   test "ER-019 should be able to close context when page crashes", %{page: page} do

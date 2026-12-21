@@ -7,11 +7,12 @@ defmodule Playwright.NoOrphanProcessesTest do
   alias Playwright.RemoteServer.ChildProcess
 
   @moduletag :slow
-  test "a killed BEAM leaves no driver, server, child BEAM or browser behind" do
+  @tag :tmp_dir
+  test "a killed BEAM leaves no driver, server, child BEAM or browser behind", %{tmp_dir: tmp_dir} do
     browser_name = System.get_env("BROWSER", "chromium")
     ebin = Path.dirname(:code.which(Playwright))
     script = Path.join([__DIR__, "..", "support", "no_orphan_processes_impl.exs"])
-    child = ChildProcess.start(System.find_executable("elixir"), ["-pa", ebin, script, browser_name])
+    child = ChildProcess.start(System.find_executable("elixir"), ["-pa", ebin, script, browser_name, tmp_dir])
     on_exit(fn -> ChildProcess.stop(child) end)
 
     ChildProcess.await(child, &if(&1 =~ "(ready=>true)", do: {:ok, true}))
@@ -23,6 +24,14 @@ defmodule Playwright.NoOrphanProcessesTest do
     assert commands =~ "launch-server"
     assert commands =~ "remote-server-impl.js"
     assert commands =~ "client_process_impl.exs"
+
+    if browser_name == "chromium" do
+      assert commands =~ "supervise_chromium.cjs"
+
+      assert Enum.any?(descendants, fn {_, command, _} ->
+               command =~ "--user-data-dir=#{tmp_dir}" and not (command =~ "supervise_chromium.cjs")
+             end)
+    end
 
     ChildProcess.kill(child, "SIGKILL")
     ChildProcess.exit_code(child)

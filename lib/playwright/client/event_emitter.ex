@@ -37,9 +37,9 @@ defmodule Playwright.Client.EventEmitter do
 
   Deviations: an async user listener queues later events of its subscription behind it; JS
   interleaves them. A listener that raises is caught alone: the later listeners still run, and
-  the error goes to `_rejectionHandler`, else to the `error` listeners, else the log (JS: a
-  synchronous throw skips `_rejectionHandler`, and without `error` listeners leaves `emit`). `removeAllListeners(type, %{behavior: "wait"})`
-  also waits for invocations that start after the call (JS: a snapshot of `_pendingHandlers`).
+  the error goes only to waiters if its invocation is in `_ignoredHandlers` (kept by the connection), else
+  goes to the `error` listeners, else the log (JS: a synchronous throw is never ignored, and
+  without `error` listeners leaves `emit`).
   """
   import Playwright.Runtime.Heap
 
@@ -179,8 +179,8 @@ defmodule Playwright.Client.EventEmitter do
   defp _call_handler_local(this, type, entry, arg), do: Conn.invoke(entry.fun, arg, this, type)
 
   @doc false
-  # From `Conn.invoke/4`, where a listener's exception is caught (`_callHandler`'s `catch` and its
-  # promise's `.catch`). `throw error` re-raises it to `Conn.invoke/4`, which logs it as uncaught.
+  # From `Conn.invoke/5`, where a listener's exception is caught (`_callHandler`'s `catch` and its
+  # promise's `.catch`). `throw error` re-raises it to `Conn.invoke/5`, which logs it as uncaught.
   def _handle_listener_error(this, type, kind, reason, stacktrace) do
     if type == "error" or error_listener_count(this) == 0,
       do: :erlang.raise(kind, reason, stacktrace),
@@ -356,63 +356,28 @@ defmodule Playwright.Client.EventEmitter do
   # With `options`, upstream returns a promise (`await page.removeAllListeners(type, options)`):
   # awaited here, `nil` then.
   def remove_all_listeners(this, type \\ nil, options \\ nil) do
-    _remove_all_listeners(this, type)
-
-    cond do
-      !options ->
-        this
-
-      options[:behavior] == "wait" ->
-        me = self()
-        ref = make_ref()
-        handler = fn error -> send(me, {ref, error}) end
-
-        # A connection that exits during the wait still rejects it (TargetClosedError).
-        if _unless_closed(fn ->
-             put(this, :_rejectionHandler, handler)
-             true
-           end) do
-          try do
-            _wait_for(this, type)
-          after
-            # Elixir only: later errors are dropped (JS pushes them to the array nobody reads any
-            # more), not sent to this process. A later call's handler stays, as in JS.
-            _unless_closed(fn ->
-              update(this, :_rejectionHandler, &if(&1 == handler, do: fn _ -> nil end, else: &1))
-            end)
-          end
+    waiter =
+      _unless_closed(fn ->
+        remove = fn -> _remove_all_listeners(this, type) end
+        # Removing the listeners and taking the snapshot of pending handlers is one JS turn.
+        if options[:behavior] in ["wait", "ignoreErrors"] and this.table != nil do
+          Conn.ignore_pending(this, type, options[:behavior] == "wait", remove)
+        else
+          atomic(this, remove)
+          nil
         end
+      end)
 
-        errors = _collect(ref)
-        if errors != [], do: raise(hd(errors))
-        nil
-
-      true ->
-        if options[:behavior] == "ignoreErrors",
-          do: _unless_closed(fn -> put(this, :_rejectionHandler, fn _ -> nil end) end)
-
-        nil
-    end
-  end
-
-  defp _collect(ref) do
-    receive do
-      {^ref, error} -> [error | _collect(ref)]
-    after
-      0 -> []
-    end
+    if waiter, do: Playwright.Runtime.Promise.await(waiter)
+    if !options, do: this
   end
 
   # Only the "not listening for removeListener" branch: the meta event is not ported.
   defp _remove_all_listeners(this, type) do
-    _unless_closed(fn ->
-      atomic(this, fn ->
-        entries = if type == nil, do: map_values(this, :_events), else: [map_get(this, :_events, type) || []]
-        for list <- entries, entry <- list, do: _stop(entry)
-        if type == nil, do: map_clear(this, :_events), else: map_delete(this, :_events, type)
-        if type == nil, do: put(this, :_warned, nil), else: _reset_warned(this, type)
-      end)
-    end)
+    entries = if type == nil, do: map_values(this, :_events), else: [map_get(this, :_events, type) || []]
+    for list <- entries, entry <- list, do: _stop(entry)
+    if type == nil, do: map_clear(this, :_events), else: map_delete(this, :_events, type)
+    if type == nil, do: put(this, :_warned, nil), else: _reset_warned(this, type)
   end
 
   @doc false
@@ -435,9 +400,7 @@ defmodule Playwright.Client.EventEmitter do
 
   # eventNames  -- not ported: unused by the client
 
-  # `Promise.all` of the pending handlers: the connection waits until none runs.
-  defp _wait_for(%{table: nil}, _type), do: :ok
-  defp _wait_for(this, type), do: Conn.wait_pending(this, type)
+  # _pendingHandlersFor  -- in the connection (`Conn.ignore_pending/4`), which tracks the invocations
 
   # _listeners, checkListener  -- not ported: unused by the client
 

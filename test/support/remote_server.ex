@@ -227,6 +227,30 @@ defmodule Playwright.RemoteServer do
     use GenServer
 
     @exit_on_stdin_eof Path.expand("exit_on_stdin_eof.js", __DIR__)
+    @chromium_supervisor Path.expand("supervise_chromium.cjs", __DIR__)
+
+    @doc "Launch Chromium without connecting to it, killing its process group on stdin EOF."
+    def start_chromium(browser_type, tmp_dir) do
+      {node, _} = Playwright.Driver.ensure_installed()
+      args = if Playwright.TestBrowser.headless(), do: ["--headless=new"], else: []
+
+      command =
+        [@chromium_supervisor, Playwright.BrowserType.executable_path(browser_type)] ++
+          args ++
+          [
+            "--remote-debugging-port=0",
+            "--user-data-dir=#{tmp_dir}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--no-sandbox",
+            "--password-store=basic",
+            "--use-mock-keychain"
+          ]
+
+      {program, args, env} = exit_on_stdin_eof({node, command})
+      {:ok, pid} = GenServer.start(__MODULE__, {program, args, env, :eof})
+      pid
+    end
 
     @doc """
     The command `{program, args}` of a Node.js process (`node` or the driver,
@@ -244,7 +268,7 @@ defmodule Playwright.RemoteServer do
     end
 
     def start(program, args, env \\ %{}) do
-      {:ok, pid} = GenServer.start(__MODULE__, {program, args, env})
+      {:ok, pid} = GenServer.start(__MODULE__, {program, args, env, :kill})
       pid
     end
 
@@ -284,7 +308,7 @@ defmodule Playwright.RemoteServer do
     def stop(this), do: GenServer.stop(this)
 
     @impl true
-    def init({program, args, env}) do
+    def init({program, args, env, shutdown}) do
       env =
         for {name, value} <- Map.merge(%{"PWTEST_UNDER_TEST" => "1"}, env),
             do: {String.to_charlist(name), (value && String.to_charlist(value)) || false}
@@ -301,7 +325,7 @@ defmodule Playwright.RemoteServer do
         ])
 
       {:os_pid, os_pid} = Port.info(port, :os_pid)
-      {:ok, %{port: port, os_pid: os_pid, output: "", status: nil, awaits: [], exits: []}}
+      {:ok, %{port: port, os_pid: os_pid, output: "", status: nil, awaits: [], exits: [], shutdown: shutdown}}
     end
 
     @impl true
@@ -355,6 +379,9 @@ defmodule Playwright.RemoteServer do
     end
 
     @impl true
+    # Closing the port with its owner lets the supervisor run its exit handler.
+    def terminate(_reason, %{shutdown: :eof}), do: :ok
+
     def terminate(_reason, state) do
       # Like upstream's `process.on('exit', killProcessGroup)`: no child outlives the tests.
       if state.status == nil, do: System.cmd("kill", ["-9", "#{state.os_pid}"], stderr_to_stdout: true)
@@ -384,6 +411,11 @@ defmodule Playwright.RemoteServer do
         if options[:artifactsDir], do: command ++ ["--artifacts-dir=#{options.artifactsDir}"], else: command
 
       command = if options[:unsafe], do: command ++ ["--unsafe"], else: command
+
+      command =
+        if options[:allowedHosts],
+          do: command ++ ["--allowed-hosts=#{Enum.join(options.allowedHosts, ",")}"],
+          else: command
 
       {program, command, watchdog_env} = ChildProcess.exit_on_stdin_eof({program, command})
 

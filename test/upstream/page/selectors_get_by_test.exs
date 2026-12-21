@@ -91,6 +91,37 @@ defmodule Playwright.Page.SelectorsGetByTest do
     assert Locator.evaluate!(Page.get_by_label(page, "Name"), "e => e.nodeName") == "INPUT"
     assert Locator.evaluate!(Frame.get_by_label(Page.main_frame(page), "Name"), "e => e.nodeName") == "INPUT"
     assert Locator.evaluate!(Locator.get_by_label(Page.locator(page, "div"), "Name"), "e => e.nodeName") == "INPUT"
+
+    Page.set_content!(page, """
+    <label for="city">City</label><my-field id="city" role="combobox">Pick one</my-field>
+    <label>Street <my-field id="street" role="combobox">Pick one</my-field></label>
+    """)
+
+    Page.evaluate!(page, """
+    () => {
+      customElements.define('my-field', class extends HTMLElement {
+        static formAssociated = true;
+        constructor() {
+          super();
+          this.attachInternals();
+        }
+      });
+    }
+    """)
+
+    assert Page.evaluate!(page, "() => [...document.querySelectorAll('label')].map(label => label.control?.id)") == [
+             "city",
+             "street"
+           ]
+
+    for {name, id} <- [{"City", "city"}, {"Street", "street"}] do
+      assert Locator.evaluate_all!(Page.get_by_label(page, name), "elements => elements.map(e => e.id)") == [id]
+
+      assert Locator.evaluate_all!(
+               Page.get_by_role(page, "combobox", name: name, exact: true),
+               "elements => elements.map(e => e.id)"
+             ) == [id]
+    end
   end
 
   test "SE-078 getByLabel should work with nested elements", %{page: page} do

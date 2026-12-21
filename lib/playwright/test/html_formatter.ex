@@ -426,7 +426,10 @@ defmodule Playwright.Test.HTMLFormatter do
   def dedupe_steps(steps) do
     {result, _last} =
       Enum.reduce(steps, {[], nil}, fn step, {result, last_result} ->
-        can_dedupe = !step.error and step.duration >= 0 and !!step[:location][:file] and step.steps == []
+        can_dedupe =
+          !step.error and step.duration >= 0 and !!step[:location][:file] and step.steps == [] and
+            step[:attachments] in [nil, []]
+
         last_step = last_result && last_result.step
 
         if can_dedupe and last_step != nil and step.category == last_step.category and step.title == last_step.title and

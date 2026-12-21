@@ -169,7 +169,7 @@ defmodule Playwright.Page.PageExposeFunctionTest do
   test "EF-014 should throw for duplicate registrations", %{page: page} do
     Page.expose_function!(page, "foo", fn -> nil end)
     {:error, error} = Page.expose_function(page, "foo", fn -> nil end)
-    assert error.message =~ ~s(page.exposeFunction: Function "foo" has been already registered)
+    assert error.message =~ ~s(Function "foo" has been already registered)
   end
 
   test "EF-015 should work with setContent", %{page: page} do
@@ -257,5 +257,15 @@ defmodule Playwright.Page.PageExposeFunctionTest do
       window.bar();
     }
     """)
+  end
+
+  test "EF-029 should not crash when the page closes during exposeBinding", %{page: page} do
+    exposed = Playwright.Runtime.Promise.async(fn -> Page.expose_binding(page, "foo", fn _ -> nil end) end)
+    Playwright.Runtime.Promise.void(fn -> Page.evaluate(page, "() => window.close()") end)
+
+    case Playwright.Runtime.Promise.await(exposed) do
+      {:ok, %Disposable{}} -> :ok
+      {:error, error} -> assert(error.message =~ "Target page, context or browser has been closed")
+    end
   end
 end

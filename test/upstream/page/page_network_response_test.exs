@@ -431,6 +431,31 @@ defmodule Playwright.Page.PageNetworkResponseTest do
     assert Base.encode64(body) == image_base64
   end
 
+  test "NE-145 should return source for a module script loaded from cache", %{page: page, server: server} do
+    source = Enum.map_join(0..399, "\n", fn i -> "export function f#{i}() { return #{i}; }" end)
+
+    TestServer.set_route(server, "/module.js", fn conn ->
+      conn
+      |> Plug.Conn.put_resp_header("content-type", "text/javascript")
+      |> Plug.Conn.put_resp_header("cache-control", "max-age=3600")
+      |> Plug.Conn.send_resp(200, source)
+    end)
+
+    TestServer.set_route(server, "/module.html", fn conn ->
+      conn
+      |> Plug.Conn.put_resp_header("content-type", "text/html")
+      |> Plug.Conn.send_resp(200, ~s(<script type="module" src="/module.js"></script>))
+    end)
+
+    for _ <- 1..5 do
+      response =
+        Page.expect_response!(page, "**/module.js", fn -> Page.goto!(page, server.prefix <> "/module.html") end)
+
+      assert Response.body!(response) == source
+      Page.wait_for_timeout!(page, 500)
+    end
+  end
+
   test "NE-052 should bypass disk cache when page interception is enabled", %{page: page, server: server} do
     # issue: https://github.com/microsoft/playwright/issues/30000
     Page.goto!(page, server.prefix <> "/frames/one-frame.html")

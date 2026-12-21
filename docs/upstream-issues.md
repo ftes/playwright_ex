@@ -6,8 +6,8 @@ far more on few CPUs: upstream's main Linux jobs have 64 cores; when measured, o
 vCPU with two test modules at once. "2 vCPU" and "4 vCPU" below are RWX runners, unloaded unless
 noted. Rates worded otherwise are older and may not compare.
 
-- **macOS WebKit `env:` skips** (9 tests, macOS 26: the proxy for localhost, 127.0.0.1 and
-  link-local targets, `colorScheme: null` on a dark host): upstream's client fails them too;
+- **macOS WebKit `env:` skips** (2 tests, macOS 26: a secure cookie reported for HTTP on
+  subdomain.localhost, `colorScheme: null` on a dark host): upstream's client fails them too;
   Linux CI passes.
 - **Chromium worker hang** (WO-014, Chromium): Chromium sometimes fetches the iframe's `worker.js`
   but never auto-attaches the worker (no `Target.attachedToTarget`, so no page `worker` event).
@@ -18,13 +18,6 @@ noted. Rates worded otherwise are older and may not compare.
 - **HTTPS proxy closing mid-handshake**: a FIN during the TLS handshake crashes the driver with an
   unhandled `TLSSocket` error (bundled `https-proxy-agent`), so tests avoid it. Reported as
   microsoft/playwright#43996, GH #130.
-- **Firefox file chooser race** (FC-020, Firefox): skipped (`flaky:`), as each retry launches a new
-  Firefox, where this client fails 29/60 on a 2-CPU RWX runner (1 of 32 runs failed after Captain's
-  3 retries too). Juggler's `FilePickerOverride` (Firefox 1572) decides interception when the parent
-  process creates the picker, after `Page.fileChooserOpened`. A waiter that unsubscribes on arrival
-  can disable it first, so a native picker opens and the input's next click opens none. Upstream's
-  client fails it too (2/20 on a just-launched Firefox), GH #149, reported as
-  microsoft/playwright#44143.
 - **WebKit empty body after a cut-off request** (NE-143, WebKit): after `loadingFailed(cancelled)`,
   WebKit usually answers `Network.getResponseBody` with "Missing content of resource", which the
   server turns into the "navigated away" error, but sometimes with `{"body": ""}`, so `text()`

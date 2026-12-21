@@ -91,7 +91,7 @@ defmodule Playwright.Page.FrameEvaluateTest do
     frame1 = attach_frame(page, "frame1", server.empty_page)
     detach_frame(page, "frame1")
     {:error, error} = Frame.evaluate(frame1, "() => 7 * 8")
-    assert Exception.message(error) =~ "frame.evaluate: Frame was detached"
+    assert Exception.message(error) =~ "Frame was detached"
   end
 
   test "FR-010 should be isolated between frames", %{page: page, server: server} do

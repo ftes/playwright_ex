@@ -33,7 +33,7 @@ defmodule Playwright.Runtime.FacadeTest do
   end
 
   test "timeout: :infinity is 0, :null and nil pass through" do
-    schema = {:object, %{launch_options: {:launchOptions, {:fields, %{timeout: nil}}}}}
+    schema = Playwright.BrowserType.__options_type__(:connect)
 
     assert Facade.options!([launch_options: %{timeout: :infinity}], schema, "browserType.connect") ==
              %{launchOptions: %{timeout: 0}}

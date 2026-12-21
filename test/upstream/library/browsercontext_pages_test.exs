@@ -243,4 +243,13 @@ defmodule Playwright.Library.BrowsercontextPagesTest do
       assert range == %{"rangeCount" => 1, "startOffset" => 6, "endOffset" => 11}
     end
   end
+
+  test "BC-089 should click in a page opened in the background", %{context_factory: context_factory} do
+    context = context_factory.([])
+    BrowserContext.new_page!(context)
+    page = BrowserContext.new_page!(context, background: true)
+    Page.set_content!(page, ~s(<button onclick="this.textContent = 'clicked'">click me</button>))
+    Playwright.Locator.click!(Page.get_by_role(page, "button"))
+    Playwright.Expect.to_have_text!(Page.get_by_role(page, "button"), "clicked")
+  end
 end

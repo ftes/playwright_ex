@@ -945,4 +945,24 @@ defmodule Playwright.Page.PageAriaSnapshotTest do
       - button "Inside"
     """)
   end
+
+  test "AR-173 should snapshot option and optgroup with label attribute", %{page: page} do
+    Page.set_content!(page, """
+    <select size=3>
+      <optgroup label="Sizes">
+        <option label="Small">S - small size</option>
+        <option label="">Medium</option>
+        <option>Large</option>
+      </optgroup>
+    </select>
+    """)
+
+    check_and_match_snapshot(Page.locator(page, "body"), """
+    - listbox:
+      - group "Sizes":
+        - option "Small"
+        - option "Medium"
+        - option "Large"
+    """)
+  end
 end

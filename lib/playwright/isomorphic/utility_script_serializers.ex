@@ -29,78 +29,78 @@ defmodule Playwright.Isomorphic.UtilityScriptSerializers do
   @doc "`handle_serializer` returns `%{h: index}`, `%{fn: name}` or `%{fallThrough: value}`."
   def serialize_as_call_argument(value, handle_serializer, _options \\ %{}) do
     # extendedSerialization  -- not ported: no Map/Set terms
-    serialize(value, handle_serializer, %{lastId: 0}) |> elem(0)
+    serialize(value, handle_serializer)
   end
 
   # Window/Document/Node aliasing  -- not ported: no DOM objects in Elixir
-  defp serialize(value, handle_serializer, visitor_info) do
-    inner_serialize(value, handle_serializer, visitor_info)
+  defp serialize(value, handle_serializer) do
+    inner_serialize(value, handle_serializer)
   end
 
-  defp inner_serialize(value, handle_serializer, visitor_info) do
+  defp inner_serialize(value, handle_serializer) do
     case handle_serializer.(value) do
-      %{fallThrough: value} -> serialize_fall_through(value, handle_serializer, visitor_info)
-      result -> {result, visitor_info}
+      %{fallThrough: value} -> serialize_fall_through(value, handle_serializer)
+      result -> result
     end
   end
 
-  defp serialize_fall_through(value, handle_serializer, visitor_info) do
+  defp serialize_fall_through(value, handle_serializer) do
     cond do
       value == nil ->
-        {%{v: "undefined"}, visitor_info}
+        %{v: "undefined"}
 
       value == :null ->
-        {%{v: "null"}, visitor_info}
+        %{v: "null"}
 
       value == :nan ->
-        {%{v: "NaN"}, visitor_info}
+        %{v: "NaN"}
 
       value == :infinity ->
-        {%{v: "Infinity"}, visitor_info}
+        %{v: "Infinity"}
 
       value == :neg_infinity ->
-        {%{v: "-Infinity"}, visitor_info}
+        %{v: "-Infinity"}
 
       is_float(value) and value === -0.0 ->
-        {%{v: "-0"}, visitor_info}
+        %{v: "-0"}
 
       is_boolean(value) ->
-        {value, visitor_info}
+        value
 
       is_integer(value) and abs(value) > @max_safe_integer ->
-        {%{bi: Integer.to_string(value)}, visitor_info}
+        %{bi: Integer.to_string(value)}
 
       is_number(value) ->
-        {value, visitor_info}
+        value
 
       is_binary(value) ->
-        {value, visitor_info}
+        value
 
       is_atom(value) ->
-        {Atom.to_string(value), visitor_info}
+        Atom.to_string(value)
 
       is_exception(value) ->
-        {serialize_error(value), visitor_info}
+        serialize_error(value)
 
       is_struct(value, DateTime) ->
-        {%{d: to_json_date(value)}, visitor_info}
+        %{d: to_json_date(value)}
 
       is_struct(value, URI) ->
-        {%{u: URI.to_string(value)}, visitor_info}
+        %{u: URI.to_string(value)}
 
       Playwright.RegExp.reg_exp?(value) ->
         {p, f} = Playwright.RegExp.to_js(value)
-        {%{r: %{p: p, f: f}}, visitor_info}
+        %{r: %{p: p, f: f}}
 
       is_list(value) ->
-        serialize_array(value, handle_serializer, visitor_info)
+        serialize_array(value, handle_serializer)
 
       is_map(value) ->
-        serialize_object(value, handle_serializer, visitor_info)
+        serialize_object(value, handle_serializer)
 
       # Functions without a binding (and other terms) are dropped: `undefined`.
       true ->
-        {%{v: "undefined"}, visitor_info}
+        %{v: "undefined"}
     end
   end
 
@@ -121,26 +121,13 @@ defmodule Playwright.Isomorphic.UtilityScriptSerializers do
     %{e: %{n: name, m: message, s: stack}}
   end
 
-  defp serialize_array(value, handle_serializer, visitor_info) do
-    id = visitor_info.lastId + 1
-
-    {a, visitor_info} =
-      Enum.map_reduce(value, %{visitor_info | lastId: id}, &serialize(&1, handle_serializer, &2))
-
-    {%{a: a, id: id}, visitor_info}
+  defp serialize_array(value, handle_serializer) do
+    ["a" | Enum.map(value, &serialize(&1, handle_serializer))]
   end
 
-  defp serialize_object(value, handle_serializer, visitor_info) do
-    id = visitor_info.lastId + 1
+  defp serialize_object(value, handle_serializer) do
     map = if is_struct(value), do: Map.from_struct(value), else: value
-
-    {o, visitor_info} =
-      Enum.map_reduce(map, %{visitor_info | lastId: id}, fn {name, item}, visitor_info ->
-        {v, visitor_info} = serialize(item, handle_serializer, visitor_info)
-        {%{k: to_string(name), v: v}, visitor_info}
-      end)
-
-    {%{o: o, id: id}, visitor_info}
+    ["o" | Enum.flat_map(map, fn {name, item} -> [to_string(name), serialize(item, handle_serializer)] end)]
   end
 
   # Date.prototype.toJSON: millisecond precision, UTC.

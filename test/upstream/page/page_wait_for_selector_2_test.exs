@@ -44,10 +44,10 @@ defmodule Playwright.Page.PageWaitForSelector2Test do
   test "WA-046 should not consider visible when zero-sized", %{page: page} do
     Page.set_content!(page, "<div style='width: 0; height: 0;'>1</div>")
     {:error, error} = Page.wait_for_selector(page, "div", timeout: 1000)
-    assert Exception.message(error) =~ "page.waitForSelector: Timeout 1000ms exceeded"
+    assert Exception.message(error) =~ "Timeout 1000ms exceeded"
     Page.evaluate!(page, "() => document.querySelector('div').style.width = '10px'")
     {:error, error} = Page.wait_for_selector(page, "div", timeout: 1000)
-    assert Exception.message(error) =~ "page.waitForSelector: Timeout 1000ms exceeded"
+    assert Exception.message(error) =~ "Timeout 1000ms exceeded"
     Page.evaluate!(page, "() => document.querySelector('div').style.height = '10px'")
     assert Page.wait_for_selector!(page, "div", timeout: 1000)
   end
@@ -130,7 +130,7 @@ defmodule Playwright.Page.PageWaitForSelector2Test do
   test "WA-053 should respect timeout", %{page: page} do
     {:error, error} = Page.wait_for_selector(page, "div", timeout: 3000, state: :attached)
     assert error
-    assert Exception.message(error) =~ "page.waitForSelector: Timeout 3000ms exceeded"
+    assert Exception.message(error) =~ "Timeout 3000ms exceeded"
     assert Exception.message(error) =~ "waiting for locator('div')"
     assert %TimeoutError{} = error
   end
@@ -139,7 +139,7 @@ defmodule Playwright.Page.PageWaitForSelector2Test do
     Page.set_content!(page, "<div>content</div>")
     {:error, error} = Page.wait_for_selector(page, "div", state: :hidden, timeout: 1000)
     assert error
-    assert Exception.message(error) =~ "page.waitForSelector: Timeout 1000ms exceeded"
+    assert Exception.message(error) =~ "Timeout 1000ms exceeded"
     assert Exception.message(error) =~ "waiting for locator('div') to be hidden"
   end
 
@@ -239,7 +239,7 @@ defmodule Playwright.Page.PageWaitForSelector2Test do
   test "WA-066 should respect timeout xpath", %{page: page} do
     {:error, error} = Page.wait_for_selector(page, "//div", state: :attached, timeout: 3000)
     assert error
-    assert Exception.message(error) =~ "page.waitForSelector: Timeout 3000ms exceeded"
+    assert Exception.message(error) =~ "Timeout 3000ms exceeded"
     assert Exception.message(error) =~ "waiting for locator('//div')"
     assert %TimeoutError{} = error
   end
@@ -266,7 +266,7 @@ defmodule Playwright.Page.PageWaitForSelector2Test do
     Utils.detach_frame(page, "frame1")
     {:error, wait_error} = Runtime.Promise.await(wait_promise)
     assert wait_error
-    assert Exception.message(wait_error) =~ "frame.waitForSelector: Frame was detached"
+    assert Exception.message(wait_error) =~ "Frame was detached"
   end
 
   test "WA-069 should return the element handle xpath", %{page: page} do

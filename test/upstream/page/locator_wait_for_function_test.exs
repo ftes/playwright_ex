@@ -46,8 +46,24 @@ defmodule Playwright.Page.LocatorWaitForFunctionTest do
   end
 
   test "LO-187 should resolve a promise returned by the predicate", %{page: page} do
-    Page.set_content!(page, "<div id=target>yes</div>")
-    Locator.wait_for_function!(Page.locator(page, "#target"), "async element => element.textContent === 'yes'")
+    Page.set_content!(page, "<div id=target>no</div>")
+    target = Page.locator(page, "#target")
+
+    {:error, error} =
+      Locator.wait_for_function(target, "async element => element.textContent === 'yes'", nil, timeout: 250)
+
+    assert error.message =~ "Timeout 250ms exceeded"
+
+    Locator.wait_for_function!(target, """
+    async element => {
+      await new Promise(resolve => window.builtins.setTimeout(resolve, 10));
+      const result = element.textContent === 'yes';
+      element.textContent = 'yes';
+      return result;
+    }
+    """)
+
+    assert Locator.text_content!(target) == "yes"
   end
 
   test "LO-188 should wait for element to appear and survive rerender", %{page: page} do
@@ -87,6 +103,15 @@ defmodule Playwright.Page.LocatorWaitForFunctionTest do
       """)
 
     assert Exception.message(error) =~ "oh my"
+  end
+
+  test "LO-200 should throw when predicate rejects", %{page: page} do
+    Page.set_content!(page, "<div id=target>no</div>")
+
+    {:error, error} =
+      Locator.wait_for_function(Page.locator(page, "#target"), "async () => { throw new Error('async oh my'); }")
+
+    assert error.message =~ "async oh my"
   end
 
   test "LO-190 should throw on strict mode violation", %{page: page} do

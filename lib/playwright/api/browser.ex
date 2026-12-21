@@ -187,6 +187,7 @@ defmodule Playwright.Browser do
                           is_mobile: {:isMobile, nil},
                           java_script_enabled: {:javaScriptEnabled, nil},
                           locale: {:locale, nil},
+                          locate_only_visible: {:locateOnlyVisible, nil},
                           logger: {:logger, {:fields, %{isEnabled: nil, log: nil}}},
                           offline: {:offline, nil},
                           permissions: {:permissions, nil},
@@ -271,6 +272,7 @@ defmodule Playwright.Browser do
             is_mobile: boolean(),
             java_script_enabled: boolean(),
             locale: String.t(),
+            locate_only_visible: boolean(),
             logger: %{
               isEnabled: (String.t(), String.t() -> boolean()),
               log: (String.t(), String.t(), String.t() | Exception.t(), [map()], %{optional(:color) => String.t()} ->
@@ -363,6 +365,7 @@ defmodule Playwright.Browser do
               optional(:is_mobile) => boolean(),
               optional(:java_script_enabled) => boolean(),
               optional(:locale) => String.t(),
+              optional(:locate_only_visible) => boolean(),
               optional(:logger) => %{
                 isEnabled: (String.t(), String.t() -> boolean()),
                 log: (String.t(), String.t(), String.t() | Exception.t(), [map()], %{optional(:color) => String.t()} ->
@@ -489,6 +492,35 @@ defmodule Playwright.Browser do
   * `:is_mobile` (`t:boolean/0`) - Whether the `meta viewport` tag is taken into account and touch events are enabled. isMobile is a part of device, so you don't actually need to set it manually. Defaults to `false`. Learn more about [mobile emulation](https://playwright.dev/docs/emulation#ismobile).
   * `:java_script_enabled` (`t:boolean/0`) - Whether or not to enable JavaScript in the context. Defaults to `true`. Learn more about [disabling JavaScript](https://playwright.dev/docs/emulation#javascript-enabled).
   * `:locale` (`t:String.t/0`) - Specify user locale, for example `en-GB`, `de-DE`, etc. Locale will affect `navigator.language` value, `Accept-Language` request header value as well as number and date formatting rules. Defaults to the system default locale. Learn more about emulation in our [emulation guide](https://playwright.dev/docs/emulation#locale--timezone).
+  * `:locate_only_visible` (`t:boolean/0`) - Whether locators in this context find only [visible](https://playwright.dev/docs/actionability#visible) elements.
+    Defaults to `false`.
+
+    When enabled, Playwright applies two rules:
+
+    1. The element that a locator finds must be visible. Actions, assertions and queries behave as if
+       `Playwright.Locator.visible/1` was called at the end of the locator chain.
+    1. `Playwright.Locator.first/1`, `Playwright.Locator.last/1` and `Playwright.Locator.nth/2` select among visible
+       elements. They behave as if `Playwright.Locator.visible/1` was called immediately before them.
+
+    ```js
+    // <div hidden>One</div> <div>Two</div> <div>Three</div>
+    await expect(page.locator('div')).toHaveCount(2);
+    await expect(page.locator('div').first()).toHaveText('Two');
+    await expect(page.locator('div').last()).toHaveText('Three');
+    ```
+
+    An explicit visibility filter always has priority. Playwright does not add its own filter in a position
+    that already has one. For example, `Page.locator(page, "div") |> Locator.filter(visible: false) |> Locator.first()` finds the first
+    hidden element.
+
+    All other parts of the locator chain are not filtered. In `Page.locator(page, "section") |> Locator.get_by_role(:button)`,
+    the button must be visible, but the section can be hidden by the [visibility](https://playwright.dev/docs/actionability#visible) rules,
+    for example because it has zero size. The same applies to the inner locators of `Playwright.Locator.filter/2`,
+
+    `Playwright.Locator.and_/2` and `Playwright.Locator.or_/2`: only the second rule applies to them.
+
+    This option does not change the accessibility rules of `Playwright.Page.get_by_role/3`
+    or the behavior of selector-based methods such as `Playwright.Page.query_selector/3`.
   * `:logger` (`t:map/0`) - Logger sink for Playwright logging.
     * `:isEnabled` - Determines whether sink is interested in the logger with the given name and severity.
     * `:log`
@@ -626,6 +658,7 @@ defmodule Playwright.Browser do
                        is_mobile: {:isMobile, nil},
                        java_script_enabled: {:javaScriptEnabled, nil},
                        locale: {:locale, nil},
+                       locate_only_visible: {:locateOnlyVisible, nil},
                        logger: {:logger, {:fields, %{isEnabled: nil, log: nil}}},
                        offline: {:offline, nil},
                        permissions: {:permissions, nil},
@@ -709,6 +742,7 @@ defmodule Playwright.Browser do
             is_mobile: boolean(),
             java_script_enabled: boolean(),
             locale: String.t(),
+            locate_only_visible: boolean(),
             logger: %{
               isEnabled: (String.t(), String.t() -> boolean()),
               log: (String.t(), String.t(), String.t() | Exception.t(), [map()], %{optional(:color) => String.t()} ->
@@ -801,6 +835,7 @@ defmodule Playwright.Browser do
               optional(:is_mobile) => boolean(),
               optional(:java_script_enabled) => boolean(),
               optional(:locale) => String.t(),
+              optional(:locate_only_visible) => boolean(),
               optional(:logger) => %{
                 isEnabled: (String.t(), String.t() -> boolean()),
                 log: (String.t(), String.t(), String.t() | Exception.t(), [map()], %{optional(:color) => String.t()} ->
@@ -853,7 +888,7 @@ defmodule Playwright.Browser do
 
   This is a convenience API that should only be used for the single-page scenarios and short snippets. Production code and
   testing frameworks should explicitly create `Playwright.Browser.new_context/2` followed by the
-  `Playwright.BrowserContext.new_page/1` to control their exact life times.
+  `Playwright.BrowserContext.new_page/2` to control their exact life times.
 
   *Since Playwright 1.8.*
 
@@ -910,6 +945,35 @@ defmodule Playwright.Browser do
   * `:is_mobile` (`t:boolean/0`) - Whether the `meta viewport` tag is taken into account and touch events are enabled. isMobile is a part of device, so you don't actually need to set it manually. Defaults to `false`. Learn more about [mobile emulation](https://playwright.dev/docs/emulation#ismobile).
   * `:java_script_enabled` (`t:boolean/0`) - Whether or not to enable JavaScript in the context. Defaults to `true`. Learn more about [disabling JavaScript](https://playwright.dev/docs/emulation#javascript-enabled).
   * `:locale` (`t:String.t/0`) - Specify user locale, for example `en-GB`, `de-DE`, etc. Locale will affect `navigator.language` value, `Accept-Language` request header value as well as number and date formatting rules. Defaults to the system default locale. Learn more about emulation in our [emulation guide](https://playwright.dev/docs/emulation#locale--timezone).
+  * `:locate_only_visible` (`t:boolean/0`) - Whether locators in this context find only [visible](https://playwright.dev/docs/actionability#visible) elements.
+    Defaults to `false`.
+
+    When enabled, Playwright applies two rules:
+
+    1. The element that a locator finds must be visible. Actions, assertions and queries behave as if
+       `Playwright.Locator.visible/1` was called at the end of the locator chain.
+    1. `Playwright.Locator.first/1`, `Playwright.Locator.last/1` and `Playwright.Locator.nth/2` select among visible
+       elements. They behave as if `Playwright.Locator.visible/1` was called immediately before them.
+
+    ```js
+    // <div hidden>One</div> <div>Two</div> <div>Three</div>
+    await expect(page.locator('div')).toHaveCount(2);
+    await expect(page.locator('div').first()).toHaveText('Two');
+    await expect(page.locator('div').last()).toHaveText('Three');
+    ```
+
+    An explicit visibility filter always has priority. Playwright does not add its own filter in a position
+    that already has one. For example, `Page.locator(page, "div") |> Locator.filter(visible: false) |> Locator.first()` finds the first
+    hidden element.
+
+    All other parts of the locator chain are not filtered. In `Page.locator(page, "section") |> Locator.get_by_role(:button)`,
+    the button must be visible, but the section can be hidden by the [visibility](https://playwright.dev/docs/actionability#visible) rules,
+    for example because it has zero size. The same applies to the inner locators of `Playwright.Locator.filter/2`,
+
+    `Playwright.Locator.and_/2` and `Playwright.Locator.or_/2`: only the second rule applies to them.
+
+    This option does not change the accessibility rules of `Playwright.Page.get_by_role/3`
+    or the behavior of selector-based methods such as `Playwright.Page.query_selector/3`.
   * `:logger` (`t:map/0`) - Logger sink for Playwright logging.
     * `:isEnabled` - Determines whether sink is interested in the logger with the given name and severity.
     * `:log`
@@ -1458,6 +1522,13 @@ defmodule Playwright.Browser do
         since: nil,
         spec: quote(do: String.t())
       },
+      locate_only_visible: %{
+        type_doc: "`t:boolean/0`",
+        doc:
+          "Whether locators in this context find only [visible](https://playwright.dev/docs/actionability#visible) elements. Defaults to `false`.",
+        since: nil,
+        spec: quote(do: boolean())
+      },
       logger: %{
         type_doc: "`t:map/0`",
         doc: "Logger sink for Playwright logging.",
@@ -1745,6 +1816,13 @@ defmodule Playwright.Browser do
           "Specify user locale, for example `en-GB`, `de-DE`, etc. Locale will affect `navigator.language` value, `Accept-Language` request header value as well as number and date formatting rules. Defaults to the system default locale. Learn more about emulation in our [emulation guide](https://playwright.dev/docs/emulation#locale--timezone).",
         since: nil,
         spec: quote(do: String.t())
+      },
+      locate_only_visible: %{
+        type_doc: "`t:boolean/0`",
+        doc:
+          "Whether locators in this context find only [visible](https://playwright.dev/docs/actionability#visible) elements. Defaults to `false`.",
+        since: nil,
+        spec: quote(do: boolean())
       },
       logger: %{
         type_doc: "`t:map/0`",

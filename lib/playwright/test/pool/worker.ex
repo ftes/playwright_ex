@@ -17,7 +17,6 @@ defmodule Playwright.Test.Pool.Worker do
 
   alias Playwright.Browser
   alias Playwright.BrowserType
-  alias Playwright.Client.ClientHelper
   alias Playwright.Client.ClientInstrumentation
   alias Playwright.Runtime.Facade
   alias Playwright.Runtime.Heap
@@ -159,43 +158,22 @@ defmodule Playwright.Test.Pool.Worker do
   end
 
   # Playwright Test's `browser` fixture: with `connectOptions`, a connection to the server, which
-  # launches the browser with the launch options of the `x-playwright-launch-options` header (the
-  # client's options, as JSON).
+  # launches the browser with the client's launch options (`launchOptions`, sent as the
+  # `x-playwright-launch-options` header by `BrowserType._connect`).
   defp launch_or_connect(browser_type, launch_options, nil), do: BrowserType.launch!(browser_type, launch_options)
 
   defp launch_or_connect(browser_type, launch_options, connect_options) do
     # Without one, the client's own error (`connect/3`'s `ws_endpoint`).
     {ws_endpoint, options} = Keyword.pop(connect_options, :ws_endpoint)
     launch_options = Facade.options!(launch_options, BrowserType.__options_type__(:launch), "browserType.launch")
-    # HTTP headers are ASCII only (not UTF-8).
-    headers = %{"x-playwright-launch-options" => json_stringify_force_ascii(launch_options)}
+    options = Facade.options!(options, BrowserType.__options_type__(:connect), "browserType.connect")
 
-    BrowserType.connect!(
-      browser_type,
-      ws_endpoint,
-      Keyword.put(options, :headers, Map.merge(headers, options[:headers] || %{}))
-    )
+    # `{ ...connectOptions, launchOptions: _browserOptions }`: all of `_browserOptions`, as JS
+    # passes them untyped (the facade's `launch_options` takes `ConnectLaunchOptions`' only).
+    Facade.async!("browserType.connect", fn ->
+      Playwright.Client.BrowserType.connect(browser_type, ws_endpoint, Map.put(options, :launchOptions, launch_options))
+    end)
   end
-
-  # `jsonStringifyForceASCII` (`packages/utils/ascii.ts`): `\uXXXX` for each UTF-16 code unit
-  # from U+007F.
-  defp json_stringify_force_ascii(object) do
-    for <<c::utf8 <- ClientHelper.json_stringify(object)>>, into: "" do
-      cond do
-        c < 0x7F ->
-          <<c>>
-
-        c <= 0xFFFF ->
-          unicode_escape(c)
-
-        true ->
-          unicode_escape(0xD800 + Bitwise.bsr(c - 0x10000, 10)) <>
-            unicode_escape(0xDC00 + Bitwise.band(c - 0x10000, 0x3FF))
-      end
-    end
-  end
-
-  defp unicode_escape(unit), do: "\\u" <> String.pad_leading(Integer.to_string(unit, 16) |> String.downcase(), 4, "0")
 
   defp on_start(nil, _playwright), do: :ok
   defp on_start({m, f, a}, playwright), do: apply(m, f, [playwright | a])

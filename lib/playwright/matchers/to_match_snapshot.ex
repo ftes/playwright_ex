@@ -540,7 +540,7 @@ defmodule Playwright.Matchers.ToMatchSnapshot do
             end
 
           helper.updateSnapshots in ["changed", "all"] ->
-            if actual do
+            if actual && !(result[:timedOut] && result[:previous]) do
               write_files.(actual)
             else
               SnapshotHelper.handle_different(

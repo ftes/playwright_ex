@@ -218,7 +218,7 @@ defmodule Playwright.Page.ElementhandleScreenshotTest do
       Page.set_content!(page, ~s(<div style="width: 50px; height: 0"></div>))
       div = Page.query_selector!(page, "div")
       {:error, error} = ElementHandle.screenshot(div, timeout: 3000)
-      assert Exception.message(error) =~ "elementHandle.screenshot: Timeout 3000ms exceeded"
+      assert Exception.message(error) =~ "Timeout 3000ms exceeded"
       assert Exception.message(error) =~ "element is not visible"
     end
 

@@ -104,7 +104,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy S5" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 5.0; SM-G900P Build/LRX21T) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 5.0; SM-G900P Build/LRX21T) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 360, height: 640},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -113,7 +113,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy S5 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 5.0; SM-G900P Build/LRX21T) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 5.0; SM-G900P Build/LRX21T) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 640, height: 360},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -122,7 +122,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy S8" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 7.0; SM-G950U Build/NRD90M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 7.0; SM-G950U Build/NRD90M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 360, height: 740},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -131,7 +131,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy S8 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 7.0; SM-G950U Build/NRD90M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 7.0; SM-G950U Build/NRD90M) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 740, height: 360},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -140,7 +140,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy S9+" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.0.0; SM-G965U Build/R16NW) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.0.0; SM-G965U Build/R16NW) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 320, height: 658},
         deviceScaleFactor: 4.5,
         isMobile: true,
@@ -149,7 +149,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy S9+ landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.0.0; SM-G965U Build/R16NW) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.0.0; SM-G965U Build/R16NW) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 658, height: 320},
         deviceScaleFactor: 4.5,
         isMobile: true,
@@ -158,7 +158,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy S24" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; SM-S921U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; SM-S921U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 360, height: 780},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -167,7 +167,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy S24 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; SM-S921U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; SM-S921U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 780, height: 360},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -176,7 +176,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy A55" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; SM-A556B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; SM-A556B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 480, height: 1040},
         deviceScaleFactor: 2.25,
         isMobile: true,
@@ -185,7 +185,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy A55 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; SM-A556B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; SM-A556B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 1040, height: 480},
         deviceScaleFactor: 2.25,
         isMobile: true,
@@ -194,7 +194,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Tab S4" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.1.0; SM-T837A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.1.0; SM-T837A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
         viewport: %{width: 712, height: 1138},
         deviceScaleFactor: 2.25,
         isMobile: true,
@@ -203,7 +203,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Tab S4 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.1.0; SM-T837A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.1.0; SM-T837A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
         viewport: %{width: 1138, height: 712},
         deviceScaleFactor: 2.25,
         isMobile: true,
@@ -212,7 +212,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Tab S9" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
         viewport: %{width: 640, height: 1024},
         deviceScaleFactor: 2.5,
         isMobile: true,
@@ -221,7 +221,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Tab S9 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
         viewport: %{width: 1024, height: 640},
         deviceScaleFactor: 2.5,
         isMobile: true,
@@ -230,7 +230,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Fold 6" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F956U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F956U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 928, height: 1080},
         viewport: %{width: 928, height: 1004},
         deviceScaleFactor: 2,
@@ -240,7 +240,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Fold 6 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F956U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F956U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 1080, height: 928},
         viewport: %{width: 1028, height: 876},
         deviceScaleFactor: 2,
@@ -250,7 +250,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Fold 6 Cover" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F956U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F956U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 484, height: 1188},
         viewport: %{width: 484, height: 1112},
         deviceScaleFactor: 2,
@@ -260,7 +260,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Fold 6 Cover landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F956U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F956U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 1188, height: 484},
         viewport: %{width: 1136, height: 432},
         deviceScaleFactor: 2,
@@ -270,7 +270,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Fold 7" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F966U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F966U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 984, height: 1092},
         viewport: %{width: 984, height: 1016},
         deviceScaleFactor: 2,
@@ -280,7 +280,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Fold 7 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F966U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F966U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 1092, height: 984},
         viewport: %{width: 1040, height: 932},
         deviceScaleFactor: 2,
@@ -290,7 +290,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Fold 7 Cover" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F966U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F966U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 360, height: 840},
         viewport: %{width: 360, height: 764},
         deviceScaleFactor: 3,
@@ -300,7 +300,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Fold 7 Cover landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F966U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F966U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 840, height: 360},
         viewport: %{width: 788, height: 308},
         deviceScaleFactor: 3,
@@ -310,7 +310,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Flip 6" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F741U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F741U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 360, height: 880},
         viewport: %{width: 360, height: 804},
         deviceScaleFactor: 3,
@@ -320,7 +320,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Flip 6 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F741U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F741U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 880, height: 360},
         viewport: %{width: 828, height: 308},
         deviceScaleFactor: 3,
@@ -330,7 +330,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Flip 6 Cover" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F741U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F741U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 360, height: 374},
         viewport: %{width: 360, height: 298},
         deviceScaleFactor: 2,
@@ -340,7 +340,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Flip 6 Cover landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F741U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F741U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 374, height: 360},
         viewport: %{width: 322, height: 308},
         deviceScaleFactor: 2,
@@ -350,7 +350,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Flip 7" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F761U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F761U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 360, height: 840},
         viewport: %{width: 360, height: 764},
         deviceScaleFactor: 3,
@@ -360,7 +360,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Flip 7 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F761U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F761U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 840, height: 360},
         viewport: %{width: 788, height: 308},
         deviceScaleFactor: 3,
@@ -370,7 +370,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Flip 7 Cover" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F761U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F761U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 474, height: 524},
         viewport: %{width: 474, height: 448},
         deviceScaleFactor: 2,
@@ -380,7 +380,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Galaxy Z Flip 7 Cover landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; SM-F761U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; SM-F761U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 524, height: 474},
         viewport: %{width: 472, height: 422},
         deviceScaleFactor: 2,
@@ -1276,7 +1276,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "LG Optimus L70" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; U; Android 4.4.2; en-us; LGMS323 Build/KOT49I.MS32310c) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; U; Android 4.4.2; en-us; LGMS323 Build/KOT49I.MS32310c) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 384, height: 640},
         deviceScaleFactor: 1.25,
         isMobile: true,
@@ -1285,7 +1285,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "LG Optimus L70 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; U; Android 4.4.2; en-us; LGMS323 Build/KOT49I.MS32310c) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; U; Android 4.4.2; en-us; LGMS323 Build/KOT49I.MS32310c) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 640, height: 384},
         deviceScaleFactor: 1.25,
         isMobile: true,
@@ -1294,7 +1294,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Microsoft Lumia 550" => %{
         userAgent:
-          "Mozilla/5.0 (Windows Phone 10.0; Android 4.2.1; Microsoft; Lumia 550) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36 Edge/14.14263",
+          "Mozilla/5.0 (Windows Phone 10.0; Android 4.2.1; Microsoft; Lumia 550) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36 Edge/14.14263",
         viewport: %{width: 360, height: 640},
         deviceScaleFactor: 2,
         isMobile: true,
@@ -1303,7 +1303,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Microsoft Lumia 550 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Windows Phone 10.0; Android 4.2.1; Microsoft; Lumia 550) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36 Edge/14.14263",
+          "Mozilla/5.0 (Windows Phone 10.0; Android 4.2.1; Microsoft; Lumia 550) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36 Edge/14.14263",
         viewport: %{width: 640, height: 360},
         deviceScaleFactor: 2,
         isMobile: true,
@@ -1312,7 +1312,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Microsoft Lumia 950" => %{
         userAgent:
-          "Mozilla/5.0 (Windows Phone 10.0; Android 4.2.1; Microsoft; Lumia 950) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36 Edge/14.14263",
+          "Mozilla/5.0 (Windows Phone 10.0; Android 4.2.1; Microsoft; Lumia 950) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36 Edge/14.14263",
         viewport: %{width: 360, height: 640},
         deviceScaleFactor: 4,
         isMobile: true,
@@ -1321,7 +1321,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Microsoft Lumia 950 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Windows Phone 10.0; Android 4.2.1; Microsoft; Lumia 950) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36 Edge/14.14263",
+          "Mozilla/5.0 (Windows Phone 10.0; Android 4.2.1; Microsoft; Lumia 950) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36 Edge/14.14263",
         viewport: %{width: 640, height: 360},
         deviceScaleFactor: 4,
         isMobile: true,
@@ -1330,7 +1330,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 10" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 10 Build/MOB31T) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 10 Build/MOB31T) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
         viewport: %{width: 800, height: 1280},
         deviceScaleFactor: 2,
         isMobile: true,
@@ -1339,7 +1339,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 10 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 10 Build/MOB31T) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 10 Build/MOB31T) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
         viewport: %{width: 1280, height: 800},
         deviceScaleFactor: 2,
         isMobile: true,
@@ -1348,7 +1348,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 4" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 4.4.2; Nexus 4 Build/KOT49H) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 4.4.2; Nexus 4 Build/KOT49H) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 384, height: 640},
         deviceScaleFactor: 2,
         isMobile: true,
@@ -1357,7 +1357,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 4 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 4.4.2; Nexus 4 Build/KOT49H) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 4.4.2; Nexus 4 Build/KOT49H) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 640, height: 384},
         deviceScaleFactor: 2,
         isMobile: true,
@@ -1366,7 +1366,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 5" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 360, height: 640},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -1375,7 +1375,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 5 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 640, height: 360},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -1384,7 +1384,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 5X" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.0.0; Nexus 5X Build/OPR4.170623.006) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.0.0; Nexus 5X Build/OPR4.170623.006) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 412, height: 732},
         deviceScaleFactor: 2.625,
         isMobile: true,
@@ -1393,7 +1393,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 5X landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.0.0; Nexus 5X Build/OPR4.170623.006) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.0.0; Nexus 5X Build/OPR4.170623.006) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 732, height: 412},
         deviceScaleFactor: 2.625,
         isMobile: true,
@@ -1402,7 +1402,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 6" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 7.1.1; Nexus 6 Build/N6F26U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 7.1.1; Nexus 6 Build/N6F26U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 412, height: 732},
         deviceScaleFactor: 3.5,
         isMobile: true,
@@ -1411,7 +1411,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 6 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 7.1.1; Nexus 6 Build/N6F26U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 7.1.1; Nexus 6 Build/N6F26U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 732, height: 412},
         deviceScaleFactor: 3.5,
         isMobile: true,
@@ -1420,7 +1420,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 6P" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.0.0; Nexus 6P Build/OPP3.170518.006) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.0.0; Nexus 6P Build/OPP3.170518.006) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 412, height: 732},
         deviceScaleFactor: 3.5,
         isMobile: true,
@@ -1429,7 +1429,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 6P landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.0.0; Nexus 6P Build/OPP3.170518.006) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.0.0; Nexus 6P Build/OPP3.170518.006) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 732, height: 412},
         deviceScaleFactor: 3.5,
         isMobile: true,
@@ -1438,7 +1438,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 7" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 7 Build/MOB30X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 7 Build/MOB30X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
         viewport: %{width: 600, height: 960},
         deviceScaleFactor: 2,
         isMobile: true,
@@ -1447,7 +1447,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Nexus 7 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 7 Build/MOB30X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 7 Build/MOB30X) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
         viewport: %{width: 960, height: 600},
         deviceScaleFactor: 2,
         isMobile: true,
@@ -1492,7 +1492,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 2" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.0; Pixel 2 Build/OPD3.170816.012) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.0; Pixel 2 Build/OPD3.170816.012) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 411, height: 731},
         deviceScaleFactor: 2.625,
         isMobile: true,
@@ -1501,7 +1501,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 2 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.0; Pixel 2 Build/OPD3.170816.012) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.0; Pixel 2 Build/OPD3.170816.012) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 731, height: 411},
         deviceScaleFactor: 2.625,
         isMobile: true,
@@ -1510,7 +1510,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 2 XL" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.0.0; Pixel 2 XL Build/OPD1.170816.004) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.0.0; Pixel 2 XL Build/OPD1.170816.004) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 411, height: 823},
         deviceScaleFactor: 3.5,
         isMobile: true,
@@ -1519,7 +1519,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 2 XL landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 8.0.0; Pixel 2 XL Build/OPD1.170816.004) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 8.0.0; Pixel 2 XL Build/OPD1.170816.004) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 823, height: 411},
         deviceScaleFactor: 3.5,
         isMobile: true,
@@ -1528,7 +1528,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 3" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 9; Pixel 3 Build/PQ1A.181105.017.A1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 9; Pixel 3 Build/PQ1A.181105.017.A1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 393, height: 786},
         deviceScaleFactor: 2.75,
         isMobile: true,
@@ -1537,7 +1537,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 3 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 9; Pixel 3 Build/PQ1A.181105.017.A1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 9; Pixel 3 Build/PQ1A.181105.017.A1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 786, height: 393},
         deviceScaleFactor: 2.75,
         isMobile: true,
@@ -1546,7 +1546,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 4" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; Pixel 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; Pixel 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 353, height: 745},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -1555,7 +1555,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 4 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 10; Pixel 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 10; Pixel 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 745, height: 353},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -1564,7 +1564,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 4a (5G)" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 11; Pixel 4a (5G)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 11; Pixel 4a (5G)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 412, height: 892},
         viewport: %{width: 412, height: 765},
         deviceScaleFactor: 2.63,
@@ -1574,7 +1574,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 4a (5G) landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 11; Pixel 4a (5G)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 11; Pixel 4a (5G)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{height: 892, width: 412},
         viewport: %{width: 840, height: 312},
         deviceScaleFactor: 2.63,
@@ -1584,7 +1584,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 5" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 393, height: 851},
         viewport: %{width: 393, height: 727},
         deviceScaleFactor: 2.75,
@@ -1594,7 +1594,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 5 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 851, height: 393},
         viewport: %{width: 802, height: 293},
         deviceScaleFactor: 2.75,
@@ -1604,7 +1604,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 6" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 412, height: 915},
         viewport: %{width: 412, height: 839},
         deviceScaleFactor: 2.625,
@@ -1614,7 +1614,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 6 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 915, height: 412},
         viewport: %{width: 863, height: 360},
         deviceScaleFactor: 2.625,
@@ -1624,7 +1624,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 6 Pro" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 12; Pixel 6 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 12; Pixel 6 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 412, height: 892},
         viewport: %{width: 412, height: 816},
         deviceScaleFactor: 3.5,
@@ -1634,7 +1634,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 6 Pro landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 12; Pixel 6 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 12; Pixel 6 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 892, height: 412},
         viewport: %{width: 840, height: 360},
         deviceScaleFactor: 3.5,
@@ -1644,7 +1644,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 6a" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 12; Pixel 6a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 12; Pixel 6a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 412, height: 915},
         viewport: %{width: 412, height: 839},
         deviceScaleFactor: 2.625,
@@ -1654,7 +1654,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 6a landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 12; Pixel 6a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 12; Pixel 6a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 915, height: 412},
         viewport: %{width: 863, height: 360},
         deviceScaleFactor: 2.625,
@@ -1664,7 +1664,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 7" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 412, height: 915},
         viewport: %{width: 412, height: 839},
         deviceScaleFactor: 2.625,
@@ -1674,7 +1674,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 7 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 915, height: 412},
         viewport: %{width: 863, height: 360},
         deviceScaleFactor: 2.625,
@@ -1684,7 +1684,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 7 Pro" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 13; Pixel 7 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 13; Pixel 7 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 412, height: 892},
         viewport: %{width: 412, height: 816},
         deviceScaleFactor: 3.5,
@@ -1694,7 +1694,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 7 Pro landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 13; Pixel 7 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 13; Pixel 7 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 892, height: 412},
         viewport: %{width: 840, height: 360},
         deviceScaleFactor: 3.5,
@@ -1704,7 +1704,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 7a" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 13; Pixel 7a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 13; Pixel 7a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 412, height: 915},
         viewport: %{width: 412, height: 839},
         deviceScaleFactor: 2.625,
@@ -1714,7 +1714,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 7a landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 13; Pixel 7a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 13; Pixel 7a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 915, height: 412},
         viewport: %{width: 863, height: 360},
         deviceScaleFactor: 2.625,
@@ -1724,7 +1724,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 8" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 412, height: 915},
         viewport: %{width: 412, height: 839},
         deviceScaleFactor: 2.625,
@@ -1734,7 +1734,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 8 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 915, height: 412},
         viewport: %{width: 863, height: 360},
         deviceScaleFactor: 2.625,
@@ -1744,7 +1744,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 8 Pro" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 448, height: 997},
         viewport: %{width: 448, height: 921},
         deviceScaleFactor: 3,
@@ -1754,7 +1754,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 8 Pro landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 997, height: 448},
         viewport: %{width: 945, height: 396},
         deviceScaleFactor: 3,
@@ -1764,7 +1764,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 8a" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 8a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 8a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 412, height: 915},
         viewport: %{width: 412, height: 839},
         deviceScaleFactor: 2.625,
@@ -1774,7 +1774,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 8a landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 8a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 8a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 915, height: 412},
         viewport: %{width: 863, height: 360},
         deviceScaleFactor: 2.625,
@@ -1784,7 +1784,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 9" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 360, height: 808},
         viewport: %{width: 360, height: 732},
         deviceScaleFactor: 3,
@@ -1794,7 +1794,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 9 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 808, height: 360},
         viewport: %{width: 756, height: 308},
         deviceScaleFactor: 3,
@@ -1804,7 +1804,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 9 Pro" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 427, height: 952},
         viewport: %{width: 427, height: 876},
         deviceScaleFactor: 3,
@@ -1814,7 +1814,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 9 Pro landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 952, height: 427},
         viewport: %{width: 900, height: 375},
         deviceScaleFactor: 3,
@@ -1824,7 +1824,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 9 Pro XL" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 448, height: 997},
         viewport: %{width: 448, height: 921},
         deviceScaleFactor: 3,
@@ -1834,7 +1834,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 9 Pro XL landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 997, height: 448},
         viewport: %{width: 945, height: 396},
         deviceScaleFactor: 3,
@@ -1844,7 +1844,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 10" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 360, height: 808},
         viewport: %{width: 360, height: 732},
         deviceScaleFactor: 3,
@@ -1854,7 +1854,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 10 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 808, height: 360},
         viewport: %{width: 756, height: 308},
         deviceScaleFactor: 3,
@@ -1864,7 +1864,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 10 Pro" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 16; Pixel 10 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 16; Pixel 10 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 427, height: 952},
         viewport: %{width: 427, height: 876},
         deviceScaleFactor: 3,
@@ -1874,7 +1874,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 10 Pro landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 16; Pixel 10 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 16; Pixel 10 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 952, height: 427},
         viewport: %{width: 900, height: 375},
         deviceScaleFactor: 3,
@@ -1884,7 +1884,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 10 Pro XL" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 16; Pixel 10 Pro XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 16; Pixel 10 Pro XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 448, height: 997},
         viewport: %{width: 448, height: 921},
         deviceScaleFactor: 3,
@@ -1894,7 +1894,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Pixel 10 Pro XL landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 16; Pixel 10 Pro XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 16; Pixel 10 Pro XL) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         screen: %{width: 997, height: 448},
         viewport: %{width: 945, height: 396},
         deviceScaleFactor: 3,
@@ -1904,7 +1904,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Moto G4" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 7.0; Moto G (4)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 7.0; Moto G (4)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 360, height: 640},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -1913,7 +1913,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Moto G4 landscape" => %{
         userAgent:
-          "Mozilla/5.0 (Linux; Android 7.0; Moto G (4)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Mobile Safari/537.36",
+          "Mozilla/5.0 (Linux; Android 7.0; Moto G (4)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Mobile Safari/537.36",
         viewport: %{width: 640, height: 360},
         deviceScaleFactor: 3,
         isMobile: true,
@@ -1922,7 +1922,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Desktop Chrome HiDPI" => %{
         userAgent:
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
         screen: %{width: 1792, height: 1120},
         viewport: %{width: 1280, height: 720},
         deviceScaleFactor: 2,
@@ -1932,7 +1932,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Desktop Edge HiDPI" => %{
         userAgent:
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36 Edg/159.0.8154.6",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36 Edg/161.0.8219.4",
         screen: %{width: 1792, height: 1120},
         viewport: %{width: 1280, height: 720},
         deviceScaleFactor: 2,
@@ -1941,7 +1941,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
         defaultBrowserType: "chromium"
       },
       "Desktop Firefox HiDPI" => %{
-        userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0",
+        userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0.1) Gecko/20100101 Firefox/162.0.1",
         screen: %{width: 1792, height: 1120},
         viewport: %{width: 1280, height: 720},
         deviceScaleFactor: 2,
@@ -1961,7 +1961,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Desktop Chrome" => %{
         userAgent:
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36",
         screen: %{width: 1920, height: 1080},
         viewport: %{width: 1280, height: 720},
         deviceScaleFactor: 1,
@@ -1971,7 +1971,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
       },
       "Desktop Edge" => %{
         userAgent:
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36 Edg/159.0.8154.6",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.8219.4 Safari/537.36 Edg/161.0.8219.4",
         screen: %{width: 1920, height: 1080},
         viewport: %{width: 1280, height: 720},
         deviceScaleFactor: 1,
@@ -1980,7 +1980,7 @@ defmodule Playwright.Isomorphic.DeviceDescriptors do
         defaultBrowserType: "chromium"
       },
       "Desktop Firefox" => %{
-        userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0",
+        userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0.1) Gecko/20100101 Firefox/162.0.1",
         screen: %{width: 1920, height: 1080},
         viewport: %{width: 1280, height: 720},
         deviceScaleFactor: 1,

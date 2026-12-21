@@ -9,6 +9,22 @@ defmodule Playwright.Test.HTMLFormatterTest do
   @moduletag :tmp_dir
   @moduletag timeout: 120_000
 
+  test "repeated steps with attachments stay separate" do
+    step = %{
+      title: "upload",
+      category: "test.step",
+      subtitle: nil,
+      location: %{file: "upload.exs"},
+      error: nil,
+      steps: [],
+      duration: 1,
+      attachments: [0]
+    }
+
+    other = %{step | attachments: [1]}
+    assert [%{step: ^step}, %{step: ^other}] = Playwright.Test.HTMLFormatter.dedupe_steps([step, other])
+  end
+
   defp write_report(tmp_dir) do
     ebin = Path.dirname(:code.which(Playwright))
     script = Path.join([__DIR__, "..", "..", "support", "test_runner_impl.exs"])

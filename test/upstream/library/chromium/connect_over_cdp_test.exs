@@ -78,7 +78,14 @@ defmodule Playwright.Library.Chromium.ConnectOverCdpTest do
       BrowserType.launch_persistent_context!(browser_type, user_data_dir, args: ["--remote-debugging-port=0"])
 
     try do
-      [port | _] = String.split(File.read!(Path.join(user_data_dir, "DevToolsActivePort")), "\n")
+      active_port =
+        Expect.to_pass!(fn ->
+          value = File.read!(Path.join(user_data_dir, "DevToolsActivePort"))
+          assert value =~ ~r|^\d+\n/devtools/browser/.+|
+          value
+        end)
+
+      [port | _] = String.split(active_port, "\n")
       cdp_browser = BrowserType.connect_over_cdp!(browser_type, "http://127.0.0.1:#{port}/")
       contexts = Browser.contexts(cdp_browser)
       assert length(contexts) == 1
@@ -273,9 +280,9 @@ defmodule Playwright.Library.Chromium.ConnectOverCdpTest do
     Tracing.start!(BrowserContext.tracing(context), name: "cdp-trace", snapshots: true, screenshots: true)
     page = BrowserContext.new_page!(context)
     Page.set_content!(page, "<button>Hello</button>")
+    Expect.poll!(fn -> File.exists?(Path.join(artifacts_dir, "cdp-trace.trace")) end, &assert(&1 == true))
     Tracing.stop_chunk!(BrowserContext.tracing(context))
 
-    assert File.exists?(Path.join(artifacts_dir, "cdp-trace.trace"))
     assert File.exists?(Path.join(artifacts_dir, "cdp-trace.network"))
     assert File.exists?(Path.join(artifacts_dir, "resources"))
 
@@ -503,6 +510,49 @@ defmodule Playwright.Library.Chromium.ConnectOverCdpTest do
     Browser.close!(browser_server)
   end
 
+  test "CD-055 should work with registered selector engines", %{browser_type: browser_type, playwright: playwright} do
+    {browser_server, port} = launch_with_port(browser_type)
+    existing = Browser.new_page!(browser_server)
+    Page.set_content!(existing, "<div>existing</div>")
+    Page.evaluate!(existing, "() => console.log(document.querySelector('div'))")
+
+    Playwright.Selectors.register!(
+      Playwright.selectors(playwright),
+      "cdpTag",
+      "({ query: (root, selector) => root.querySelector(selector), queryAll: (root, selector) => Array.from(root.querySelectorAll(selector)) })"
+    )
+
+    browser = BrowserType.connect_over_cdp!(browser_type, "http://127.0.0.1:#{port}/")
+    context = hd(Browser.contexts(browser))
+    assert Locator.text_content!(Page.locator(hd(BrowserContext.pages(context)), "cdpTag=div")) == "existing"
+    page = BrowserContext.new_page!(context)
+    Page.set_content!(page, "<div>hello</div>")
+    assert Locator.text_content!(Page.locator(page, "cdpTag=div")) == "hello"
+    Browser.close!(browser)
+    Browser.close!(browser_server)
+  end
+
+  test "CD-056 should respect the test id attribute in strict mode errors", %{
+    browser_type: browser_type,
+    playwright: playwright
+  } do
+    {browser_server, port} = launch_with_port(browser_type)
+    selectors = Playwright.selectors(playwright)
+
+    try do
+      Playwright.Selectors.set_test_id_attribute(selectors, "data-foo")
+      browser = BrowserType.connect_over_cdp!(browser_type, "http://127.0.0.1:#{port}/")
+      page = BrowserContext.new_page!(hd(Browser.contexts(browser)))
+      Page.set_content!(page, ~s(<button data-foo="a">x</button><button data-foo="b">x</button>))
+      {:error, error} = Locator.click(Page.locator(page, "button"))
+      assert error.message =~ "aka getByTestId('a')"
+      Browser.close!(browser)
+    after
+      Playwright.Selectors.set_test_id_attribute(selectors, "data-testid")
+      Browser.close!(browser_server)
+    end
+  end
+
   test "CD-020 should report an expected error when the endpointURL returns a non-expected status code", %{
     browser_type: browser_type,
     server: server
@@ -514,7 +564,7 @@ defmodule Playwright.Library.Chromium.ConnectOverCdpTest do
     {:error, error} = BrowserType.connect_over_cdp(browser_type, server.prefix)
 
     assert Exception.message(error) =~
-             "browserType.connectOverCDP: Unexpected status 404 when connecting to #{server.prefix}/json/version/"
+             "Unexpected status 404 when connecting to #{server.prefix}/json/version/"
   end
 
   test "CD-021 should report an expected error when the endpoint URL JSON webSocketDebuggerUrl is undefined", %{
@@ -526,7 +576,7 @@ defmodule Playwright.Library.Chromium.ConnectOverCdpTest do
     end)
 
     {:error, error} = BrowserType.connect_over_cdp(browser_type, server.prefix)
-    assert Exception.message(error) =~ "browserType.connectOverCDP: Invalid URL"
+    assert Exception.message(error) =~ "Invalid URL"
   end
 
   test "CD-022 should connect to an existing cdp session when passed as a first argument", %{browser_type: browser_type} do
@@ -722,7 +772,131 @@ defmodule Playwright.Library.Chromium.ConnectOverCdpTest do
     Browser.close!(browser_server)
   end
 
+  test "CD-058 should click in a background page with noDefaults", %{browser_type: browser_type} do
+    {browser_server, port} = launch_with_port(browser_type)
+    browser = BrowserType.connect_over_cdp!(browser_type, "http://127.0.0.1:#{port}/", no_defaults: true)
+    context = hd(Browser.contexts(browser))
+    page = BrowserContext.new_page!(context)
+    Page.set_content!(page, ~s(<button onclick="this.textContent = 'Clicked'">Click me</button>))
+    other = BrowserContext.new_page!(context)
+    Page.bring_to_front!(other)
+    Locator.click!(Page.get_by_role(page, "button"), timeout: 5000)
+    Expect.to_have_text!(Page.get_by_role(page, "button"), "Clicked")
+    Browser.close!(browser)
+    Browser.close!(browser_server)
+  end
+
   test "CD-036 should connect over CDP using a ConnectionTransport"
+
+  test "CD-054 should not wait for a busy page longer than maxPageAttachTime", %{
+    browser_type: browser_type,
+    server: server
+  } do
+    {browser_server, port} = launch_with_port(browser_type, ["--site-per-process"])
+    endpoint = "http://127.0.0.1:#{port}/"
+    browser1 = BrowserType.connect_over_cdp!(browser_type, endpoint)
+    context1 = hd(Browser.contexts(browser1))
+    page = BrowserContext.new_page!(context1)
+    Page.goto!(page, server.cross_process_prefix <> "/title.html")
+    busy = BrowserContext.new_page!(context1)
+    Page.goto!(busy, server.empty_page)
+    started = Page.wait_for_event(busy, :console, fn message -> Playwright.ConsoleMessage.text(message) == "busy" end)
+
+    Runtime.Promise.void(fn ->
+      Page.evaluate(busy, "() => { console.log('busy'); const start=Date.now(); while (Date.now()-start < 5000) {} }")
+    end)
+
+    Promise.await!(started)
+    # deviation: upstream's `as any` passes an internal option outside the facade.
+    browser2 =
+      Runtime.Facade.async!("browserType.connectOverCDP", fn ->
+        Playwright.Client.BrowserType.connect_over_cdp(browser_type, endpoint, %{maxPageAttachTime: 500})
+      end)
+
+    context2 = hd(Browser.contexts(browser2))
+    pages = BrowserContext.pages(context2)
+    assert Enum.map(pages, &Page.url/1) == [server.cross_process_prefix <> "/title.html"]
+    assert Page.title!(hd(pages)) == "Woof-Woof"
+    busy2 = BrowserContext.wait_for_event!(context2, :page)
+    assert Page.url(busy2) == server.empty_page
+    assert Page.evaluate!(busy2, "() => 1 + 1") == 2
+    Browser.close!(browser2)
+    Browser.close!(browser1)
+    Browser.close!(browser_server)
+  end
+
+  @tag :tmp_dir
+  test "CD-057 should connect to an existing page that activated a prerender", %{
+    browser_type: browser_type,
+    server: server,
+    playwright: playwright,
+    tmp_dir: tmp_dir
+  } do
+    alias Playwright.RemoteServer.ChildProcess
+
+    TestServer.set_route(server, "/prerender-a.html", fn conn ->
+      conn
+      |> Plug.Conn.put_resp_header("content-type", "text/html")
+      |> Plug.Conn.send_resp(200, """
+      <script type="speculationrules">{"prerender":[{"source":"list","urls":["/prerender-b.html"]}]}</script>
+      <a id="go" href="/prerender-b.html">go</a>
+      <script>setTimeout(() => go.click(), 1000)</script>
+      """)
+    end)
+
+    TestServer.set_route(server, "/prerender-b.html", fn conn ->
+      conn
+      |> Plug.Conn.put_resp_header("content-type", "text/html")
+      |> Plug.Conn.send_resp(200, ~s|<title>Page B</title><button onclick="alert('hi')">button</button>|)
+    end)
+
+    # Prerender must activate before the first DevTools connection.
+    process = ChildProcess.start_chromium(browser_type, tmp_dir)
+    on_exit(fn -> ChildProcess.stop(process) end)
+
+    host =
+      ChildProcess.await(process, fn output ->
+        case Regex.run(~r|DevTools listening on ws://([^/]+)/|, output) do
+          [_, host] -> {:ok, host}
+          nil -> nil
+        end
+      end)
+
+    endpoint = "http://#{host}/"
+    request = APIRequest.new_context!(Playwright.request(playwright))
+
+    %{"id" => id} =
+      APIRequestContext.put!(request, endpoint <> "json/new?" <> server.prefix <> "/prerender-a.html")
+      |> APIResponse.json!()
+
+    url = server.prefix <> "/prerender-b.html"
+
+    Expect.poll!(
+      fn ->
+        targets = APIRequestContext.get!(request, endpoint <> "json/list") |> APIResponse.json!()
+        Enum.find(targets, &(&1["id"] == id))["url"]
+      end,
+      &assert(&1 == url)
+    )
+
+    APIRequestContext.dispose!(request)
+    browser = BrowserType.connect_over_cdp!(browser_type, endpoint)
+    context = hd(Browser.contexts(browser))
+    page = Enum.find(BrowserContext.pages(context), &(Page.url(&1) == url))
+    assert page
+    assert Page.title!(page) == "Page B"
+    assert Page.evaluate!(page, "() => performance.getEntriesByType('navigation')[0].activationStart") > 0
+    assert Locator.bounding_box!(Page.locator(page, "button"))
+    session = BrowserContext.new_cdp_session!(context, Page.main_frame(page))
+    assert CDPSession.send!(session, "Runtime.evaluate", %{expression: "document.title"})["result"]["value"] == "Page B"
+    dialog = Page.wait_for_event(page, :dialog)
+    click = Runtime.Promise.async(fn -> Locator.click!(Page.locator(page, "button")) end)
+    dialog = Promise.await!(dialog)
+    assert Playwright.Dialog.message(dialog) == "hi"
+    Playwright.Dialog.dismiss!(dialog)
+    Runtime.Promise.await(click)
+    Browser.close!(browser)
+  end
 
   # issue: https://github.com/microsoft/playwright/issues/43638
   # issue: https://issues.chromium.org/issues/578393908

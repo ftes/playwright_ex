@@ -186,4 +186,25 @@ defmodule Playwright.Library.BrowsercontextNetworkEventTest do
     {:error, error} = Runtime.Promise.await(finish_promise)
     assert error.message =~ "closed"
   end
+
+  test "NE-144 should not wait for navigation after background cache revalidation", %{context: context, server: server} do
+    Playwright.TestServer.set_route(server, "/swr.html", fn conn ->
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("content-type", "text/html")
+        |> Plug.Conn.put_resp_header("cache-control", "s-maxage=900, stale-while-revalidate=31535100")
+        |> Plug.Conn.put_resp_header("etag", ~s("v1"))
+
+      if Plug.Conn.get_req_header(conn, "if-none-match") == [~s("v1")],
+        do: Plug.Conn.send_resp(conn, 304, ""),
+        else: Plug.Conn.send_resp(conn, 200, "<h1>Hello</h1>")
+    end)
+
+    page1 = BrowserContext.new_page!(context)
+    Page.goto!(page1, server.prefix <> "/swr.html")
+    page2 = BrowserContext.new_page!(context)
+    Page.goto!(page2, server.prefix <> "/swr.html")
+    Page.wait_for_timeout!(page2, 1000)
+    Playwright.Expect.to_have_text!(Page.locator(page2, "h1"), "Hello")
+  end
 end

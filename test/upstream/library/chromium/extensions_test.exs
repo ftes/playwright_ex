@@ -127,11 +127,26 @@ defmodule Playwright.Library.Chromium.ExtensionsTest do
 
     test "CR-037 should give access to the service worker", %{browser_type: browser_type, asset: asset} do
       extension_path = asset.("extension-mv3-simple")
-      context = launch_persistent_context(browser_type, extension_path)
+
+      {timezone, 0} =
+        System.cmd(elem(Playwright.Driver.ensure_installed(), 0), [
+          "-p",
+          "Intl.DateTimeFormat().resolvedOptions().timeZone"
+        ])
+
+      timezone_id = if String.trim(timezone) == "Asia/Tokyo", do: "America/Jamaica", else: "Asia/Tokyo"
+      context = launch_persistent_context(browser_type, extension_path, timezone_id: timezone_id)
       service_worker = service_worker(context)
       assert service_worker
       assert service_worker in BrowserContext.service_workers(context)
       Expect.poll!(fn -> Worker.evaluate!(service_worker, "() => globalThis.MAGIC") end, &assert(&1 == 42))
+
+      assert Worker.evaluate!(service_worker, "() => globalThis.initialTimezone") == %{
+               "timezone" => timezone_id,
+               "localDate" =>
+                 if(timezone_id == "Asia/Tokyo", do: "2030-01-01T14:00:00.000Z", else: "2030-01-02T04:00:00.000Z")
+             }
+
       BrowserContext.close!(context)
       assert BrowserContext.background_pages(context) == []
     end

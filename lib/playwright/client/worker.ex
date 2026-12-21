@@ -8,7 +8,6 @@ defmodule Playwright.Client.Worker do
   use Playwright.Client.ChannelOwner, struct: Playwright.Worker
 
   alias Playwright.Client.ConsoleMessage
-  alias Playwright.Client.Errors
   alias Playwright.Client.JSHandle
   alias Playwright.Client.Page
   alias Playwright.Client.Waiter
@@ -35,7 +34,6 @@ defmodule Playwright.Client.Worker do
 
     # Elixir only: on_sync, a pure state update.
     EventEmitter.on_sync(_channel(this), "console", fn event ->
-      # Note: we only receive console events here for workers from "chromium._connectToWorker".
       emit(this, Events.Worker.console(), ConsoleMessage.new(event, nil, this))
     end)
 
@@ -126,18 +124,5 @@ defmodule Playwright.Client.Worker do
     result = Waiter.wait_for_event(waiter, this, event, predicate)
     Waiter.dispose(waiter)
     result
-  end
-
-  def _disconnect(this, options \\ %{}) do
-    options = options || %{}
-    put(this, :_closeReason, options[:reason])
-
-    try do
-      channel_call(this, :disconnect, options, TimeoutSettings.k_no_timeout())
-    rescue
-      e -> if Errors.is_target_closed_error(e), do: nil, else: reraise(e, __STACKTRACE__)
-    end
-
-    nil
   end
 end

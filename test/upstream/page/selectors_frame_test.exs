@@ -125,14 +125,14 @@ defmodule Playwright.Page.SelectorsFrameTest do
     Page.goto!(page, server.empty_page)
 
     {:error, error} = Page.eval_on_selector(page, "iframe >> internal:control=enter-frame >> canvas", "e => 1")
-    assert error.message =~ "page.$eval: Failed to find element matching selector"
+    assert error.message =~ "Failed to find element matching selector"
 
     body = Page.query_selector!(page, "body")
 
     {:error, error} =
       ElementHandle.eval_on_selector(body, "iframe >> internal:control=enter-frame >> canvas", "e => 1")
 
-    assert error.message =~ "elementHandle.$eval: Failed to find element matching selector"
+    assert error.message =~ "Failed to find element matching selector"
   end
 
   test "SE-106 $$eval should not throw for missing frame", %{page: page, server: server} do

@@ -303,4 +303,45 @@ defmodule Playwright.Page.PageEventPageerrorTest do
         assert error.message =~ "illegal character"
     end
   end
+
+  test "ER-022 should not fire for a caught fetch rejected by a pending navigation", %{page: page, server: server} do
+    Page.goto!(page, server.empty_page)
+    test = self()
+    Page.on(page, :page_error, fn error -> send(test, {:error_message, error.message}) end)
+
+    for path <- ["/wait", "/replacement"] do
+      TestServer.set_route(server, path, fn conn ->
+        send(test, {path, self()})
+
+        receive do
+          {:finish, body} -> Plug.Conn.send_resp(conn, 200, body)
+        end
+      end)
+    end
+
+    fetch_done =
+      Page.wait_for_event(page, :console, fn message -> Playwright.ConsoleMessage.text(message) == "fetch done" end)
+
+    Page.evaluate!(
+      page,
+      "() => { void fetch('/wait').catch(() => {}).then(() => fetch('/empty.html')).catch(() => {}).then(() => console.log('fetch done')); }"
+    )
+
+    navigation = Playwright.Runtime.Promise.async(fn -> Page.goto!(page, server.prefix <> "/replacement") end)
+    assert_receive {"/replacement", replacement}
+    assert_receive {"/wait", wait}
+    send(wait, {:finish, ""})
+    Playwright.Promise.await!(fetch_done)
+    send(replacement, {:finish, "replacement"})
+    Playwright.Runtime.Promise.await(navigation)
+
+    error =
+      Page.expect_event!(page, :page_error, fn ->
+        Page.evaluate!(page, "() => window.builtins.setTimeout(() => { throw new Error('genuine error'); }, 0)")
+      end)
+
+    assert error.message == "genuine error"
+    assert_receive {:error_message, "genuine error"}
+    refute_received {:error_message, _}
+  end
 end

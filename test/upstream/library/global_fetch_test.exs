@@ -110,7 +110,7 @@ defmodule Playwright.Library.GlobalFetchTest do
     request = new_context(playwright, timeout: 100)
     TestServer.set_route(server, "/empty.html", &hang/1)
     {:error, error} = APIRequestContext.get(request, server.empty_page)
-    assert Exception.message(error) =~ "apiRequestContext.get: Timeout 100ms exceeded"
+    assert Exception.message(error) =~ "Timeout 100ms exceeded"
     APIRequestContext.dispose!(request)
   end
 
@@ -354,6 +354,26 @@ defmodule Playwright.Library.GlobalFetchTest do
       assert addr.port == server.port
     end
 
+    test = self()
+
+    TestServer.set_route(server, "/idle", fn conn ->
+      # Bandit runs the HTTP/1 plug in the connection process.
+      send(test, {:socket_owner, self()})
+
+      conn
+      |> Plug.Conn.put_resp_header("connection", "keep-alive")
+      |> Plug.Conn.put_resp_header("keep-alive", "timeout=2")
+      |> Plug.Conn.send_resp(200, "ok")
+    end)
+
+    APIRequestContext.get!(request, server.prefix <> "/idle")
+    assert_receive {:socket_owner, owner}
+    ref = Process.monitor(owner)
+    assert_receive {:DOWN, ^ref, :process, ^owner, _}, 7000
+    response = APIRequestContext.get!(request, server.empty_page)
+    addr = APIResponse.server_addr!(response)
+    assert is_binary(addr.ipAddress)
+    assert addr.port == server.port
     APIRequestContext.dispose!(request)
   end
 

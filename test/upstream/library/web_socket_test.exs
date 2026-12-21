@@ -374,4 +374,19 @@ defmodule Playwright.Library.WebSocketTest do
     req = Task.await(req_promise, :infinity)
     assert Plug.Conn.get_req_header(req, "foo") == ["bar"]
   end
+
+  test "WS-041 should navigate while an iframe opens WebSockets", %{page: page, server: server} do
+    for {path, html} <- [
+          {"/parent", ~s(<iframe src="/child"></iframe>)},
+          {"/child", ~s|<script>setInterval(() => new WebSocket('ws://' + location.host + '/ws'), 5)</script>|}
+        ] do
+      Playwright.TestServer.set_route(server, path, fn conn ->
+        conn |> Plug.Conn.put_resp_header("content-type", "text/html") |> Plug.Conn.send_resp(200, html)
+      end)
+    end
+
+    for _ <- 1..20, do: Page.goto!(page, server.prefix <> "/parent")
+    assert length(Page.frames(page)) == 2
+    assert Page.evaluate!(page, "() => 1 + 1") == 2
+  end
 end

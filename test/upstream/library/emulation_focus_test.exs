@@ -246,4 +246,27 @@ defmodule Playwright.Library.EmulationFocusTest do
   end
 
   defp has_focus(frame), do: Frame.evaluate!(frame, "document.hasFocus()")
+
+  test "EM-028 should keep mouse drag when interacting with another page/context", %{context_factory: context_factory} do
+    # browserTest.skip(!headless, 'Stray mouse events mess up the test')
+    page1 = Playwright.BrowserContext.new_page!(context_factory.([]))
+    page2 = Playwright.BrowserContext.new_page!(context_factory.([]))
+
+    for page <- [page1, page2],
+        do:
+          Page.set_content!(page, """
+          <body style="margin: 0">
+            <input type="range" style="margin: 0; width: 200px; height: 20px" onchange="window.changed = true">
+          </body>
+          """)
+
+    Playwright.Mouse.move!(Page.mouse(page1), 100, 10)
+    Playwright.Mouse.down!(Page.mouse(page1))
+    Playwright.Mouse.move!(Page.mouse(page1), 150, 10)
+    Playwright.Mouse.move!(Page.mouse(page2), 50, 50)
+    Playwright.Mouse.move!(Page.mouse(page1), 180, 10)
+    Playwright.Mouse.up!(Page.mouse(page1))
+    assert Page.evaluate!(page1, "() => !!window['changed']") == true
+    assert String.to_integer(Playwright.Locator.input_value!(Page.locator(page1, "input"))) > 80
+  end
 end
