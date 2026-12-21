@@ -58,7 +58,7 @@ result=$(head -n 1 /tmp/out/summary.md)
 [[ $result =~ ^(FIXED|UPSTREAM|UNCLEAR)$ ]] || fail "The agent left no result"
 checks() {
   mix playwright.parity
-  # Only text in PORTING.md, which flake-publish.py enforces.
+  # Only text in docs/upstream-issues.md, which flake-publish.py enforces.
   if [[ $result == UPSTREAM ]]; then return; fi
   # The oldest lane has another formatter, and more warnings: ci.yml checks them on the newest only.
   if [[ $LANE == newest ]]; then mix format --check-formatted; mix compile --warnings-as-errors; mix credo; fi

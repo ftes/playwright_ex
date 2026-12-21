@@ -4,7 +4,7 @@ defmodule Mix.Tasks.Playwright.Parity do
   Checks that every ported module still covers its upstream file, and every mirrored test
   module its upstream spec.
 
-      mix playwright.parity [--extra] [--north-star [--python-rules PATH]]
+      mix playwright.parity [--extra] [--north-star [--python-rules PATH]] [--previous-upstream PATH]
 
   Sources: `Playwright.Upstream.ensure!/0` (the pinned upstream release).
 
@@ -33,6 +33,8 @@ defmodule Mix.Tasks.Playwright.Parity do
     * Test modules with `@upstream "tests/<path>.spec.ts"`: upstream test names (`it`,
       `test`, `browserTest`, ... including `.skip`/`.fixme`, flattened over `describe`) must
       equal the module's `test` names, compared as multisets, and come in the same order.
+      With `--previous-upstream`, also flag literal assertions left behind when the same
+      spec and test ID lost that expectation since the previous upstream checkout.
       Names built at runtime (template literals with `${`, concatenation) are not compared.
     * Skip reasons in `test/upstream` (`@tag`/`@describetag`/`@moduletag skip:`, including
       `<>`, `if`/`case`/`cond` branches and module attributes): a reason that only lists API
@@ -164,13 +166,19 @@ defmodule Mix.Tasks.Playwright.Parity do
   # version): `{name, {our file, regex}, {upstream file, regex}}`, each regex capturing the value
   # in its first group, compared as text. Register one per constant a port copies.
   @upstream_constants [
+    {"Selenium 4 version", {"SELENIUM_VERSION", ~r/\A(4\.[0-9]+\.[0-9]+)\n\z/},
+     {"tests/library/browsertype-launch-selenium.spec.ts", ~r/['"]selenium-server-(4\.[0-9]+\.[0-9]+)\.jar['"]/}},
     {"trace format version", {"lib/playwright/test/test_tracing.ex", ~r/^  @version (\d+)$/m},
      {"packages/playwright/src/worker/testTracing.ts", ~r/^const version: trace\.VERSION = (\d+);$/m}}
   ]
 
   @impl true
   def run(argv) do
-    {opts, _} = OptionParser.parse!(argv, strict: [extra: :boolean, north_star: :boolean, python_rules: :string])
+    {opts, _} =
+      OptionParser.parse!(argv,
+        strict: [extra: :boolean, north_star: :boolean, python_rules: :string, previous_upstream: :string]
+      )
+
     upstream = Playwright.Upstream.ensure!()
     Mix.Task.run("compile")
 
@@ -183,6 +191,12 @@ defmodule Mix.Tasks.Playwright.Parity do
     test_files = Path.wildcard("test/**/*_test.exs")
     test_modules = Enum.flat_map(test_files, &elixir_modules/1)
     registry = registry(upstream, test_files)
+
+    # Give the updater these diagnostics even if stale examples abort facade generation.
+    shell = Mix.shell()
+    stale = check_removed_assertions(opts[:previous_upstream], upstream, registry.tests)
+    Enum.each(stale, &shell.info/1)
+    Mix.Playwright.Flakes.known()
 
     problems =
       check_files(
@@ -204,15 +218,14 @@ defmodule Mix.Tasks.Playwright.Parity do
         check_constants(upstream) ++
         Mix.Playwright.Notices.check(upstream)
 
-    shell = Mix.shell()
     Enum.each(registry_info(registry), &shell.info/1)
     if opts[:north_star], do: Enum.each(north_star(registry, python_rules(opts[:python_rules])), &shell.info/1)
 
-    if problems == [] do
+    if problems == [] and stale == [] do
       Mix.shell().info("parity: ok")
     else
       Enum.each(problems, fn problem -> Mix.shell().info(problem) end)
-      Mix.raise("parity: #{length(problems)} problem(s)")
+      Mix.raise("parity: #{length(problems) + length(stale)} problem(s)")
     end
   end
 
@@ -260,6 +273,12 @@ defmodule Mix.Tasks.Playwright.Parity do
         do: problem
   end
 
+  defp constant_problem(name, {:ambiguous, path}, _theirs, _theirs_path),
+    do: "#{name}: multiple matches in #{path}, update @upstream_constants"
+
+  defp constant_problem(name, _ours, {:ambiguous, _path}, theirs_path),
+    do: "#{name}: multiple matches in #{theirs_path} upstream, update @upstream_constants"
+
   defp constant_problem(name, {:error, path}, _theirs, _theirs_path),
     do: "#{name}: not found in #{path}, update @upstream_constants"
 
@@ -273,9 +292,10 @@ defmodule Mix.Tasks.Playwright.Parity do
 
   defp capture(path, regex) do
     with {:ok, source} <- File.read(path),
-         [_, value | _] <- Regex.run(regex, source) do
+         [[_, value | _]] <- Regex.scan(regex, source) do
       {:ok, value}
     else
+      [_, _ | _] -> {:ambiguous, path}
       _ -> {:error, path}
     end
   end
@@ -943,15 +963,78 @@ defmodule Mix.Tasks.Playwright.Parity do
   # The source of each upstream test named `name`, up to the next test.
   @doc false
   def upstream_test_bodies(source, name) do
+    for {^name, body} <- spec_bodies(source), do: body
+  end
+
+  defp spec_bodies(source) do
     starts =
       for [{start, _} | groups] <- Regex.scan(@spec_test, source, return: :index) do
         title = groups |> Enum.take(3) |> Enum.map_join(&group_text(source, &1))
         {start, unescape(title)}
       end
 
-    ends = Enum.map(tl(starts), &elem(&1, 0)) ++ [byte_size(source)]
+    ends = Enum.map(Enum.drop(starts, 1), &elem(&1, 0)) ++ [byte_size(source)]
 
-    for {{start, title}, stop} <- Enum.zip(starts, ends), title == name, do: binary_part(source, start, stop - start)
+    for {{start, title}, stop} <- Enum.zip(starts, ends), do: {title, binary_part(source, start, stop - start)}
+  end
+
+  @doc false
+  def check_removed_assertions(nil, _, _), do: []
+
+  def check_removed_assertions(previous, upstream, tests) do
+    unless File.dir?(Path.join(previous, "tests")), do: Mix.raise("missing previous upstream tests in #{previous}")
+
+    for {spec, mirrors} <- Enum.group_by(tests, & &1.spec),
+        old = Path.join(previous, spec),
+        new = Path.join(upstream, spec),
+        File.regular?(old) and File.regular?(new),
+        before = File.read!(old),
+        current = File.read!(new),
+        before != current,
+        removed = removed_literals(before, current),
+        test <- mirrors,
+        literals = removed[test.id],
+        {line, value} <- assertion_literals(test.body),
+        value in literals,
+        not deviation?(test.file, line) do
+      "#{test.file}:#{line}: #{test.id} still checks #{inspect(value)} removed upstream in #{spec}; " <>
+        "port the change or explain the deviation directly above the assertion"
+    end
+  end
+
+  # Require a direct expectation before, but accept the literal anywhere under the same ID
+  # now: reformatting, extracting a variable or keeping it in one variant isn't a removal.
+  @expectation ~r/^[ \t]*(?:await\s+)?(?:expect\((?:.*?|[^;]*?)\)\s*\.(?:not\.)?(?:toContain|toBe|toEqual)|\w+\.waitForOutput)\(\s*(['"`])([^\\\r\n]*?)\1\s*\)/m
+  defp removed_literals(before, current) do
+    now = Enum.group_by(spec_bodies(current), fn {title, _} -> TestRegistry.id(title) end, &elem(&1, 1))
+
+    for {title, body} <- spec_bodies(before),
+        id = TestRegistry.id(title),
+        bodies = now[id],
+        [_, quote, value] <- Regex.scan(@expectation, body),
+        not (quote == "`" and String.contains?(value, "${")),
+        quoted = ["'#{value}'", "\"#{value}\"", "`#{value}`"],
+        not Enum.any?(bodies, &String.contains?(&1, quoted)),
+        reduce: %{} do
+      acc -> Map.update(acc, id, [value], &[value | &1])
+    end
+  end
+
+  defp assertion_literals(body) do
+    for {call, meta, args} <- Macro.prewalker(body),
+        value = assertion_literal(call, args),
+        is_binary(value),
+        do: {meta[:line], value}
+  end
+
+  defp assertion_literal(call, [{op, _, [_, value]} | _]) when call in [:assert, :refute] and op in [:=~, :==, :===],
+    do: value
+
+  defp assertion_literal(:wait_for_output, [_, value]), do: value
+  defp assertion_literal(_, _), do: nil
+
+  defp deviation?(file, line) do
+    file |> File.stream!() |> Enum.at(line - 2, "") |> String.match?(~r/^\s*# (?:deviation|Elixir only):\s+\S/)
   end
 
   defp group_text(_source, {-1, _}), do: ""

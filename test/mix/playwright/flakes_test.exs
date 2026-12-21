@@ -3,10 +3,8 @@ defmodule Mix.Playwright.FlakesTest do
 
   alias Mix.Playwright.Flakes
 
-  @porting """
-  - **Before the section** (ZZ-001, WebKit): ignored.
-
-  ### Upstream issues to re-check
+  @issues """
+  # Upstream issues to re-check
 
   - **macOS WebKit `env:` skips** (9 tests, macOS 26: the proxy for localhost): no IDs.
   - **No parentheses**: mentions (AW-009, WebKit) later.
@@ -26,17 +24,17 @@ defmodule Mix.Playwright.FlakesTest do
   end
 
   defp rank(counts, opts \\ []) do
-    Flakes.rank(counts, @suites, Flakes.known(@porting), opts[:upstream])
+    Flakes.rank(counts, @suites, Flakes.known(@issues), opts[:upstream])
   end
 
   # `:repo_files`: reads files that `.rwx/ci.yml` hides from its test tasks. Its parity task runs these.
   @tag :repo_files
-  test "suites/1 and known/1 parse .rwx/ci.yml and PORTING.md" do
+  test "suites/1 and known/1 parse .rwx/ci.yml and docs/upstream-issues.md" do
     suites = ".rwx/ci.yml" |> File.read!() |> Flakes.suites()
 
     assert suites["playwright_ex-newest-webkit"] == %{browser: "webkit", task: "test-newest-webkit"}
     assert suites["playwright_ex-newest-firefox-headful"] == %{browser: "firefox", task: "headful-firefox"}
-    assert {"AW-005", "webkit"} in ("PORTING.md" |> File.read!() |> Flakes.known())
+    assert {"AW-005", "webkit"} in Flakes.known()
   end
 
   test "suites/1: every CI task with a suite, with its browser" do
@@ -48,7 +46,15 @@ defmodule Mix.Playwright.FlakesTest do
   end
 
   test "known/1: the IDs and browsers after an entry's title" do
-    assert Flakes.known(@porting) == MapSet.new([{"AW-005", "webkit"}, {"NE-017", "webkit"}])
+    assert Flakes.known(@issues) == MapSet.new([{"AW-005", "webkit"}, {"NE-017", "webkit"}])
+  end
+
+  test "known/1 rejects an empty catalog or a malformed entry among valid ones" do
+    assert_raise Mix.Error, ~r/No known flakes/, fn -> Flakes.known("") end
+
+    for bad <- ["AW-005", "AW-005, WebKti", "AW-005, NE-17, WebKit", "AW-005 WebKit"] do
+      assert_raise Mix.Error, ~r/Invalid flake/, fn -> Flakes.known(@issues <> "- **Race** (#{bad}): ...") end
+    end
   end
 
   test "rank/4: sums the suites of a browser, most frequent first, without undefined suites" do
@@ -91,7 +97,7 @@ defmodule Mix.Playwright.FlakesTest do
   end
 
   test "summary/3" do
-    known = Flakes.known(@porting)
+    known = Flakes.known(@issues)
     assert Flakes.summary(rank(%{}), known, nil) =~ ~r/None in the last 7 days.*No data on upstream/s
 
     new = for n <- 101..112, do: row("ZZ-#{n}", "webkit", "linux", 4, 4)

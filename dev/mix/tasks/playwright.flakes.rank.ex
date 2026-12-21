@@ -17,8 +17,7 @@ defmodule Mix.Tasks.Playwright.Flakes.Rank do
 
   def run([dir]) do
     counts = Map.new(suites(), fn {suite, _} -> {suite, results(Path.join(dir, suite <> ".json"))} end)
-    known = "PORTING.md" |> File.read!() |> Flakes.known()
-    if known == MapSet.new(), do: Mix.raise("No known flakes found in PORTING.md: has its format changed?")
+    known = Flakes.known()
 
     upstream = upstream()
     ranking = Flakes.rank(counts, suites(), known, upstream)

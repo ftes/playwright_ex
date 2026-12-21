@@ -1364,7 +1364,7 @@ defmodule Mix.Tasks.Playwright.Gen.Api do
   # JS keys, `%{width: number(), height: number()}`.
   # An open object has more fields than documented: `optional(atom()) => term()`.
   defp object_spec(ctx, props, dir, open?) do
-    fields = for p <- props, do: {p["required"], String.to_atom(p["name"]), type_spec(ctx, p["type"], dir)}
+    fields = for p <- props, do: {p["required"], String.to_atom(p["name"]), field_spec(ctx, p, dir)}
 
     cond do
       # Passed in: the protocol's keys, atoms or strings (`Playwright.Runtime.Facade`).
@@ -1374,6 +1374,10 @@ defmodule Mix.Tasks.Playwright.Gen.Api do
       true -> "%{#{Enum.map_join(fields, ", ", &map_field/1)}}"
     end
   end
+
+  # Facade.convert!/4 accepts :infinity for nested timeout fields too.
+  defp field_spec(ctx, %{"name" => "timeout"} = prop, :nested), do: prop_spec(ctx, prop)
+  defp field_spec(ctx, prop, dir), do: type_spec(ctx, prop["type"], dir)
 
   defp map_field({true, key, type}), do: "required(#{inspect(key)}) => #{type}"
   defp map_field({_, key, type}), do: "optional(#{inspect(key)}) => #{type}"

@@ -13,7 +13,7 @@ import tempfile
 import zipfile
 
 
-PINS = {"DRIVER_VERSION", "NODE_VERSION", "priv/driver_checksums.exs"}
+PINS = {"DRIVER_VERSION", "NODE_VERSION", "SELENIUM_VERSION", "priv/driver_checksums.exs"}
 GUIDE_PINS = {
     "README.md": ("drives Playwright {version}", "pins driver {version}", "v{version}-noble"),
     "guides/debugging-and-ci.md": ("mcr.microsoft.com/playwright:v{version}-noble",
@@ -22,7 +22,7 @@ GUIDE_PINS = {
 }
 MECHANICAL = PINS | {"lib/playwright/protocol/validator.ex", "lib/playwright/protocol/metainfo.ex",
                       "lib/playwright/isomorphic/device_descriptors.ex", "test/upstream_registry.md"} | GUIDE_PINS.keys()
-PORT = {"CHANGELOG.md", "usage-rules.md", "NOTICE", "dev/mix/playwright/api_rules.ex"}
+PORT = {"CHANGELOG.md", "usage-rules.md", "NOTICE", "dev/mix/playwright/api_rules.ex", "docs/upstream-issues.md"}
 SHA = r"[0-9a-f]{40}"
 STABLE = r"[0-9]+\.[0-9]+\.[0-9]+"
 DEFAULT_MODEL = "claude-agent/claude-opus-5-5"
@@ -56,6 +56,13 @@ def git(*args, **options):
 
 def rev(expression):
     return git("rev-parse", expression).decode().strip()
+
+
+def selenium_pin():
+    spec = Path(os.environ["PW_UPSTREAM"]) / "tests/library/browsertype-launch-selenium.spec.ts"
+    versions = re.findall(r"""['"]selenium-server-(4\.[0-9]+\.[0-9]+)\.jar['"]""", spec.read_text())
+    require(len(versions) == 1, f"Expected one Selenium 4 jar in {spec}")
+    Path("SELENIUM_VERSION").write_text(versions[0] + "\n")
 
 
 def guide_pins(to):
@@ -232,7 +239,11 @@ def infer(prepared, proposal, to):
                                        "Update any stale translated examples listed in tmp/parity.txt. "
                                        "Apply only semantic port edits and the Unreleased changelog entry. "
                                        "Do not hand-edit generated files or change tooling, dependencies, or CI. "
-                                       "Update relevant ported tests without weakening them. No shell is available."],
+                                       "Compare each changed spec by test ID, including removed assertions and skips. "
+                                       "Match the new spec without weakening coverage. "
+                                       "Review docs/upstream-issues.md against the diff. Update entries only with "
+                                       "evidence; leave browser-specific measurements to maintainers. "
+                                       "No shell is available."],
                            cwd=source, env=env, stdin=subprocess.DEVNULL, stdout=events, check=True)
             events.seek(0)
             stopped = False
@@ -288,7 +299,8 @@ def main(phase):
     require(re.fullmatch(STABLE, to), "Expected a stable release")
     root = Path(os.environ["RUNNER_TEMP"])
     prepared, proposal, checked = (root / f"port-{name}" / "patch" for name in ("prepared", "proposal", "checked"))
-    if phase == "guides":
+    if phase == "pins":
+        selenium_pin()
         guide_pins(to)
     elif phase == "prepared":
         git("add", "-A")

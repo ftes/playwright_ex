@@ -86,7 +86,7 @@ data weekly from the test results database that CI publishes (about a month), fr
 
 `flake-ranking.yml` ranks the tests that RWX's retries recovered, nightly, in its job summary and an
 artifact: Captain's counts of the last 7 days, from experiments with CI's suites too, next to
-PORTING.md's known flakes and upstream's. It needs the `RWX_ACCESS_TOKEN` secret (`run:read`). To work
+[known flakes](docs/upstream-issues.md) and upstream's. It needs the `RWX_ACCESS_TOKEN` secret (`run:read`). To work
 on one, start an agent with the `fix-flake` skill (`.agents/skills/fix-flake`), which measures with
 `.rwx/loop.yml`.
 
@@ -99,7 +99,7 @@ for a week. To turn it off, unset the variable, or disable the workflow with the
 A maintainer follows up on each outcome:
 
 - `FIXED`: a draft PR with the fix. Review it, as nothing else has, then mark it ready.
-- `UPSTREAM`: a draft PR with a PORTING.md entry. Check its evidence, then the same.
+- `UPSTREAM`: a draft PR with a `docs/upstream-issues.md` entry. Check its evidence, then the same.
 - `UNCLEAR`: an issue with what it found. The agent skips the test on that browser until it's closed.
 
 It needs the RWX vault `flake-agent`, locked to main, with `CLAUDE_CODE_OAUTH_TOKEN`, which the

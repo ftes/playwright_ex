@@ -12,7 +12,7 @@ Follow the fix-flake skill (`.agents/skills/fix-flake/SKILL.md`), with these dif
 - Reproduced, but not explained: use the time until minute 30 to loop upstream's client ($PW_CORE) before
   you give up.
 - At most 15 files and 500 lines, no new or removed files. `FIXED` changes only `lib/playwright`, `test`
-  and CHANGELOG.md, `UPSTREAM` only PORTING.md.
+  and CHANGELOG.md, `UPSTREAM` only docs/upstream-issues.md.
 - Run `mix format`, `mix compile --warnings-as-errors`, `mix credo`, `mix playwright.parity` and the tests
   of the files you touched, not the full `mix check`.
 - Then let a subagent with fresh context review the diff against CONTRIBUTING.md's "Reviewing" and the
@@ -23,7 +23,7 @@ Follow the fix-flake skill (`.agents/skills/fix-flake/SKILL.md`), with these dif
 Finish with /tmp/out/summary.md, at most 2500 characters. Its first line is the verdict:
 
 - `FIXED`: the skill's conditions for a fix are met.
-- `UPSTREAM`: those for a PORTING.md entry are, with a failure from your own run. Say "likely" or
+- `UPSTREAM`: those for an entry in `docs/upstream-issues.md` are, with a failure from your own run. Say "likely" or
   "unproven" in the entry where it is. Only for a test with an upstream ID (AW-005), not a native one.
 - `UNCLEAR`: neither. Revert your changes. Name the best hypothesis and what would test it. That is a good
   result, a guessed fix isn't.

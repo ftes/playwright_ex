@@ -11,7 +11,8 @@ defmodule Playwright.Runtime.Facade do
       no options beyond the official ones.
     * Nested objects (option values, positional arguments, in lists too) are JS values, as in
       the Python client: maps with the JS keys (`%{sameSite: "Lax"}`), passed as they are, so
-      values returned by the client round-trip. Only their keys are checked: an unknown one
+      values returned by the client round-trip. The `timeout: :infinity` conversion below
+      applies to nested timeout fields too. An unknown key
       raises `ArgumentError` naming where it is (`cookies[0].http_only`). Cookies and storage
       states, which the client passes on, have the protocol's keys (results carry some the docs
       leave out), as atoms or strings (`JSON.decode!/1`); a storage state given as a file path
@@ -269,8 +270,7 @@ defmodule Playwright.Runtime.Facade do
   defp convert!(value, :timeout, _api_name, _path), do: timeout(:timeout, value)
 
   defp convert!(value, {:fields, fields}, api_name, path) do
-    if object?(value), do: fields!(value, fields, api_name, path)
-    value
+    if object?(value), do: fields!(value, fields, api_name, path), else: value
   end
 
   # Passed on to the protocol as it is, whose validator reads atom or string keys.
@@ -292,8 +292,19 @@ defmodule Playwright.Runtime.Facade do
   # Its keys are data (a `multipart` field name), its values are checked; a keyword list too (the
   # FormData form, `Playwright.Client.Fetch`).
   defp convert!(value, {:dictionary, type}, api_name, path) do
-    if object?(value) or is_list(value), do: for({key, item} <- value, do: convert!(item, type, api_name, [key | path]))
-    value
+    cond do
+      object?(value) ->
+        Map.new(value, fn {key, item} -> {key, convert!(item, type, api_name, [key | path])} end)
+
+      is_list(value) ->
+        Enum.map(value, fn
+          {key, item} -> {key, convert!(item, type, api_name, [key | path])}
+          other -> other
+        end)
+
+      true ->
+        value
+    end
   end
 
   defp convert!(value, {:array, type}, api_name, path) when is_list(value),
@@ -351,12 +362,12 @@ defmodule Playwright.Runtime.Facade do
   defp hint(_function, _path), do: ""
 
   defp fields!(value, fields, api_name, path) do
-    for {key, value} <- value do
+    Map.new(value, fn {key, value} ->
       case fields do
-        %{^key => type} -> convert!(value, type, api_name, [key | path])
+        %{^key => type} -> {key, timeout(key, convert!(value, type, api_name, [key | path]))}
         _ -> unknown_field!(api_name, [key | path], fields)
       end
-    end
+    end)
   end
 
   defp unknown_field!(api_name, path, keys),

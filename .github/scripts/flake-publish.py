@@ -21,7 +21,7 @@ COMMIT_BODY = "Flaky test fix from OpenCode."
 
 def allowed(name, verdict):
     if verdict == "UPSTREAM":
-        return name == "PORTING.md"
+        return name == "docs/upstream-issues.md"
     return (name.startswith(("lib/playwright/", "test/")) or name == "CHANGELOG.md") \
         and name not in ("test/upstream_not_ported.txt", "test/test_helper.exs") and port.allowed(name, "proposal")
 

@@ -33,8 +33,25 @@ defmodule Playwright.Runtime.FacadeTest do
   end
 
   test "timeout: :infinity is 0, :null and nil pass through" do
+    schema = {:object, %{launch_options: {:launchOptions, {:fields, %{timeout: nil}}}}}
+
+    assert Facade.options!([launch_options: %{timeout: :infinity}], schema, "browserType.connect") ==
+             %{launchOptions: %{timeout: 0}}
+
     assert Facade.options!([timeout: :infinity, color_scheme: :null, viewport: nil], @schema, "x.y") ==
              %{timeout: 0, colorScheme: :null, viewport: nil}
+  end
+
+  test "nested fields and dictionaries keep converted timeouts" do
+    inner = {:fields, %{timeout: nil}}
+    fields = {:fields, %{outer: inner}}
+    value = %{outer: %{timeout: :infinity}}
+    converted = %{outer: %{timeout: 0}}
+    assert Facade.arg!(value, fields, "x.y", :arg) == converted
+    assert Facade.arg!(value, {:dictionary, inner}, "x.y", :arg) == converted
+
+    assert Facade.arg!([a: value, a: value], {:dictionary, fields}, "x.y", :arg) ==
+             [a: converted, a: converted]
   end
 
   test "APIRequest.new_context's storage state credentials pass unchecked, as its validator drops them" do

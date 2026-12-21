@@ -145,7 +145,8 @@ defmodule Mix.Playwright.TestRegistry do
 
   @doc """
   The test modules in a source that declare `@upstream`: `[{upstream, tests}]`, the tests in
-  order, each `%{name, id, describe, body?, line, skips, tag_skips, slow?}`. `name` is a string, or a regex for a
+  order, each `%{name, id, describe, body?, body, line, skips, tag_skips, slow?}`. `body` is the
+  quoted test body or nil. `name` is a string, or a regex for a
   name built at runtime; `id` its identifier (`id/1`); `describe` the title of its `describe`, nil
   without one, `:dynamic` when it is not known statically; `skips` the static `skip:` reasons of
   the test's `@tag`s, its `@describetag`s and the module's `@moduletag`s (those that are
@@ -205,6 +206,7 @@ defmodule Mix.Playwright.TestRegistry do
       id: id(name),
       describe: scope.describe,
       body?: rest != [],
+      body: Keyword.get(List.last(rest, []), :do),
       line: meta[:line],
       skips: Enum.filter(tags, &is_binary/1) ++ scope.skips,
       tag_skips: Enum.filter(tags, &is_binary/1),

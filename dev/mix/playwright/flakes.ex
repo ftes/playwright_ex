@@ -1,7 +1,7 @@
 defmodule Mix.Playwright.Flakes do
   @moduledoc """
   Ranks our flaky tests for the nightly `.github/workflows/flake-ranking.yml`: RWX's counts (Captain's
-  flaky tests API) per test and browser, joined with the known ones in PORTING.md and, as hints,
+  flaky tests API) per test and browser, joined with the known ones in docs/upstream-issues.md and, as hints,
   upstream's own flakes (`Mix.Playwright.UpstreamFlakes`).
 
   A test is its upstream identifier (`AW-005`), or its name without one, on a browser.
@@ -33,26 +33,53 @@ defmodule Mix.Playwright.Flakes do
   end
 
   @doc """
-  The `{id, browser}`s of the entries under PORTING.md's "Upstream issues to re-check" that name them
+  The `{id, browser}`s of the entries in `docs/upstream-issues.md` that name them
   after the title: `- **Title** (AW-005, NE-017, WebKit): ...`.
   """
-  def known(porting) do
-    [_, section] = String.split(porting, "### Upstream issues to re-check", parts: 2)
+  def known(issues \\ File.read!("docs/upstream-issues.md")) do
+    known =
+      issues
+      |> String.split(~r/^(?=[-*+] )/m, trim: true)
+      |> Enum.flat_map(&known_entry/1)
+      |> MapSet.new()
 
-    for entry <- section |> String.split(~r/^- /m) |> tl(),
-        [_, names] <- [Regex.run(~r/\A\*\*.+?\*\*\s+\(([^)]*)\)/s, entry)],
-        [id] <- Regex.scan(@id, names),
-        browser <- @browsers,
-        String.contains?(String.downcase(names), browser),
-        into: MapSet.new(),
-        do: {id, browser}
+    if MapSet.size(known) == 0, do: Mix.raise("No known flakes found in docs/upstream-issues.md")
+    known
   end
+
+  defp known_entry(<<bullet, " ", _::binary>> = entry) when bullet in [?-, ?*, ?+] do
+    case Regex.run(~r/\A- \*\*.+?\*\*([^:]*):/s, entry) do
+      [_, header] -> known_pairs(String.trim(header), entry)
+      nil -> invalid_entry(entry)
+    end
+  end
+
+  defp known_entry(_intro), do: []
+
+  defp known_pairs(header, entry) do
+    case Regex.run(~r/\A\((.*)\)\z/s, header) do
+      [_, names] ->
+        {ids, browsers} = names |> String.split(~r/,\s*/) |> Enum.split_while(&Regex.match?(~r/\A[A-Z]{2}-\d{3}\z/, &1))
+        browsers = Enum.map(browsers, &String.downcase/1)
+        unless ids != [] and browsers != [] and Enum.all?(browsers, &(&1 in @browsers)), do: invalid_entry(entry)
+        for id <- ids, browser <- browsers, do: {id, browser}
+
+      nil ->
+        # Other upstream issues have prose after the title, sometimes with IDs in the body.
+        if Regex.match?(@id, header), do: invalid_entry(entry)
+        []
+    end
+  end
+
+  @spec invalid_entry(String.t()) :: no_return()
+  defp invalid_entry(entry),
+    do: Mix.raise("Invalid flake in docs/upstream-issues.md: #{hd(String.split(entry, "\n", parts: 2))}")
 
   @doc """
   The flaky tests, the most frequent first, after those newly flaky upstream too. `counts` is
   `%{suite => the API's results}`, `upstream` `UpstreamFlakes`' data, or `nil`.
 
-  `status`: `new` is worth a look; `known` is in PORTING.md; `rare` is below the threshold.
+  `status`: `new` is worth a look; `known` is in docs/upstream-issues.md; `rare` is below the threshold.
   """
   def rank(counts, suites, known, upstream) do
     seen = Enum.group_by((upstream || %{"rows" => []})["rows"], &{&1["id"], &1["browser"]})
