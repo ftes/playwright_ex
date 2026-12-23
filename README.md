@@ -49,6 +49,9 @@ requirement in [Installation](#installation) to stay on that minor.
 
 ## Example
 
+[Take a browser tour](guides/introduction/browser-tour.livemd) in Livebook:
+book a ferry seat, check the confirmation and capture a screenshot.
+
 ```elixir
 alias Playwright.{Browser, BrowserType, Expect, Locator, Page}
 

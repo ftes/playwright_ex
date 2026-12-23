@@ -1,0 +1,80 @@
+<!-- livebook:{"file_entries":[{"type":"attachment","name":"receipt.png"}]} -->
+
+# Take a browser tour
+
+```elixir
+Mix.install([
+  {:playwright, "~> 1.66.0", hex: :playwright_ex},
+  {:kino, "~> 0.19.1"}
+])
+```
+
+## Start Chromium
+
+Book a ferry seat, read the confirmation and photograph the receipt. The first
+run downloads the driver and Chromium. Run this on a machine with Chromium's
+system dependencies. Livebook stops the supervisor when you discard the cell.
+
+```elixir
+alias Playwright.{Browser, BrowserType, Driver, Expect, Locator, Page}
+
+Driver.install_browsers(["chromium"])
+{:ok, _} = Kino.start_child(Playwright.Supervisor)
+```
+
+## Make a booking
+
+Use a data URL so the page works offline. The form updates the receipt in
+JavaScript. Try changing the passenger's name and running the next two cells.
+
+```elixir
+passenger = "Ada"
+
+html = """
+<style>
+  body { font: 18px system-ui; margin: 24px; color: #155e63; }
+  input, button { font: inherit; padding: 6px; }
+  button { background: #155e63; color: white; border: 0; }
+</style>
+<h1>Harbour ferry</h1>
+<label>Passenger <input id="passenger"></label>
+<button onclick="document.querySelector('p').textContent =
+  'Seat 12 reserved for ' + document.querySelector('input').value">Reserve</button>
+<p role="status"></p>
+"""
+
+url = "data:text/html;charset=utf-8;base64," <> Base.encode64(html)
+Kino.nothing()
+```
+
+## Check the receipt
+
+Find controls by the names a passenger sees. The assertion waits for the
+confirmation before we read it and capture the page. Each run closes its
+browser even if the assertion fails.
+
+```elixir
+browser = BrowserType.launch!(Playwright.chromium(Playwright.instance()))
+
+try do
+  page = Browser.new_page!(browser, viewport: %{width: 540, height: 220})
+  Page.goto!(page, url)
+  Page.get_by_label(page, "Passenger") |> Locator.fill!(passenger)
+  Page.get_by_role(page, :button, name: "Reserve") |> Locator.click!()
+
+  receipt = Page.get_by_role(page, :status)
+  Expect.to_have_text!(receipt, "Seat 12 reserved for " <> passenger)
+  IO.puts(Locator.inner_text!(receipt))
+  Kino.Image.new(Page.screenshot!(page), :png)
+after
+  Browser.close!(browser)
+end
+```
+
+<!-- livebook:{"output":true} -->
+
+```
+Seat 12 reserved for Ada
+```
+
+![Chromium showing Ada's reservation for seat 12](files/receipt.png)
