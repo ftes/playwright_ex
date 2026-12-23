@@ -56,7 +56,8 @@ accept a URL-encoded `userDataDir` query parameter for the parent directory of t
 ### From the terminal
 
 With the extension installed, you can also [explore a bug report](../debugging-and-ci.md#explore-a-bug-report)
-in a signed-in tab. Approve the connection in the browser, then detach when finished:
+in a signed-in tab. Replace the walkthrough's `open` and `close` with `attach` and
+`detach`. Approve the connection in the browser before taking the snapshot:
 
 ```sh
 mix playwright.cli cli -s=bug attach --cdp="extension://chrome/Profile 1"

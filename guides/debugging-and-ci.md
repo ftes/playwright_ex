@@ -25,13 +25,13 @@ can include form values and network traffic.
 
 Open the viewer with `mix playwright.cli show-trace trace.zip` or inspect the same trace
 from a terminal. Run these commands in the same directory, substituting an action ID from
-`actions` for `12`:
+`actions` for `2`. The `snapshot` command needs Chromium (`mix playwright.install chromium`).
 
 ```sh
 mix playwright.cli trace open trace.zip
 mix playwright.cli trace actions
-mix playwright.cli trace action 12
-mix playwright.cli trace snapshot 12 --phase before
+mix playwright.cli trace action 2
+mix playwright.cli trace snapshot 2 --phase before
 mix playwright.cli trace console
 mix playwright.cli trace requests
 mix playwright.cli trace close
@@ -70,7 +70,8 @@ mix playwright.cli cli -s=bug snapshot
 mix playwright.cli cli -s=bug close
 ```
 
-For an existing login, see [Automating your existing browser](introduction/existing-browser.md).
+`open` starts a fresh session. To reuse a login, see
+[Automating your existing browser](introduction/existing-browser.md#from-the-terminal).
 In IEx, `Page.aria_snapshot!(page, mode: :ai) |> IO.puts()` shows refs you can use with
 `Page.get_by_ref(page, "e12") |> Locator.click!()`. In the regression test, locate the
 control by its role and accessible name. Refs belong to the live page.

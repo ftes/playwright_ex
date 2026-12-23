@@ -123,9 +123,10 @@ guides are at hexdocs.pm/playwright_ex.
 
 - Read `test-results/<test>/error-context.md` first. Check the app's log lines under `# Server log`
   (`Playwright.Test.ServerTrace`): an error there is often the failure's cause.
-- To map tests to their trace, screenshots and videos, read the `attachments` of
+- The HTML report is for people. Find traces, screenshots and videos in the `attachments` of
   `Playwright.Test.JSONFormatter`'s report (or `Playwright.Test.info(test_pid)` in `on_exit`);
   don't rebuild the paths from test names.
-- For terminal trace inspection and browser exploration, see
+- Start with `mix playwright.cli trace open <path>` and `mix playwright.cli trace actions`.
+  For more commands and browser exploration, see
   https://hexdocs.pm/playwright_ex/debugging-and-ci.html.
   Get permission before attaching to a signed-in browser.

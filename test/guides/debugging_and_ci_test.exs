@@ -1,7 +1,8 @@
 defmodule Playwright.Guides.DebuggingAndCiTest do
   # The snippets of `guides/debugging-and-ci.md`. Not run: `show-trace` and the headed launch
-  # (they open windows), the IEx `setup` (interactive), the GitHub Actions and Docker files. The
-  # remote browser runs the driver's `run-server` locally instead of in the Docker image.
+  # (they open windows), the `cli` session (needs a running app), the IEx `setup` (interactive),
+  # the GitHub Actions and Docker files. The remote browser runs the driver's `run-server`
+  # locally instead of in the Docker image.
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
@@ -63,6 +64,23 @@ defmodule Playwright.Guides.DebuggingAndCiTest do
     Tracing.group_end!(tracing)
     Tracing.stop!(tracing, path: Path.join(tmp_dir, "trace.zip"))
     assert File.exists?(Path.join(tmp_dir, "trace.zip"))
+
+    # `trace snapshot` launches Chromium. The click is action 2, after the group.
+    if TestBrowser.name() == "chromium" do
+      {driver, prefix} = Playwright.Driver.executable()
+      guide = File.read!(Path.expand("../../guides/debugging-and-ci.md", __DIR__))
+      commands = Regex.scan(~r/^mix playwright\.cli (trace .+)$/m, guide, capture: :all_but_first)
+      assert length(commands) == 7
+
+      for [command] <- commands do
+        assert {_, 0} = System.cmd(driver, prefix ++ String.split(command), cd: tmp_dir, stderr_to_stdout: true)
+      end
+    end
+  end
+
+  test "explore a bug report", %{page: page} do
+    [_, ref] = Regex.run(~r/button "Cancel" \[ref=(e\d+)\]/, Page.aria_snapshot!(page, mode: :ai))
+    Page.get_by_ref(page, ref) |> Locator.click!()
   end
 
   test "screenshots and videos", %{browser: browser, page: page, tmp_dir: tmp_dir} do
