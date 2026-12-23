@@ -118,13 +118,14 @@ guides are at hexdocs.pm/playwright_ex.
   no DOM snapshots to inspect.
 - `mix playwright.codegen -o test/x_test.exs URL` records a test while a human clicks in the
   browser, so don't run it unattended.
-- A failed test writes `test-results/<test>/error-context.md` (errors, source, an aria snapshot):
-  read it first. A failed test that kept a trace prints the command to open it below ExUnit's
-  summary: `mix playwright.cli show-trace <path>`.
-- `error-context.md` may end with the app's log lines under `# Server log`
+
+## Debugging
+
+- Read `test-results/<test>/error-context.md` first. Check the app's log lines under `# Server log`
   (`Playwright.Test.ServerTrace`): an error there is often the failure's cause.
-- Read `error-context.md` and the JSON report; the HTML report (`Playwright.Test.HTMLFormatter`)
-  is for people.
 - To map tests to their trace, screenshots and videos, read the `attachments` of
   `Playwright.Test.JSONFormatter`'s report (or `Playwright.Test.info(test_pid)` in `on_exit`);
   don't rebuild the paths from test names.
+- For terminal trace inspection and browser exploration, see
+  https://hexdocs.pm/playwright_ex/debugging-and-ci.html.
+  Get permission before attaching to a signed-in browser.

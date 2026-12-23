@@ -53,6 +53,17 @@ The extension uses the `Default` profile unless you specify a directory, for exa
 If the browser stores its profiles outside the usual location, both connection methods
 accept a URL-encoded `userDataDir` query parameter for the parent directory of the profiles.
 
+### From the terminal
+
+With the extension installed, you can also [explore a bug report](../debugging-and-ci.md#explore-a-bug-report)
+in a signed-in tab. Approve the connection in the browser, then detach when finished:
+
+```sh
+mix playwright.cli cli -s=bug attach --cdp="extension://chrome/Profile 1"
+mix playwright.cli cli -s=bug snapshot
+mix playwright.cli cli -s=bug detach
+```
+
 ### What the script can control
 
 The extension gives the script control of the tabs you select, tabs it opens and tabs

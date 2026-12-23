@@ -18,8 +18,33 @@ the same log. Most failures are clear from that alone.
 
 ## Traces
 
-A trace records every action with DOM snapshots, screenshots, network and console, and is the
-best tool for a failure you can't reproduce locally:
+For a CI failure, download the test's artifacts and read `error-context.md` first. It shows
+the error, source and, when available, the page's ARIA snapshot. If the page changed before
+the test ended, inspect the action that failed in `trace.zip`. Keep artifacts private: they
+can include form values and network traffic.
+
+Open the viewer with `mix playwright.cli show-trace trace.zip` or inspect the same trace
+from a terminal. Run these commands in the same directory, substituting an action ID from
+`actions` for `12`:
+
+```sh
+mix playwright.cli trace open trace.zip
+mix playwright.cli trace actions
+mix playwright.cli trace action 12
+mix playwright.cli trace snapshot 12 --phase before
+mix playwright.cli trace console
+mix playwright.cli trace requests
+mix playwright.cli trace close
+```
+
+If a click timed out, check the action log and the DOM snapshot for what blocked it.
+If the click succeeded but the next assertion timed out, check for a console error or a
+failed request after the click. `close` removes the extracted data.
+
+### Record a trace
+
+In ExUnit, use [Playwright.Test's recording options](test-artifacts.md#traces-screenshots-and-videos).
+In a standalone script, start and stop tracing on the context:
 
 ```elixir
 tracing = BrowserContext.tracing(context)
@@ -28,17 +53,27 @@ Tracing.start!(tracing, screenshots: true, snapshots: true, sources: true)
 Tracing.stop!(tracing, path: "tmp/trace.zip")
 ```
 
-Open it in the trace viewer (it opens a browser window):
+[`Tracing.group!/3`](`Playwright.Tracing.group!/3`) and
+[`Tracing.group_end!/1`](`Playwright.Tracing.group_end!/1`) name a group of steps.
+
+## Explore a bug report
+
+With the app running, use the driver's `cli` command to keep a browser open between
+commands. Read the ARIA snapshot, pick a ref like `e12` from it and take another snapshot
+after the page changes:
 
 ```sh
-mix playwright.cli show-trace tmp/trace.zip
+mix playwright.cli cli -s=bug open http://localhost:4000
+mix playwright.cli cli -s=bug snapshot
+mix playwright.cli cli -s=bug click e12
+mix playwright.cli cli -s=bug snapshot
+mix playwright.cli cli -s=bug close
 ```
 
-or drop the file on [trace.playwright.dev](https://trace.playwright.dev).
-[`Tracing.group!/3`](`Playwright.Tracing.group!/3`) and
-[`Tracing.group_end!/1`](`Playwright.Tracing.group_end!/1`) name a group of steps. In tests,
-`Playwright.Test` traces failing tests, on a rerun or retained on failure ([Testing with
-ExUnit](test-artifacts.md#traces-screenshots-and-videos)).
+For an existing login, see [Automating your existing browser](introduction/existing-browser.md).
+In IEx, `Page.aria_snapshot!(page, mode: :ai) |> IO.puts()` shows refs you can use with
+`Page.get_by_ref(page, "e12") |> Locator.click!()`. In the regression test, locate the
+control by its role and accessible name. Refs belong to the live page.
 
 ## Screenshots and videos
 
@@ -88,7 +123,8 @@ Playwright.instance() |> Playwright.chromium() |> BrowserType.launch!(headless: 
 PWDEBUG=1 mix test --trace test/my_app/sign_up_test.exs:12
 ```
 
-`--trace` removes ExUnit's timeout and runs one test at a time, as Playwright Test's `--debug`
+`--trace` controls ExUnit. It doesn't [record a Playwright trace](#record-a-trace).
+It removes ExUnit's timeout and runs one test at a time, as Playwright Test's `--debug`
 sets no timeout and one worker. Without it, ExUnit's timeout ends the test mid-inspection, and its
 contexts close.
 
