@@ -90,9 +90,11 @@ defmodule Playwright.MixProject do
       main: "readme",
       source_ref: "v#{@version}",
       extra_section: "GUIDES",
+      assets: %{"guides/introduction/files" => "files"},
       extras: [
         "README.md": [title: "Overview"],
         "guides/introduction/getting-started.md": [title: "Getting started"],
+        "guides/introduction/browser-tour.livemd": [title: "Take a browser tour"],
         "guides/introduction/existing-browser.md": [title: "Automating your existing browser"],
         "guides/introduction/whats-ported.md": [title: "What's ported"],
         "guides/introduction/api-conventions.md": [title: "From playwright.dev to Elixir"],
