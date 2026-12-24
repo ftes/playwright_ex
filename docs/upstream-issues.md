@@ -71,6 +71,14 @@ noted. Rates worded otherwise are older and may not compare.
   `context.cookies()` is re-added, `document.cookie` is sometimes "unnamed-via-add-cookies" instead
   of "unnamed-via-js". Upstream's client does too (1/300 on 2 vCPU with a busy core, in one process
   and browser).
+- **`document.fonts.ready` with a stalled web font** (SS-064, WebKit): the screenshot with
+  `timeout: 200` sometimes resolves instead of timing out "waiting for fonts to load...". In a
+  failing run's protocol log WebKit sent the font's `Network.requestWillBeSent`, then answered the
+  server's `document.fonts.ready` evaluation 2 ms later while the test server still held the font; in
+  passing runs it doesn't return before the 200 ms timeout. Upstream's client does too (the
+  screenshot resolves with a 2221-byte PNG), in a script of the spec's steps with a new process and
+  browser per attempt: 5/300 on 4 CPUs, unloaded (1.66.1, Linux container, not RWX); this client
+  2/150 there. Cause unproven.
 - **`toMatchAriaSnapshot` with `.not` and a missing file**: with `updateSnapshots` `none`, `all` or
   `changed` the matcher compares an empty template, which never matches, so it passes.
   `toHaveScreenshot` rejects this case with `handleMissingNegated`.
