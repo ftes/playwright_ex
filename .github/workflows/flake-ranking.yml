@@ -28,7 +28,7 @@ defaults:
 jobs:
   rank:
     if: github.repository == 'ftes/playwright_ex' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       actions: read
@@ -110,7 +110,7 @@ jobs:
   agent:
     needs: rank
     if: needs.rank.outputs.test != ''
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: flake-agent
     timeout-minutes: 90
     permissions: {}
@@ -148,7 +148,7 @@ jobs:
 
   publish:
     needs: [rank, agent]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
