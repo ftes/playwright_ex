@@ -34,6 +34,8 @@ on:
   cli:
     init:
       agent: "false"
+      patch_sha: ""
+      verify: "false"
       test: ""
       failure: ""
       ref: ${{ event.git.sha }}
@@ -204,8 +206,34 @@ tasks:
       kill $(jobs -p) 2> /dev/null || true
       echo "LOOP failed $failed of $ran, $BROWSER, $LANE lane, $(nproc) CPUs, load $LOAD, $(date -u +%FT%TZ)"
 
-  # OpenCode, headless, with a shell. The model's token is visible to it; nothing else is: RWX's own is
-  # emptied, there is no GitHub one, and sudo is taken away. The vault is locked to main.
+  # The manual worker sends only the candidate patch to this task. No vault or model login.
+  - key: run-tests
+    use: [compile, driver, browser]
+    cache: false
+    runner: {cpus: "${{ init.cpus }}", memory: 8gb}
+    if: ${{ init.patch_sha != '' && init.agent == 'false' }}
+    timeout: 30m
+    env:
+      MIX_ENV: test
+      PW_UPSTREAM: *upstream
+      DISPLAY: ":99"
+      BROWSER: ${{ init.browser }}
+      TEST: ${{ init.test }}
+      REPEAT: ${{ init.repeat }}
+      PATCH_SHA: ${{ init.patch_sha }}
+      VERIFY: ${{ init.verify }}
+      LANE: ${{ init.lane }}
+      RWX_ACCESS_TOKEN: ""
+    background-processes:
+      - key: xvfb
+        run: Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp
+        ready-check: test -S /tmp/.X11-unix/X99
+    run: |
+      driver=$(echo ~/.cache/playwright/"$(cat DRIVER_VERSION)"/linux-*)
+      export PW_CORE="$driver/package" PATH="$driver:$PATH"
+      python3 .rwx/measure.py
+
+  # The scheduled worker. The vault is locked to main.
   - key: agent-cli
     if: ${{ init.agent == 'true' }}
     use: node

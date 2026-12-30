@@ -8,6 +8,10 @@ on:
     - cron: "47 3 * * *"
   workflow_dispatch:
     inputs:
+      dry_run:
+        description: "Keep the investigation artifact without opening a PR or issue"
+        type: boolean
+        default: false
       test:
         description: "The agent's test, as the ranking names it (HA-012), whatever its status. Default: the day's"
         type: string
@@ -148,6 +152,7 @@ jobs:
 
   publish:
     needs: [rank, agent]
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
